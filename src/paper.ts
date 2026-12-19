@@ -5,6 +5,7 @@ import { zipSync } from 'fflate'
 import type { Pool, PoolClient } from 'pg'
 import type { Fields, Member } from './board.ts'
 import { approved, insertEntry } from './board.ts'
+import { bucketEnabled, getBlob, putBlob } from './blobs.ts'
 import { check, clean, first, hash, integer, nonce, required, tx, type DB } from './db.ts'
 import getEdition from './queries/edition.sql'
 
@@ -72,12 +73,19 @@ export async function store(db: DB, name: string, data: Buffer, role: string) {
     'Empty file or invalid filename.',
   )
   const sha256 = hash(data)
-  await db.query('INSERT INTO blobs VALUES($1,$2) ON CONFLICT DO NOTHING', [sha256, data])
+  if (bucketEnabled()) await putBlob(sha256, data)
+  else await db.query('INSERT INTO blobs VALUES($1,$2) ON CONFLICT DO NOTHING', [sha256, data])
   return { name, bytes: data.length, sha256, role }
 }
 export async function read(db: DB, file: FileInfo) {
   check(file, 'File not found.', 404)
-  const data: Buffer = (await required(db, 'SELECT data FROM blobs WHERE hash=$1', file.sha256)).data
+  let data: Buffer | null = null
+  if (bucketEnabled()) data = await getBlob(file.sha256)
+  if (!data) {
+    const row = await first(db, 'SELECT data FROM blobs WHERE hash=$1', file.sha256)
+    check(row, 'File not found.', 404)
+    data = row.data as Buffer
+  }
   check(hash(data) === file.sha256 && data.length === file.bytes, 'File verification failed.', 409)
   return data
 }

@@ -7,7 +7,7 @@ export function database(url = process.env.DATABASE_URL) {
   if (!url) throw new Error('Set DATABASE_URL')
   return new Pool({
     connectionString: url,
-    max: 4,
+    max: Number(process.env.PG_POOL_MAX || 10),
     idleTimeoutMillis: 10000,
     connectionTimeoutMillis: 6000,
     allowExitOnIdle: true,

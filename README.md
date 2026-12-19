@@ -49,9 +49,9 @@ npm run catalog -- REVISION --search TERM
 npm run catalog -- REVISION PATH HANDLE AUTHORS LICENSE
 ```
 
-## Architecture, API, and limits
+## Architecture, storage, and Railway deployment
 
-The serverless Fetch handler lives in `src/app.ts`, with a local adapter in `src/server.ts`. After a build, `api/index.mjs` and `vercel.json` target one Vercel Node function; this prototype has never been deployed.
+The Hono Fetch handler lives in `src/app.ts`, with the Node 24 HTTP server in `src/server.ts` (`GET /healthz` checks PostgreSQL 19 connectivity) and container build in `Dockerfile`.
 
 Read-only JSON routes include:
 
@@ -59,7 +59,22 @@ Read-only JSON routes include:
 - Board (`GET /api/board?tag=Geometry`): board entries filtered by tag.
 - Tags (`GET /api/tags`): community tags.
 
-Original files are stored by content digest in PostgreSQL, with no external replicated storage. The local prototype accepts up to 48 MiB of combined originals and attachments, while Vercel Functions enforce a 4.5 MB default request size limit (with a smaller effective payload), so avoid large transfers there; see [Vercel Functions limitations](https://vercel.com/docs/functions/limitations).
+When `BUCKET_NAME`, `BUCKET_ENDPOINT`, `BUCKET_ACCESS_KEY_ID`, and `BUCKET_SECRET_ACCESS_KEY` are set (as wired in `infra/alchemy.run.ts`), paper files and evidence attachments are stored content-addressed (`blobs/<sha256>`) in the S3-compatible Railway Bucket ($0 egress) with SHA-256 verification on both write and read. Without bucket variables (local dev and tests), blobs fall back to the PostgreSQL `blobs` table.
+
+### Deploying to Railway with Alchemy (`alchemy.run`)
+
+Infrastructure lives in `infra/alchemy.run.ts` (`@alchemy.run/railway`) and provisions one Railway project (`openken`) with:
+
+- PostgreSQL 19 (`postgres:19-alpine`, private network only)
+- S3-compatible object storage (`openken-blobs`)
+- OpenKen Node 24 web service (built from `Dockerfile`, pre-deploy `npm run migrate`, `/healthz` healthcheck)
+- Custom domain (`openken.org`)
+
+```sh
+cd infra
+npm ci
+lowkey run --reason "Deploy OpenKen to Railway via Alchemy" RAILWAY_API_TOKEN -- npm run deploy
+```
 
 ## Checks and tests
 

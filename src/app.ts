@@ -21,6 +21,14 @@ export function createApp(pool = database()) {
     await next()
   })
   app.use('*', bodyLimit({ maxSize: 52 * 1024 * 1024 }))
+  app.get('/healthz', async (c) => {
+    try {
+      await pool.query('SELECT 1')
+      return c.json({ ok: true })
+    } catch {
+      return c.json({ ok: false }, 503)
+    }
+  })
   app.get('/static/:name', async (c) => {
     const name = c.req.param('name')
     check(/^[a-z-]+\.(css|js)$/.test(name), 'Not found.', 404)
@@ -57,4 +65,3 @@ export function createApp(pool = database()) {
   archive(app, pool)
   return app
 }
-export default createApp()

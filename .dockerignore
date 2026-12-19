@@ -1,0 +1,11 @@
+.git
+.gitignore
+.env*
+.alchemy
+.frizz
+node_modules
+dist
+coverage
+infra
+tests
+*.log

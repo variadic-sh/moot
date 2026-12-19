@@ -1,4 +1,7 @@
 node_modules/
+infra/node_modules/
+.alchemy/
+infra/.alchemy/
 .env*
 dist/
 coverage/
