@@ -1,0 +1,81 @@
+.intro-mast{border:none}
+.intro-mast nav{min-height:88px}
+.intro-nav,.paths,.request-actions,.command{display:flex;align-items:center}
+.intro-nav{margin-left:auto;gap:30px;font-size:14px;font-weight:520}
+.intro-nav form{margin:0}
+.intro-nav .api-link+a{margin-inline:-.25px .25px}
+.intro-nav .api-link{color:var(--muted)}
+.intro-nav a:hover{color:var(--accent)}
+.intro-nav a.make:hover{color:var(--on)}
+.front,.terminal,.getting-started{display:grid;align-items:center;grid-template-columns:minmax(0,1.32fr) minmax(0,1fr);gap:6%}
+.front{padding:clamp(52px,5.65vw,94px) 0 clamp(60px,6.4vw,110px)}
+.front h1{font-size:clamp(50px,5.1vw,74px);line-height:1.055;letter-spacing:-.046em;text-wrap:pretty}
+.front p{color:var(--fg);font-size:clamp(17px,1.38vw,20px);line-height:1.55;letter-spacing:-.014em;max-width:49ch;margin:26px 0 31px;text-wrap:pretty}
+.paths{gap:28px;font-weight:560}
+.paths .button{font-size:15px;padding:12px 20px 13px}
+.board-link,.request-actions a,.getting-started a{display:inline-flex;align-items:center;gap:7px}
+.board-link{color:var(--ink)}
+.board-link .ico,.getting-started .ico{transform:translateY(.25px)}
+.request-actions .ico{transform:translateY(.5px)}
+.frontispiece{align-self:center;color:var(--accent);text-align:center;justify-self:center;width:100%}
+.frontispiece img,svg.frontispiece{height:auto;width:min(100%,25vw,346px);margin:auto;display:block}
+.frontispiece a{color:var(--muted);display:block}
+.frontispiece span{display:block;font:italic 16px/1.4 var(--serif);margin:14px auto 0;max-width:40ch;text-wrap:balance}
+.frontispiece a:hover{color:var(--accent)}
+.terminal,.getting-started{border-top:1px solid var(--rule);padding:48px 0}
+.terminal{grid-template-columns:minmax(0, .77fr) minmax(0,1.23fr);align-items:start}
+.terminal h2,.getting-started h2{font-size:32px}
+.terminal p,.getting-started p{color:var(--fg);margin-top:12px;font-size:16px;line-height:1.6;text-wrap:pretty}
+.terminal p{max-width:38ch}
+.command{justify-content:space-between;gap:18px;background:var(--tint);padding:17px 20px;border-radius:5px}
+.command code{min-width:0;overflow-wrap:anywhere;user-select:all}
+.command span{color:var(--accent)}
+.command .bare{flex:none;white-space:nowrap;min-width:44px;font-size:13px;color:var(--fg);line-height:22px;padding-bottom:1.5px}
+.request-actions{gap:24px;margin-top:14px;font-size:14px;font-weight:540}
+.request-actions a:last-child{color:var(--muted)}
+#response{font-size:14px;color:var(--fg)}
+#response:not(:empty){margin-top:18px}
+#response ol{margin:10px 0;padding-left:20px}
+#response li{padding:3px 0}
+#response a{color:var(--ink)}
+.getting-started{grid-template-columns:1fr 1fr;align-items:start}
+.getting-started p{max-width:48ch}
+.getting-started a{margin-top:16px;font-weight:540}
+@media(max-width:880px){
+ .intro-mast nav{min-height:74px}
+ .front{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:4%}
+ .front h1{font-size:clamp(40px,5.7vw,50px)}
+ .front p{font-size:16px;margin:21px 0 24px}
+ .paths{gap:19px}
+ .paths .button{padding:10px 13px 11px}
+ .frontispiece img,svg.frontispiece{width:100%}
+ .terminal,.getting-started{padding:38px 0}
+ .terminal h2,.getting-started h2{font-size:27px}
+ .terminal p,.getting-started p{font-size:15px}
+}
+@media(max-width:700px){
+ .intro-nav{gap:17px}
+ .intro-nav .api-link{display:none}
+ .intro-nav .api-link+a{margin:0}
+ .intro-nav .make{margin-top:.5px}
+ .front,.terminal,.getting-started{display:block}
+ .front{padding:29px 0 35px}
+ .front h1{font-size:clamp(36px,10.8vw,53px);line-height:1.09;letter-spacing:-.036em}
+ .front p{margin:18px 0 22px}
+ .paths{font-size:14px;gap:19px;flex-wrap:wrap}
+ .paths .button{font-size:14px;padding-block:11px 10.5px}
+ .board-link .ico{transform:translateY(.5px)}
+ .frontispiece{margin:32px auto 0}
+ .frontispiece img,svg.frontispiece{width:min(55vw,218px)}
+ .frontispiece span{font-size:15px;margin-top:8px}
+ .terminal,.getting-started{padding:30px 0}
+ .command{gap:14px;margin-top:17px;padding:14px 15px}
+ .command code{font-size:13px}
+ .command .bare{padding-block:6px 7px;margin-bottom:.75px}
+ .getting-started section+section{margin-top:32px}
+}
+@media(max-width:370px){
+ .intro-nav{gap:11px;font-size:13px}
+ .intro-nav .make{font-size:13px;padding-inline:10px}
+ .paths{gap:14px}
+}

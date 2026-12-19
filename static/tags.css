@@ -1,0 +1,147 @@
+.tag-directory {
+  display: inline-block;
+  margin: 13px 0;
+  font: 500 14px/22px var(--ui);
+  color: var(--accent);
+}
+.taxonomy .headline {
+  align-items: baseline;
+}
+.taxonomy .headline a {
+  font-size: 14px;
+  display: none;
+}
+.taxonomy .topic-line {
+  min-height: 62px;
+  border-bottom: 1px solid var(--rule);
+  gap: 18px;
+}
+.taxonomy .topic-line > div,
+.proposal > div {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1;
+}
+.taxonomy .topic-line a,
+.proposal strong {
+  font: 500 18px/1.35 var(--ui);
+  overflow-wrap: anywhere;
+}
+.taxonomy .topic-line span,
+.proposal > a {
+  font-size: 13px;
+  color: var(--muted);
+}
+.taxonomy h2 {
+  font-size: 32px;
+}
+.taxonomy p {
+  margin: 14px 0;
+  font-size: 15px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.taxonomy .stack {
+  margin: 24px 0;
+  gap: 16px;
+}
+.taxonomy .stack button {
+  justify-self: start;
+}
+.proposal {
+  border-top: 1px solid var(--rule);
+  padding: 22px 0;
+}
+.proposal b {
+  margin-left: auto;
+}
+.proposal .row {
+  margin-top: 12px;
+}
+.proposal [aria-pressed='true'] {
+  color: var(--accent);
+}
+.picker {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  font-size: 14px;
+}
+.picker legend {
+  padding: 0;
+  font-weight: 600;
+}
+.picker > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.picker label {
+  display: block;
+  position: relative;
+  max-width: 100%;
+}
+.picker input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.picker span {
+  display: block;
+  padding: 6px 10px;
+  border: 1px solid var(--rule);
+  font: 500 14px/20px var(--ui);
+  border-radius: 5px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.picker input:checked + span {
+  color: var(--on);
+  border-color: var(--ink);
+  background: var(--ink);
+}
+.picker input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.eyeline a,
+.topic-line a {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 880px) {
+  .taxonomy .headline a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .taxonomy {
+    display: block;
+  }
+  .taxonomy .topic-line > div {
+    display: grid;
+    gap: 1px;
+  }
+  .taxonomy .topic-line {
+    min-height: 72px;
+  }
+  .taxonomy #nominations {
+    margin-top: 42px;
+  }
+}
+.taxonomy .headline .ico {
+  transform: translateY(1.125px);
+}
+.taxonomy .follow .ico {
+  transform: translateY(0.875px);
+}
+@media (min-width: 881px) {
+  .taxonomy .stack button {
+    padding-block: 9px 8px;
+  }
+}

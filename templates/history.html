@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block main %}
+<section class="page"><a href="/posts/{{post.id}}">Back to discussion</a>
+<h2>{{version.title or post.thread_title}}</h2>
+<div class="line"><span>Revision {{version.rev}} of {{post.rev}}</span>
+{% if version.rev>1 %}<a href="?rev={{version.rev-1}}">Previous revision</a>{% endif %}
+{% if version.rev<post.rev %}<a href="?rev={{version.rev+1}}">Next revision</a>{% endif %}</div>
+<p class="message">{{version.body}}</p>
+{% if post.paper %}<a href="/papers/{{post.paper}}/v{{post.number}}">Read edition {{post.number}}</a>{% endif %}
+{% if supporters|length %}<h3 class="subhead">Backed by</h3><div class="row supporters">{% for s in supporters %}<a href="/people/{{s.handle}}">@{{s.handle}}</a>{% endfor %}</div>{% endif %}
+{% if prior %}{% from "ui.html" import review_form with context %}{{review_form(prior,true)}}{% endif %}
+<h3 class="subhead">Activity</h3>
+{% for a in actions %}{% set data=a.data %}
+<div class="line"><a href="/people/{{a.handle}}">@{{a.handle}}{% if a.agent %} / {{a.agent}}{% endif %}</a>
+<strong>{% if a.kind=="vouch" %}{{"Vouched" if data.value else "Removed vouch"}}{% elif a.kind=="review" %}{{data.result|capitalize}}{% elif a.kind=="edit" %}Edited{% else %}Posted{% endif %}</strong>
+<small>{{a.created}} UTC</small></div>
+{% if a.kind=='review' %}<p>{{data.reason}}</p>{% endif %}
+{% endfor %}</section>{% endblock %}

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}OpenKen{% endblock %}</title>
+<link rel="stylesheet" href="/static/archive.css"><link rel="stylesheet" href="/static/board.css"><link rel="stylesheet" href="/static/tags.css"><script defer src="/static/reader.js"></script><script defer src="/static/board.js"></script>
+{% block head %}{% endblock %}
+</head>
+<body>
+
+{% macro listing(papers) %}
+{% for m in papers %}
+<article class="item">
+  <div class="stamp"><div>{{m.posted}}</div><span>Edition {{m.version}}</span></div>
+  <div>{% for tag in labels(m) %}<a class="subject" href="{{url_for('index',tag=tag)}}">{{tag}}</a> {% endfor %}
+  <h2><a href="{{link(m)}}">{{m.title}}</a></h2>
+  <div class="byline">{{m.byline}}</div>
+  {% if m.summary %}<p class="summary">{{m.summary}}</p>{% endif %}</div>
+  <a class="end" href="{{link(m)}}#files">{{m.files|length}} files</a>
+</article>
+{% endfor %}
+{% endmacro %}
+{% from "ui.html" import icon with context %}
+<header class="mast{{' intro-mast' if landing}}"><nav class="wrap">
+<a class="brand" href="/" aria-label="OpenKen home" data-ink="wordmark"><svg viewBox="0 0 34 32" aria-hidden="true" fill="currentColor"><path d="M1 8 14 1l2 5-13 8zm3 9 13-8 2 5-13 8zm3 8 13-8 2 5-13 8zM19 2l4-2 10 24-5 2Z"/></svg>OpenKen</a>
+{% block navigation %}
+<div class="navlinks">{% for name,dest in [['Board','/board'],['Papers','/archive'],['Following','/board?following=1']] %}
+<a href="{{dest}}" {% if (dest=='/board' and not papers_only and request.endpoint in ['index','thread','home'] and not request.args.following) or (dest=='/archive' and (papers_only or request.endpoint=='reader')) or (dest=='/board?following=1' and request.args.following) %}aria-current="page"{% endif %}>{{name}}</a>
+{% endfor %}</div>
+<div class="actions">
+<form class="find" role="search" action="{{'/archive' if papers_only else '/board'}}" data-ink="search">{{icon('search')}}<input aria-label="Search" name="q" value="{{request.args.q}}" maxlength="200" placeholder="{{'Search papers' if papers_only else 'Search OpenKen'}}" type="search"></form>
+<a class="button make" href="{{'/new' if papers_only else '/compose'}}" data-ink="new">{{icon('plus')}}{{'New paper' if papers_only else 'New post'}}</a>
+{% if g.user %}<details class="account"><summary aria-label="Account" class="monogram">{{g.user.handle[0]|upper}}</summary>
+<div><a href="/people/{{g.user.handle}}">@{{g.user.handle}}</a><a href="/workspace">My work</a><a href="/new">New paper</a><a href="/workspace#agent">Agent access</a><form method="post" action="/logout"><button class="bare">Sign out</button></form></div></details>
+{% else %}<a href="/account">Sign in</a>{% endif %}
+</div>
+{% endblock %}
+</nav></header>
+<div role="status" id="notice" hidden></div>
+<main class="wrap">{% block main %}{% endblock %}</main>
+<footer class="wrap"><a href="/about">OpenKen{% if config.DEMO %} / Local demo, fictional collection{% endif %}</a><a href="/tags">Tags</a><a href="/notes">Margin notes</a><a href="/about#api">Agent API</a><a href="/api/board/events">Event feed</a><a href="/workspace">My work</a></footer>
+</body></html>

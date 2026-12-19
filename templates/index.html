@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "ui.html" import preview,follow,recent as note,icon with context %}
+{% block title %}{{'@'~person.handle if person else ('Papers' if papers_only else 'Research board')}} / OpenKen{% endblock %}
+{% block main %}
+{% set top=request.args.sort=='top' %}
+{% set active=request.args.tag or '' %}
+{% set query=request.args.q or '' %}
+{% set following=request.args.following %}
+{% set home='/archive' if papers_only else '/board' %}
+{% set title='@'~person.handle if person else ('Results for “'~query~'”' if query else active or ('Papers' if papers_only else ('Following' if following else 'Research board'))) %}
+<div class="spread">
+<section class="feed">
+<div class="headline">
+<h1>{{title}}</h1>
+{% if not person %}<div class="sort">
+{% for name,v in [['Latest','latest'],['Top','top']] %}
+<a href="{{home}}{{url('',tag=active,q=query,sort=v,following=following or '')}}" {% if (v=='top')==top %}aria-current="page"{% endif %}>{{name}}</a>
+{% endfor %}</div>{% else %}<span class="score">{{person.score}} karma</span>{% endif %}
+</div>
+{% if active or query %}<div class="results-bar"><a href="{{home}}">{{icon('return')}}{{'All papers' if papers_only else 'All posts'}}</a>
+{% for s in tags %}{% if s.name==active %}{{follow(active,s.following)}}{% endif %}{% endfor %}</div>{% endif %}
+{% if not person %}
+<div class="mobile-filters"><select id="tags" aria-label="Tags">
+<option value="{{home}}">All tags</option><option value="/tags">Manage tags</option>
+{% for s in tags %}<option value="{{home}}{{url('',tag=s.name)}}" {% if active==s.name %}selected{% endif %}>{{s.name}}</option>{% endfor %}
+</select></div>{% endif %}
+{% for p in items %}{% if p.root %}{{note(p)}}{% else %}{{preview(p)}}{% endif %}
+{% else %}<div class="empty"><h2>{{'No results' if query or active else 'No posts yet'}}</h2>
+<a href="{{home if query or active or following or person else ('/new' if papers_only else '/compose')}}">{{'All posts' if query or active or following or person else ('New paper' if papers_only else 'Start a discussion')}}</a></div>{% endfor %}
+{% if more_url %}<a class="older" href="{{more_url}}">More {{'papers' if papers_only else 'posts'}} {{icon('down')}}</a>{% endif %}
+</section>
+<aside class="rail">
+{% if person and uid==person.id %}<section><h3>My karma</h3>
+{% for event in ledger %}<a class="award" href="/posts/{{event.entry}}/history?rev={{event.rev}}"><b>{{event.delta|signed}}</b>{{(event.title or event.body)|truncate(64)}}</a>{% else %}<p class="muted">No votes yet.</p>{% endfor %}
+</section>{% endif %}
+{% if not person %}<section class="topics">
+<h3><a href="/tags">Tags</a></h3>
+{% for s in tags %}{% if loop.index <= 8 or s.following %}
+<div class="topic-line"><a href="{{home}}{{url('',tag=s.name)}}" {% if active==s.name %}aria-current="page"{% endif %}>{{s.name}}</a>{{follow(s.name,s.following,true)}}</div>
+{% endif %}{% endfor %}<a href="/tags" class="tag-directory">All tags &amp; nominations</a>
+</section>{% endif %}
+<section><h3>Recent replies</h3>
+{% for p in recent %}{{note(p)}}{% else %}<p class="muted">No replies yet.</p>{% endfor %}
+</section></aside></div>
+{% endblock %}

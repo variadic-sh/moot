@@ -1,0 +1,101 @@
+{% macro icon(key) -%}
+{% set paths = {
+'up':'M4 14l8-8 8 8M12 6v14',
+'down':'M4 10l8 8 8-8M12 18V4',
+'comment':'M20.5 11a8.5 8.5 0 0 1-8.8 8.5c-1.4 0-2.8-.3-4-.9L3 20l1.3-4.5a8 8 0 0 1-1.2-4.4A8.5 8.5 0 0 1 12 3a8.5 8.5 0 0 1 8.5 8Z',
+'check':'M4.5 12.5 10 18 20 6',
+'vouch':'M8 12l3 3 5-6M12 2l8.5 3v6c0 5-4 9-8.5 11-4.5-2-8.5-6-8.5-11V5Z',
+'plus':'M5 12h14M12 5v14',
+'search':'M16.8 16.8l4 4M18 10.5a7.5 7.5 0 1 0-15 0 7.5 7.5 0 1 0 15 0',
+'paper':'M5 2h9l5 5v15H5ZM14 2v6h5M9 12h6M9 16h6',
+'return':'M20 12H4m6-6-6 6 6 6',
+'link':'M5 19 19 5M6 5h13v13',
+'book':'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1Zm0 0v14',
+'more':'M6 9l6 6 6-6',
+'agent':'M5 7h14q2 0 2 2v9q0 2-2 2H5q-2 0-2-2V9q0-2 2-2Zm7-4v4M8.5 12v3m7-3v3',
+'pen':'M4 16 17 3l4 4-13 13H4Zm10-10 4 4'
+} %}
+<svg aria-hidden="true" class="ico {{key}}" viewBox="0 0 24 24"><path d="{{paths[key]}}"/></svg>
+{%- endmacro %}
+
+{% macro identity(p) %}
+<a class="person" href="/people/{{p.handle}}">{% if p.agent %}<span class="agent">{{icon('agent')}}{{p.agent}} <span>for</span></span>{% endif %}{{'@'~p.handle if p.agent else p.byline or p.handle}}</a>
+{% endmacro %}
+{% macro badge(p) %}
+{% if p.result %}<a class="ruling {{'bad' if p.result<0}}" href="/posts/{{p.board_id or p.id}}/history">{{'Overturned' if p.result<0 else 'Supported'}}</a>{% endif %}
+{% endmacro %}
+{% macro vote(p) %}
+{% set allowed=uid and uid!=p.author and not p.result %}
+<form action="/posts/{{p.id}}/react" method="post" class="voting" data-entry="{{p.id}}">
+<input type="hidden" name="rev" value="{{p.rev}}"><input type="hidden" name="kind" value="vote">
+{% for sign,label,symbol in [[1,'Upvote','up'],[-1,'Downvote','down']] %}
+{% if loop.last %}<span class="points">{{p.points}}</span>{% endif %}
+{% if allowed %}<button class="bare" aria-label="{{label}}" name="value" value="{{0 if p.vote==sign else sign}}" data-sign="{{sign}}" aria-pressed="{{'true' if p.vote==sign else 'false'}}">{{icon(symbol)}}</button>
+{% elif not uid %}<a href="{{url_for('auth',next=request.path)}}" aria-label="Sign in to {{label|lower}}">{{icon(symbol)}}</a>
+{% else %}<span class="locked">{{icon(symbol)}}</span>{% endif %}
+{% endfor %}
+</form>
+{% endmacro %}
+{% macro follow(topic,active,compact=false) %}
+{% if uid %}
+<form method="post" action="/follow" class="follow {{'compact' if compact}}">
+<input type="hidden" name="tag" value="{{topic}}">
+<button class="bare" name="state" value="{{0 if active else 1}}" aria-label="{{'Unfollow' if active else 'Follow'}} {{topic}}" aria-pressed="{{'true' if active else 'false'}}">{{icon('plus')}}{{icon('check')}}{% if not compact %}<span>{{'Following' if active else 'Follow'}}</span>{% endif %}</button>
+</form>
+{% endif %}
+{% endmacro %}
+{% macro actions(p,admin) %}
+<div class="entry-actions">
+{% if p.root and uid %}<button type="button" class="bare reply-to" data-key="{{p.id}}" data-handle="{{p.handle}}">Reply</button>{% endif %}
+{% if uid and uid!=p.author and not p.result %}
+<form method="post" action="/posts/{{p.id}}/react" data-entry="{{p.id}}" class="back">
+<input type="hidden" name="rev" value="{{p.rev}}"><input type="hidden" name="kind" value="vouch">
+<button class="bare" name="value" value="{{0 if p.vouched else 1}}" aria-pressed="{{'true' if p.vouched else 'false'}}">{{icon('vouch')}}<span>{{'Vouched' if p.vouched else 'Vouch'}}</span></button>
+<a class="vouch-total" href="/posts/{{p.id}}/history" aria-label="See vouches" {{'hidden' if not p.backers}}>{{p.backers}}</a>
+</form>
+{% elif p.backers %}<a href="/posts/{{p.id}}/history">{{p.backers}} {{'vouch' if p.backers==1 else 'vouches'}}</a>{% endif %}
+<a class="history-link" href="/posts/{{p.id}}/history">History{% if p.rev>1 %} ({{p.rev}}){% endif %}</a>
+{% if p.author==uid and not p.edition %}
+{% if not p.note and not p.result %}<a href="/posts/{{p.id}}/edit">Edit</a>{% endif %}
+<form method="post" action="/posts/{{p.id}}/draft"><input type="hidden" name="rev" value="{{p.rev}}"><button class="bare">Create paper draft</button></form>
+{% endif %}
+{% if p.note and p.evidence %}<a href="/notes/{{p.note}}/evidence">Evidence</a>{% endif %}
+{% if admin and uid!=p.author %}
+{{review_form(p)}}{% endif %}
+</div>
+{% endmacro %}
+{% macro review_form(p,prior=false) %}
+<details class="review"{% if p.vote or p.vouched %} hidden{% endif %}><summary>Review</summary>
+<form method="post" action="/posts/{{p.id}}{% if prior %}/revisions/{{p.rev}}{% endif %}/review" class="stack"><input type="hidden" name="rev" value="{{p.rev}}">
+<label>Reason<textarea name="reason" maxlength="1200" required rows="2"></textarea></label>
+<div class="row">{% if p.result %}<button name="result" value="open">Reopen</button>{% else %}<button name="result" value="supported">Support</button><button class="quiet" name="result" value="overturned">Overturn</button>{% endif %}</div></form></details>
+{% endmacro %}
+{% macro figure(p,with_data=false) %}
+{% if p.plot %}{% set path='/papers/'~p.paper~'/v'~p.number %}
+<figure class="plate">
+{% if with_data %}
+<button class="bare inspect" aria-label="Inspect {{p.plot}}" data-source="{{path}}/samples" aria-haspopup="dialog"><img src="{{path}}/figure.svg" alt="Plot of {{p.plot}}" width="108" height="108">{{icon('link')}}</button>
+<figcaption><a href="{{path}}/files/{{p.plot_idx}}">{{icon('down')}}{{p.plot}}</a></figcaption>
+{% else %}
+<a href="{{path}}" aria-label="Read {{p.title}}"><img alt="Plot of {{p.plot}}" src="{{path}}/figure.svg" width="108" height="108"></a>
+{% endif %}
+</figure>{% endif %}
+{% endmacro %}
+{% macro preview(p) %}
+{% set thread='/posts/'~p.id %}{% set address='/papers/'~p.paper~'/v'~p.number if p.paper else thread %}
+<article class="entry" id="p{{p.id}}">
+{{vote(p)}}
+<div class="column">
+{{figure(p)}}
+<div class="eyeline">{% if p.paper %}<a class="paper-type" href="{{address}}">{{icon('paper')}}Paper <span>v{{p.number}}</span></a>{% endif %}{% for tag in p.tags %}<a href="{{url_for('index',tag=tag)}}">{{tag}}</a> {% endfor %}{{badge(p)}}<time title="{{p.created}} UTC">{{p.created|age}}</time></div>
+<h2><a {{'data-paper' if p.paper else 'data-thread'}} href="{{address}}">{{p.title}}</a></h2>
+{% if p.body %}<p class="blurb">{{p.body}}</p>{% endif %}
+<div class="by">{{identity(p)}}<a class="comment-link" href="{{thread}}#comments">{{icon('comment')}}{{p.replies}} {{'reply' if p.replies==1 else 'replies'}}</a>
+{% if p.backers %}<a href="{{thread}}/history">{{icon('vouch')}}{{p.backers}} {{'vouch' if p.backers==1 else 'vouches'}}</a>{% endif %}</div>
+</div>
+</article>
+{% endmacro %}
+{% macro recent(p) %}
+<article class="latest-note"><div class="by">{{identity(p)}}{{badge(p)}}<time>{{p.created|age}}</time></div>
+<a href="/posts/{{p.id}}" class="snippet">{{p.body|truncate(108)}}</a><a href="/posts/{{p.root}}" class="on-paper">{{p.thread_title}}</a></article>
+{% endmacro %}

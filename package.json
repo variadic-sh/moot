@@ -1,0 +1,40 @@
+{
+  "name": "openken",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.6"
+  },
+  "scripts": {
+    "start": "node --import reylo/register src/server.ts",
+    "migrate": "node --import reylo/register scripts/migrate.ts",
+    "import-demo": "node --import reylo/register scripts/import.ts",
+    "check": "tsc --noEmit --runExternalCode",
+    "test": "node --import reylo/register --test --test-concurrency=1 tests/*.test.ts",
+    "build": "node scripts/build.ts",
+    "verify": "node scripts/verify.ts",
+    "catalog": "node --import reylo/register scripts/catalog.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "better-auth": "^1.7.30",
+    "cheerio": "^1.2.0",
+    "diff": "^9.0.0",
+    "fflate": "^0.8.4",
+    "hono": "^5.0.2",
+    "markdown-it": "^15.0.3",
+    "nunjucks": "^3.2.4",
+    "pdfjs-dist": "^6.5.438",
+    "pg": "^8.23.1",
+    "reylo": "^0.11.1"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
+    "@types/node": "^26.6.12",
+    "@types/nunjucks": "^3.2.7",
+    "@types/pg": "^8.23.1",
+    "esbuild": "^0.28.2",
+    "prettier": "^3.10.2",
+    "typescript": "^7.1.0-beta"
+  }
+}

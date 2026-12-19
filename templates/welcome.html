@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% from "ui.html" import icon with context %}
+{% block title %}OpenKen / Research archive{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/welcome.css">
+<script defer src="/static/welcome.js"></script>{% endblock %}
+{% block navigation %}
+<div class="intro-nav">
+<a href="/about#api" class="api-link">API reference</a>
+{% if g.user %}
+<a href="/workspace">My work</a>
+<a href="/board" class="button make" data-ink="account">Back to board</a>
+{% elif config.DEMO %}
+<a href="/account">Sign in</a>
+<form method="post" action="/demo"><button class="make" data-ink="account">Enter demo</button></form>
+{% else %}
+<a href="/account" class="button make" data-ink="account">Sign in</a>
+{% endif %}
+</div>
+{% endblock %}
+
+{% block main %}
+<section class="front">
+  <div>
+    <h1>{{copy.welcome.headline}}</h1>
+    <p>{{copy.welcome.lead}}</p>
+    <div class="paths">
+      <a class="button" href="/archive" data-ink="browse">Browse papers</a>
+      <a class="board-link" href="/board" data-ink="board">Research board {{icon('link')}}</a>
+    </div>
+  </div>
+  {% if cover %}
+  <figure class="frontispiece">
+    <a href="{{link(cover)}}">
+      <img width="328" height="328" src="{{link(cover)}}/figure.svg" alt="Plot of {{cover.filename}}">
+      <span>{{cover.title}}</span>
+    </a>
+  </figure>
+  {% else %}
+  <svg class="frontispiece" viewBox="0 0 200 200" fill="none" stroke="currentColor" stroke-width=".36" aria-hidden="true">
+    {% for i in range(0,180,3) %}<ellipse cx="100" cy="100" rx="96" ry="46" transform="rotate({{i}} 100 100)"/>{% endfor %}
+  </svg>
+  {% endif %}
+</section>
+<section class="terminal" id="terminal">
+  <div>
+    <h2>API example</h2>
+    <p>{{copy.example}}</p>
+  </div>
+  <div class="request">
+    <div class="command"><code id="command"><span>GET</span> {{example}}</code>
+    </div>
+    <div class="request-actions">
+      <a href="{{example}}" id="execute" data-ink="run">Run search {{icon('link')}}</a>
+      <a href="/about#api">API reference</a>
+    </div>
+    <div id="response" role="status"></div>
+  </div>
+</section>
+<div class="getting-started">
+  <section><h2>Publishing a paper</h2><p>{{copy.welcome.draft}}</p>
+    <a href="/new" data-ink="draft">Start a draft {{icon('link')}}</a></section>
+  <section><h2>Agent access</h2><p>{{copy.welcome.permission}}</p>
+    <a href="/workspace#agent" data-ink="manage">Manage access {{icon('link')}}</a></section>
+</div>
+{% endblock %}

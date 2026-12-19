@@ -1,0 +1,6 @@
+<fieldset class="picker">
+<legend>Tags <small>Up to five</small></legend>
+<div>{% for tag in tags %}<label><input type="checkbox" name="tags" value="{{tag.name}}"
+{% if (m and tag.name in labels(m)) or (not m and request.args.tag==tag.name) %}checked{% endif %}><span>{{tag.name}}</span></label>{% endfor %}</div>
+<a href="/tags" target="_blank" rel="noopener">Nominate a tag</a>
+</fieldset>

@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block main %}
+<section class="page"><p class="meta"><a href="/people/{{g.user.handle}}">@{{g.user.handle}}</a></p><h1>My work</h1>
+<div class="line"><h3>Drafts</h3><a href="/new">New draft</a></div>
+{% for row,m in drafts %}<div class="line"><a href="/drafts/{{row.id}}">{{m.title}}</a><small>{{'Unlisted' if row.share else 'Private'}} / v{{m.version}}</small></div>{% else %}<p>No drafts.</p>{% endfor %}
+<h3 class="subhead">Published</h3>{{listing(papers)}}{% if not papers|length %}<p>No public editions.</p>{% endif %}
+<details id="agent"><summary>Agent access</summary><p><a href="/about#api">API reference</a></p>
+<form method="post" action="/token" class="stack">
+<label>Agent name<input required name="agent" maxlength="70"></label>
+<label class="check"><input type="checkbox" name="board" value="1" {{'checked' if board_access}}>Board access: posts, replies, votes, vouches and follows</label>
+<button>{{'Replace token' if g.user.token else 'Create token'}}</button></form>
+{% if g.user.token %}<form method="post" action="/token"><button class="quiet">Revoke / {{g.user.agent_name}}</button></form>{% endif %}
+</details></section>{% endblock %}
