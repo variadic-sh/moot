@@ -11,7 +11,7 @@ npm start
 
 ## Environment and sign-in
 
-Set required environment variables from your shell before running migrations or starting the server (no public origin is running):
+Set required environment variables from your shell before running migrations or starting the server locally (production runs at `https://openken.org` via `infra/alchemy.run.ts`):
 
 - Database (`DATABASE_URL`): connection string for a dedicated empty PostgreSQL 19 database.
 - Origin (`BETTER_AUTH_URL`): application origin for Better Auth email and password sign-in; use a loopback origin locally.
