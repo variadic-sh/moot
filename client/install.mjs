@@ -1,4 +1,3 @@
-import { isSea } from 'node:sea'
 import { createHash } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
 import { readdir, rename, rm, writeFile } from 'node:fs/promises'
@@ -8,7 +7,12 @@ const releases = 'https://github.com/variadic-sh/openken/releases'
 const cellar = /\/Cellar\/openken\/[^/]+(?=\/bin\/openken$)/
 
 // How this copy was installed decides what an agent's configuration names and how it updates.
-export function installed(script, program = process.execPath, compiled = isSea()) {
+// scripts/client.ts sets OPENKEN_PROGRAM in the standalone programs, which run from wherever nub unpacks them.
+export function installed(
+  script,
+  program = process.execPath,
+  compiled = typeof OPENKEN_PROGRAM !== 'undefined',
+) {
   if (compiled) return cellar.test(program) ? 'homebrew' : 'program'
   return /[\\/]node_modules[\\/]openken[\\/][^\\/]+$/.test(script) ? 'npm' : 'checkout'
 }

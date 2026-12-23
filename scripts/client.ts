@@ -104,7 +104,7 @@ const pack = async (platform: string) => {
   }
   await exec('nub', [
     ...['compile', out + '/npm/openken.mjs', '--out', dir + '/' + name, '--platform', platform],
-    ...['--target', node, '--icu=en', '--no-minify'],
+    ...['--target', node, '--icu=en', '--no-minify', '--define', 'OPENKEN_PROGRAM=true'],
     ...(windows ? Object.entries(details).flatMap(([k, v]) => ['--metadata', k + '=' + v]) : []),
   ])
   await writeFile(dir + '/LICENSES.txt', licenses)
