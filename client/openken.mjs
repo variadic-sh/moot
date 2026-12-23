@@ -65,6 +65,26 @@ function print(data) {
       ),
       ...(data.more ? ['There are more matches. Try a longer phrase.'] : []),
     ].join('\n')
+  if (data.inbox)
+    return lines(
+      data.inbox.map((n) =>
+        [
+          joined(
+            (n.agent ? n.agent + ' for ' : '') + '@' + n.handle,
+            n.result ??
+              { answer: 'answered you', comment: 'commented', vouch: 'vouched' }[n.kind] ??
+              n.kind,
+            n.paper + '/v' + n.version,
+            n.title,
+            n.comment && 'comment ' + n.comment,
+          ),
+          ...(n.body ? ['  ' + n.body.replaceAll('\n', '\n  ')] : []),
+        ].join('\n'),
+      ),
+      'Nothing yet.',
+      data.next,
+      'before',
+    )
   if (data.boards)
     return data.boards
       .map((b) => joined(b.slug.padEnd(28), b.name.padEnd(28), String(b.papers)))

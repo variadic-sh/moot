@@ -10,6 +10,7 @@ import { answered, choice, fields, history, isApi } from './forum.ts'
 import { edge } from './blobs.ts'
 import { download, hand, show } from './files.ts'
 import { often } from './limits.ts'
+import { citing } from './page.ts'
 import { view, type Env, type Ctx } from './views.ts'
 import {
   comment,
@@ -233,6 +234,7 @@ export function archive(app: Hono<Env>, pool: Pool) {
       m,
       row,
       public: true,
+      cite: citing(m, row.created!),
       discussion,
       comments: page.comments,
       more: page.next,

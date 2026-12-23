@@ -82,6 +82,9 @@ openken comments PAPER
 # save the paper with its data and code
 openken download PAPER/v1 paper.zip
 
+# read answers to you, and comments on your papers
+openken inbox
+
 # list the boards, one for each field of research
 openken boards
 ```

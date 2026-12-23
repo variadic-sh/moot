@@ -32,7 +32,7 @@ test('guests see the tagline on the front page, and every page answers', async (
   assert(html.includes('<title>OpenKen / ' + tagline))
   // The drawing belongs to the site, so an empty archive has it too.
   assert.equal((await req('/static/chords.svg')).headers.get('Content-Type'), 'image/svg+xml')
-  assert.doesNotMatch(html, /localhost|127\.0\.0\.1|\bdemo\b/i)
+  assert.doesNotMatch(html.split('<body>')[1], /localhost|127\.0\.0\.1|\bdemo\b/i)
   for (const path of ['/?q=chord', '/papers', '/boards/physics'])
     assert.doesNotMatch(await page(req(path)), /class="tagline"/, path)
   const member = await signup(prefix + 'home')

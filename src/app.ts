@@ -11,7 +11,8 @@ import { limit } from './limits.ts'
 import { moderation } from './moderation.ts'
 import { verification } from './orcid.ts'
 import { pdfjs } from './paper.ts'
-import { base, view, type Env } from './views.ts'
+import { discovery } from './page.ts'
+import { base, kept, view, type Env } from './views.ts'
 import { database, check } from './db.ts'
 
 export function createApp(pool = database()) {
@@ -46,7 +47,7 @@ export function createApp(pool = database()) {
       return c.json({ ok: false }, 503)
     }
   })
-  app.use('/static/*', compress())
+  app.use('*', compress())
   for (const [name, file] of Object.entries({
     'archivo.woff2': '@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2',
     'newsreader-normal.woff2':
@@ -84,13 +85,21 @@ export function createApp(pool = database()) {
       c.header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'")
     return c.body(new Uint8Array(data))
   })
+  app.get('/favicon.ico', (c) => c.redirect('/static/icon.svg', 301))
   app.get('/static/:name', async (c) => {
     const name = c.req.param('name')
-    const type = /^[a-z-]+\.(css|js|svg)$/.exec(name)?.[1]
+    const type = /^[a-z-]+\.(css|js|svg|png)$/.exec(name)?.[1]
     check(type, 'Not found.', 404)
     const data = await readFile(new URL('static/' + name, base)).catch(() => null)
     check(data, 'Not found.', 404)
-    c.header('Content-Type', { css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml' }[type])
+    c.header(
+      'Content-Type',
+      { css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml', png: 'image/png' }[type],
+    )
+    c.header(
+      'Cache-Control',
+      kept(name, c.req.query('v')) ? 'public, max-age=31536000, immutable' : 'public, max-age=300',
+    )
     return c.body(new Uint8Array(data))
   })
   // What `curl … | sh` and `irm … | iex` read to install the command.
@@ -146,6 +155,7 @@ export function createApp(pool = database()) {
     throw new HTTPException(404, { message: 'Nothing is at this address.' })
   })
   accounts(app, pool)
+  discovery(app, pool)
   forum(app, pool)
   archive(app, pool)
   moderation(app, pool)

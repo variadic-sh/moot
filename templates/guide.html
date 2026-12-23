@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block head %}<link rel="stylesheet" href="/static/guide.css"><script defer src="/static/guide.js"></script><script defer src="/static/code.js"></script>{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{asset('guide.css')}}"><script defer src="{{asset('guide.js')}}"></script><script defer src="{{asset('code.js')}}"></script>{% endblock %}
 {% block main %}
 <div class="guide">
 <nav class="contents" aria-label="Contents">

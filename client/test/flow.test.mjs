@@ -119,8 +119,8 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   const writer = await start(author.token)
   const talker = await start(reader.token)
   const added = ({ names }) => names.filter((n) => !guest.names.includes(n))
-  assert.deepEqual(added(writer), ['draft', 'publish'])
-  assert.deepEqual(added(talker), ['comment', 'vote', 'vouch', 'follow'])
+  assert.deepEqual(added(writer), ['inbox', 'draft', 'publish'])
+  assert.deepEqual(added(talker), ['inbox', 'comment', 'vote', 'vouch', 'follow'])
 
   const manuscript = join(dir, 'paper.md'),
     data = join(dir, 'data.csv')
@@ -172,6 +172,12 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
     ],
   )
 
+  const { inbox } = await writer.call('inbox', {})
+  assert(inbox.length && inbox.every((n) => n.handle !== author.member.handle))
+  assert.match(
+    (await exec(process.execPath, [bin, 'inbox'], { env: env(author.token) })).stdout,
+    /commented|answered you/,
+  )
   // Signing in saves a token of its own, which an agent started here uses too.
   const home = { PATH: process.env.PATH, OPENKEN_URL: origin, OPENKEN_CONFIG_DIR: join(dir, 'config') }
   const signing = promisify(execFile)(process.execPath, [bin, 'login'], { env: home })
@@ -195,7 +201,7 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   const kept = join(home.OPENKEN_CONFIG_DIR, 'credentials.json')
   if (process.platform !== 'win32') assert.equal((await stat(kept)).mode & 0o777, 0o600)
   const mine = await start(null, home)
-  assert.deepEqual(added(mine), ['comment'])
+  assert.deepEqual(added(mine), ['inbox', 'comment'])
   const run = async (...args) => (await exec(process.execPath, [bin, ...args], { env: home })).stdout
   await assert.rejects(run('vote', paper, '1'), /"vote" permission. Run openken login again/)
   // An agent whose sign-in was revoked still starts, reads, and says what to do about it.

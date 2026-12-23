@@ -2,27 +2,50 @@ import type { Hono } from 'hono'
 import type { Pool } from 'pg'
 import { address, authentication } from './auth.ts'
 import { local, mailing } from './mail.ts'
-import { check, clean, first, integer, required, rows } from './db.ts'
+import { check, clean, first, integer, required, rows, tx } from './db.ts'
 import { view, type Ctx, type Env } from './views.ts'
 import { dropDraft, unpack } from './paper.ts'
 import { agent, held, issue, permissions, revoke } from './tokens.ts'
 import { answer, collect, spelled, start, waiting } from './logins.ts'
 import { allowance, limit, often, welcome } from './limits.ts'
 import { standing } from './moderation.ts'
-import type { Member } from './entries.ts'
+import { inbox, type Member } from './entries.ts'
 
 export function member(c: Ctx) {
   const user = c.get('member')
   check(user, 'Sign in to continue.', 401)
   return user
 }
-const handled = /^[a-zA-Z0-9_-]{2,40}$/
+// Names that would pass for the site's own are taken.
+const handled = /^(?!(?:admin|moderator|openken|support|closed-\d+)$)[a-zA-Z0-9_-]{2,40}$/i
 const target = (next?: string) => (next && /^\/(?![\/\\])[!-~]*$/.test(next) ? next : '/papers')
 // Where to go after signing in: the page asked for, or the one whose form was sent.
 export function resume(c: Ctx) {
   const page = c.req.method === 'GET' ? c.req.url : c.req.header('referer')
   const { pathname, search } = new URL(page ?? '/papers', process.env.BETTER_AUTH_URL)
   return target(pathname + search)
+}
+// Ends an account. What it published stays, under a name that says it is closed.
+export async function close(pool: Pool, id: number) {
+  for (const { id: draft } of await rows(pool, 'SELECT id FROM drafts WHERE owner=$1', id))
+    await dropDraft(pool, id, draft)
+  await tx(pool, async (db) => {
+    const { auth_id } = await required(db, 'SELECT auth_id FROM members WHERE id=$1 FOR UPDATE', id)
+    await db.query('UPDATE tokens SET revoked=now() WHERE account=$1 AND revoked IS NULL', [id])
+    await db.query('DELETE FROM subscriptions WHERE account=$1', [id])
+    await db.query('DELETE FROM logins WHERE account=$1', [id])
+    await db.query(
+      "UPDATE members SET auth_id=NULL,handle='closed-'||id,name=NULL,orcid=NULL,moderator=false WHERE id=$1",
+      [id],
+    )
+    await db.query('DELETE FROM verification WHERE identifier LIKE $1 OR value=$2', [
+      '%' + auth_id,
+      auth_id,
+    ])
+    for (const table of ['session', 'account'])
+      await db.query(`DELETE FROM "${table}" WHERE "userId"=$1`, [auth_id])
+    await db.query('DELETE FROM "user" WHERE id=$1', [auth_id])
+  })
 }
 export function accounts(app: Hono<Env>, pool: Pool) {
   const auth = authentication(pool)
@@ -47,7 +70,7 @@ export function accounts(app: Hono<Env>, pool: Pool) {
       if (session) {
         const { id, name } = session.user
         const lookup =
-          'SELECT id,handle,name,reputation,moderator,orcid,barred(id) AS until FROM members WHERE auth_id=$1'
+          'SELECT id,handle,name,reputation,moderator,orcid,seen,barred(id) AS until FROM members WHERE auth_id=$1'
         let profile = await first(pool, lookup, id)
         if (!profile && handled.test(name)) {
           await pool.query('INSERT INTO members(auth_id,handle) VALUES($1,$2) ON CONFLICT DO NOTHING', [
@@ -67,6 +90,10 @@ export function accounts(app: Hono<Env>, pool: Pool) {
           welcome(profile?.until ?? null)
         c.set('newcomer', profile ? undefined : id)
         c.set('member', profile as Member | undefined)
+        if (profile && c.req.method === 'GET' && c.req.header('accept')?.includes('text/html')) {
+          const { items } = await inbox(pool, profile.id, profile.seen)
+          c.set('unread', items.filter((item) => item.unread).length)
+        }
       }
     }
     await next()
@@ -117,6 +144,7 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     github: 'GitHub sign-in did not finish. Try again.',
     robot: 'The bot check did not pass. Try again.',
     INVALID_EMAIL_OR_PASSWORD: 'Wrong email or password.',
+    INVALID_PASSWORD: 'That is not your current password.',
     USER_ALREADY_EXISTS: 'That email already has an account.',
     USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: 'That email already has an account.',
     EMAIL_NOT_VERIFIED: 'Confirm your email first. We just sent you a new link.',
@@ -154,11 +182,12 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     return !!res?.ok && (await res.json()).success === true
   }
   // Asks the sign-in library, as the visitor it is for, and says what went wrong in our words.
-  async function ask(c: Ctx, path: string, body?: Record<string, unknown>) {
+  async function ask(c: Ctx, path: string, body?: Record<string, unknown>, cookie?: string) {
     const headers = new Headers({ Origin: baseURL, 'x-real-ip': address(c) })
     if (body) headers.set('Content-Type', 'application/json')
     const agent = c.req.header('user-agent')
     if (agent) headers.set('user-agent', agent)
+    if (cookie) headers.set('cookie', cookie)
     const res = await auth.handler(
       new Request(baseURL + '/api/auth' + path, {
         method: body ? 'POST' : 'GET',
@@ -294,9 +323,85 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     return c.redirect('/workspace', 303)
   })
   app.get('/settings', async (c) => {
+    return settings(c)
+  })
+  async function settings(c: Ctx, fields: Record<string, unknown> = {}) {
+    const user = member(c)
+    const login = await required(
+      pool,
+      `SELECT u.email,EXISTS(SELECT FROM account WHERE "userId"=u.id AND "providerId"='credential') AS password
+ FROM "user" u JOIN members m ON m.auth_id=u.id WHERE m.id=$1`,
+      user.id,
+    )
+    return view(c, 'settings', {
+      permissions,
+      login,
+      tokens: await held(pool, user.id),
+      strikes: await standing(pool, user.id),
+      ...fields,
+    })
+  }
+  app.post('/settings/password', async (c) => {
+    const data = await c.req.formData()
+    const { res, problem } = await ask(
+      c,
+      '/change-password',
+      {
+        currentPassword: data.get('current'),
+        newPassword: data.get('password'),
+        revokeOtherSessions: true,
+      },
+      c.req.header('cookie'),
+    )
+    if (problem) return settings(c, { problem })
+    cookies(c, res.headers)
+    return settings(c, { notice: 'Your password is changed, and you are signed out everywhere else.' })
+  })
+  app.post('/settings/sessions', async (c) => {
+    member(c)
+    await auth.api.revokeOtherSessions({ headers: c.req.raw.headers })
+    return settings(c, { notice: 'You are signed out everywhere else.' })
+  })
+  app.post('/settings/close', async (c) => {
     const user = member(c),
-      strikes = await standing(pool, user.id)
-    return view(c, 'settings', { permissions, tokens: await held(pool, user.id), strikes })
+      typed = clean((await c.req.formData()).get('handle'), 41, true)
+    if (typed.replace(/^@/, '').toLowerCase() !== user.handle.toLowerCase()) {
+      c.status(400)
+      return settings(c, { closing: 'Type your handle to close your account.' })
+    }
+    await close(pool, user.id)
+    cookies(c, (await auth.api.signOut({ headers: c.req.raw.headers, asResponse: true })).headers)
+    return view(c, 'closed', { g: {}, uid: undefined })
+  })
+  app.get('/inbox', async (c) => {
+    const user = member(c) as Member & { seen: number }
+    const page = await inbox(pool, user.id, user.seen, integer(c.req.query('before') || 0))
+    if (page.items.some((item) => item.unread))
+      await pool.query('UPDATE members SET seen=greatest(seen,$2) WHERE id=$1', [
+        user.id,
+        page.items[0].id,
+      ])
+    return view(c, 'inbox', { ...page, unread: 0 })
+  })
+  app.get('/api/inbox', async (c) => {
+    const user = await agent(c, pool)
+    const { items, next } = await inbox(pool, user.id, 0, integer(c.req.query('before') || 0))
+    return c.json({
+      inbox: items.map((n) => ({
+        id: n.id,
+        kind: n.kind === 'comment' && n.answer ? 'answer' : n.kind,
+        paper: n.paper,
+        version: n.number,
+        title: n.title,
+        comment: n.root ? n.entry : null,
+        body: n.kind === 'comment' ? n.body : null,
+        handle: n.handle,
+        agent: n.agent,
+        created: n.created,
+        ...(n.kind === 'review' ? { result: (n.data as { result: string }).result } : {}),
+      })),
+      next,
+    })
   })
   app.post('/settings', async (c) => {
     const name = clean((await c.req.formData()).get('name'), 120)

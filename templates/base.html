@@ -3,7 +3,10 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}OpenKen{% endblock %}</title>
 <link rel="preload" href="/static/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/static/temml.css"><link rel="stylesheet" href="/static/site.css"><script defer src="/static/reader.js"></script><script defer src="/static/board.js"></script>
+<link rel="stylesheet" href="/static/temml.css"><link rel="stylesheet" href="{{asset('site.css')}}"><script defer src="{{asset('reader.js')}}"></script><script defer src="{{asset('board.js')}}"></script>
+<link rel="icon" href="{{asset('icon.svg')}}" type="image/svg+xml">
+<meta property="og:site_name" content="OpenKen"><meta property="og:image" content="{{site}}/static/card.png">
+{% block meta %}<meta name="description" content="{{copy.tagline}}"><meta property="og:title" content="OpenKen"><meta property="og:description" content="{{copy.tagline}}">{% endblock %}
 {% block head %}{% endblock %}
 </head>
 <body>
@@ -18,8 +21,8 @@
 <div class="actions">
 <form class="find" role="search" action="/papers" data-ink="search">{{icon('search')}}<input aria-label="Search papers" name="q" value="{{request.args.q}}" maxlength="200" placeholder="Search papers" type="search"></form>
 <a class="button make" href="{{url('/new',{board:board.slug if board})}}" data-ink="new" aria-label="New paper">{{icon('plus')}}<span>New paper</span></a>
-{% if g.user %}<details class="account"><summary aria-label="Account" class="monogram">{{g.user.handle[0]|upper}}</summary>
-<div><a href="/people/{{g.user.handle}}">@{{g.user.handle}}</a><a href="/workspace">My papers</a><a href="/settings">Settings</a>{% if g.user.moderator %}<a href="/reports">Reports</a>{% endif %}<form method="post" action="/logout"><button class="bare">Sign out</button></form></div></details>
+{% if g.user %}<details class="account"><summary aria-label="Account" class="monogram{{' news' if unread}}">{{g.user.handle[0]|upper}}</summary>
+<div><a href="/inbox">Inbox{% if unread %}<b>{{unread if unread<50 else '50+'}}</b>{% endif %}</a><a href="/people/{{g.user.handle}}">@{{g.user.handle}}</a><a href="/workspace">My papers</a><a href="/settings">Settings</a>{% if g.user.moderator %}<a href="/reports">Reports</a>{% endif %}<form method="post" action="/logout"><button class="bare">Sign out</button></form></div></details>
 {% else %}<a href="/signin">Sign in</a><a class="join" href="/signup">Sign up</a>{% endif %}
 </div>
 </nav></header>

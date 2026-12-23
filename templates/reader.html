@@ -1,5 +1,11 @@
 {% extends "base.html" %}
 {% block title %}{{m.title}} / OpenKen{% endblock %}
+{% block meta %}{% if public %}{% set about=(m.summary or discussion.body)|truncate(300) %}
+<link rel="canonical" href="{{site}}/papers/{{m.paper}}/v{{versions[0].number}}">
+<meta name="description" content="{{about}}"><meta property="og:type" content="article"><meta property="og:title" content="{{m.title}}"><meta property="og:description" content="{{about}}"><meta property="og:url" content="{{site}}{{link(m)}}">
+<meta name="citation_title" content="{{m.title}}">{% for name in cite.authors %}<meta name="citation_author" content="{{name}}">{% endfor %}
+<meta name="citation_publication_date" content="{{cite.when|replace('-','/')}}"><meta name="citation_technical_report_institution" content="OpenKen"><meta name="citation_abstract_html_url" content="{{cite.url}}">{% if original>=0 %}<meta name="citation_pdf_url" content="{{cite.url}}/files/{{original}}">{% endif %}
+{% else %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
 {% block head %}<link rel="preload" href="/static/newsreader-normal.woff2" as="font" type="font/woff2" crossorigin>{% endblock %}
 {% from "ui.html" import figure,icon,badge,viewer,vote,remark with context %}
 {% block main %}
@@ -59,6 +65,7 @@
 <section><h3>License</h3><p>{{m.license}}</p>{% if m.origin %}<p><a href="{{m.origin}}">Where it came from</a></p>{% endif %}</section>
 {% if public %}{% if versions|length>1 %}<section><h3>Editions</h3>{% for v in versions %}<a class="file" href="/papers/{{m.paper}}/v{{v.number}}"{% if v.number==m.version %} aria-current="page"{% endif %}>Edition {{v.number}}<small>{{v.created|day}}</small></a>{% endfor %}</section>{% endif %}
 {% if incoming|length %}<section><h3>Cited by</h3>{% for r in incoming %}<p><a href="{{link(r)}}">{{r.title|tex}}</a></p>{% endfor %}</section>{% endif %}
+<section><h3>Cite</h3><p class="cite">{{cite.authors|join(', ')}} ({{cite.when.slice(0,4)}}). {{m.title}}{{'' if m.title|last in ['.','?','!'] else '.'}} OpenKen, edition {{m.version}}. {{cite.url}}</p><p><a href="{{base}}.bib">BibTeX</a></p></section>
 <section><h3>Fingerprint</h3><code class="digest">{{row.digest}}</code><p><a href="/api{{base}}">This edition as JSON</a></p></section>
 {% if uid!=row.owner %}<p class="report-link"><a href="/papers/{{m.paper}}/report">Report this paper</a></p>{% endif %}
 {% if g.user and g.user.id==row.owner and versions[0].number==m.version %}

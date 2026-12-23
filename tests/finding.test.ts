@@ -1,0 +1,163 @@
+import { after, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { nonce, required } from '../src/db.ts'
+import { feed, inbox, review, vouch } from '../src/entries.ts'
+import {
+  connect,
+  dir,
+  form,
+  json,
+  origin,
+  page,
+  paper,
+  person,
+  pool,
+  prefix,
+  req,
+  signup,
+} from './help.ts'
+
+after(() => pool.end())
+
+const word = (n: number) => 'q' + nonce(n).replace(/\d/g, (d) => 'ghijklmnop'[+d])
+test('a search finds words in any order, without their accents, with the best match first', async () => {
+  const author = await person('scholar'),
+    rare = word(5)
+  const passing = await paper(author, {
+    source: `# Something else\n\n${'Filler words. '.repeat(40)}It mentions ${rare} chords once.`,
+    boards: 'Law',
+  })
+  const best = await paper(author, { source: `# Chords of ${rare}\n\nOn étale ${rare} chords.` })
+  const talked = await paper(author, { source: '# Unrelated ' + rare.slice(0, 3) })
+  const http = await signup(prefix + 'talker')
+  await http(talked.url + '/comments', form({ nonce: nonce(8), body: 'Compare with ' + rare }))
+  const found = async (q: string, params = {}) =>
+    (await feed(pool, { q, ...params })).items.map((i) => i.id)
+  assert.deepEqual(await found(`chord ${rare}`), [best.entry, passing.entry])
+  assert.deepEqual(await found(rare), [best.entry, passing.entry, talked.entry])
+  assert.deepEqual(await found(rare, { sort: 'latest' }), [talked.entry, best.entry, passing.entry])
+  assert.deepEqual(await found(`etale ${rare}`), [best.entry])
+  assert.deepEqual(await found(`"${rare} chords"`), [best.entry, passing.entry])
+  assert.deepEqual(await found(`${rare} -etale`), [passing.entry, talked.entry])
+  assert.deepEqual(await found(rare, { board: 'law' }), [passing.entry])
+  // Nothing a person types is an error.
+  for (const q of ['"', '((', '&', ':*', "o'neil", '\\', '-', '%'.repeat(200)]) await found(q)
+  const first = await feed(pool, { q: rare }, 0, 0, 2)
+  assert.equal(first.next, '2')
+  const { items, next } = await feed(pool, { q: rare, before: first.next! }, 0, 0, 2)
+  assert.deepEqual([items.map((i) => i.id), next], [[talked.entry], null])
+  assert.match(await page(req('/papers?q=' + rare)), /aria-current="page">Best match/)
+  assert.equal((await json(req('/api/papers?q=' + rare))).papers.length, 3)
+})
+test('an inbox has what others did about someone’s work, and counts what is new', async () => {
+  const http = await signup(prefix + 'writer'),
+    other = await signup(prefix + 'critic')
+  const me = await required(pool, 'SELECT * FROM members WHERE handle=$1', prefix + 'writer')
+  await pool.query("UPDATE members SET name='Wren Example' WHERE id=$1", [me.id])
+  const { url, entry } = await paper({ ...me, name: 'Wren Example' } as never)
+  const say = async (who: typeof http, body: string, parent = '') =>
+    dir(await who(url + '/comments', form({ nonce: nonce(8), body, parent })))
+      .split('/')
+      .at(-1)!
+  const theirs = await say(other, 'On your paper')
+  await say(http, 'My own words', theirs)
+  await vouch(pool, await person('voucher'), entry, 1, 1)
+  await review(pool, await person('judge', true), entry, 1, { result: 'supported', reason: 'It holds' })
+  const kinds = async (uid: number) => (await inbox(pool, uid)).items.map((i) => i.kind)
+  assert.deepEqual(await kinds(me.id), ['review', 'vouch', 'comment'])
+
+  const look = (path: string) => page(req(path, undefined, { cookie: http.cookie, accept: 'text/html' }))
+  assert.match(await look('/papers'), /monogram news[^]*Inbox<b>3<\/b>/)
+  const html = await look('/inbox')
+  assert.match(html, /commented on[^]*A paper[^]*On your paper/)
+  assert(!html.includes('My own words'))
+  assert.doesNotMatch(await look('/papers'), /monogram news/)
+  // An answer is told apart from a comment on one's own paper, and an agent reads the same.
+  const agent = await connect(other, 'comment')
+  const [answer] = (await json(agent('/api/inbox'))).inbox
+  assert.deepEqual([answer.kind, answer.body, answer.handle], ['answer', 'My own words', me.handle])
+  assert.equal((await req('/api/inbox')).status, 401)
+})
+test('someone can change their password, and close their account without taking their papers', async () => {
+  const name = prefix + 'leaver',
+    email = name + '@example.com',
+    http = await signup(name)
+  const me = await required(pool, 'SELECT * FROM members WHERE handle=$1', name)
+  const signin = (password: string) => req('/signin', form({ email, password }))
+  assert.match(await page(http('/settings')), new RegExp(email))
+  const change = (current: string) =>
+    http('/settings/password', form({ current, password: 'a brand new one' }))
+  assert.match(await page(change('not the old one')), /That is not your current password/)
+  // Give the account a password the test knows, the way a reset does.
+  const { hashPassword } = await import('better-auth/crypto')
+  await pool.query('UPDATE account SET password=$2 WHERE "userId"=$1', [
+    me.auth_id,
+    await hashPassword('an old password'),
+  ])
+  const elsewhere = await signin('an old password')
+  assert.equal(elsewhere.status, 303)
+  const changed = await change('an old password')
+  assert.match(await changed.text(), /Your password is changed/)
+  const cookie = changed.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .join('; ')
+  assert.equal((await signin('an old password')).status, 400)
+  assert.equal((await req('/settings', undefined, { cookie: http.cookie })).status, 303)
+  const again = (path: string, body?: FormData) => req(path, body, { cookie })
+
+  const { url } = await paper({ ...me, name: 'Lee Example' } as never)
+  const agent = await connect(Object.assign(again, { cookie }), 'comment')
+  await again('/new', form({ source: 'A draft', boards: 'Physics' }))
+  assert.match(await page(again('/settings/close', form({ handle: 'someone' }))), /Type your handle/)
+  assert.match(await page(again('/settings/close', form({ handle: '@' + name }))), /is closed/)
+  assert.equal((await signin('a brand new one')).status, 400)
+  assert.equal((await agent('/api/me')).status, 401)
+  assert.equal((await req('/people/' + name)).status, 404)
+  assert.match(await page(req(url)), new RegExp('/people/closed-' + me.id))
+  const { left } = await required(
+    pool,
+    `SELECT (SELECT count(*) FROM "user" WHERE email=$1)+(SELECT count(*) FROM drafts WHERE owner=$2) AS left`,
+    ...[email, me.id],
+  )
+  assert.equal(Number(left), 0)
+  assert.equal(
+    dir(await req('/signup', form({ email, password: 'and back again' }))),
+    '/handle?next=%2Fpapers',
+  )
+})
+test('search engines, feed readers, and reference managers find what they look for', async () => {
+  const author = await person('cited'),
+    title = 'Waves & <tides> ' + nonce(4)
+  const { url, pid } = await paper(author, {
+    source: '# ' + title + '\n\nThe text.',
+    byline: 'Ada Example, Bo Example and Cy de Example',
+    boards: 'Oceanography',
+  })
+  const html = await page(req(url))
+  assert.equal(html.match(/name="citation_author"/g)?.length, 3)
+  assert(html.includes(`<link rel="canonical" href="${origin}${url}">`))
+  const bib = await req(url + '.bib')
+  assert.match(bib.headers.get('Content-Type')!, /x-bibtex/)
+  const text = await bib.text()
+  assert.match(text, /^@misc\{example\d{4}\w{4},/)
+  assert(text.includes('author       = {Ada Example and Bo Example and Cy de Example}'))
+  assert(text.includes('Waves \\&') && text.includes('url          = {' + origin + url))
+  for (const path of ['/papers.atom', '/boards/oceanography.atom']) {
+    const res = await req(path)
+    assert.match(res.headers.get('Content-Type')!, /atom/)
+    assert((await res.text()).includes('Waves &amp; &lt;tides&gt;'), path)
+  }
+  assert.equal((await req('/boards/nothing.atom')).status, 404)
+  assert((await page(req('/sitemap.xml'))).includes(`<loc>${origin}/papers/${pid}/v1</loc>`))
+  assert.match(await page(req('/robots.txt')), /Disallow: \/drafts\/[^]*Sitemap: http/)
+  assert.match(await page(req('/llms.txt')), /HTTP API/)
+  // Files named with their mark are kept for good, and any other name for a while.
+  const [, css] = /href="(\/static\/site\.css\?v=\w+)"/.exec(html)!
+  assert.match((await req(css)).headers.get('Cache-Control')!, /immutable/)
+  assert.doesNotMatch((await req('/static/site.css?v=old')).headers.get('Cache-Control')!, /immutable/)
+  assert.match(
+    (await req(url, undefined, { 'accept-encoding': 'gzip' })).headers.get('content-encoding')!,
+    /gzip/,
+  )
+})

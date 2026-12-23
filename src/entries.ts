@@ -3,6 +3,8 @@ import { first, required, check, integer, clean, tx, hash, type DB } from './db.
 import { established } from './limits.ts'
 import { interest, judgement } from './reputation.ts'
 import feedQuery from './queries/feed.sql'
+import searchQuery from './queries/search.sql'
+import inboxQuery from './queries/inbox.sql'
 import getEntry from './queries/entry.sql'
 import thread from './queries/comments.sql'
 
@@ -53,7 +55,23 @@ export async function feed(
   author = 0,
   size = 25,
 ) {
-  const top = params.sort === 'top'
+  const top = params.sort === 'top',
+    q = clean(params.q || '', 200, true)
+  // A search is in the order of its best matches, so its next page starts after so many of them.
+  if (q && !author) {
+    const skip = integer(params.before || 0)
+    check(skip <= 1000, 'Narrow the search to see more.')
+    const items = await searchQuery.run(db, {
+      q,
+      uid,
+      board: params.board ?? '',
+      following: params.following === '1',
+      sort: params.sort ?? '',
+      skip,
+      size: size + 1,
+    })
+    return { items: items.slice(0, size), next: items.length > size ? String(skip + size) : null }
+  }
   // The last entry seen, with its points when they set the order.
   const [, points = '0', last] = /^(?:(-?\d{1,9})\.)?(\d{1,10})$/.exec(params.before || '0') ?? []
   check(last, 'Unknown page.')
@@ -65,12 +83,16 @@ export async function feed(
     cursorId: integer(last),
     cursorScore: top ? Number(points) : 0,
     following: params.following === '1',
-    q: clean(params.q || '', 200, true),
     size: size + 1,
   })
   const page = items.slice(0, size),
     end = page.at(-1)!
   return { items: page, next: items.length > size ? (top ? end.points + '.' : '') + end.id : null }
+}
+// What others did about someone's papers and comments, newest first.
+export async function inbox(db: DB, uid: number, seen = 0, before = 0) {
+  const list = await inboxQuery.run(db, { uid, seen, before, size: 51 })
+  return { items: list.slice(0, 50), next: list.length > 50 ? list[49].id : null }
 }
 // A page is a hundred comments made on the paper itself, each followed by every answer under it.
 export async function comments(db: DB, root: number, after = 0, uid = 0) {

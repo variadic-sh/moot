@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block title %}OpenKen / {{'Edit draft' if m else 'New paper'}}{% endblock %}
+{% extends "base.html" %}{% block title %}{{'Edit draft' if m else 'New paper'}} / OpenKen{% endblock %}
 {% block main %}
 <div class="page"><h1>{{('Edition '~m.version if m.version>1 else 'Edit draft') if m else 'New paper'}}</h1>
 <form method="post" class="stack" enctype="multipart/form-data">

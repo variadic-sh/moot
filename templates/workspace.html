@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block main %}
+{% extends "base.html" %}{% block title %}My papers / OpenKen{% endblock %}{% block main %}
 <section class="page"><h1>My papers</h1>
 <p>You have published {{allowed.papers.used}} of {{allowed.papers.most}} papers in the last 30 days, and your files take {{allowed.bytes.used|size}} of {{allowed.bytes.most|size}}. <a href="/about#limits">About limits</a></p>
 <h3 class="subhead">Drafts</h3>

@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import nunjucks from 'nunjucks'
 import type { Context } from 'hono'
@@ -8,11 +9,25 @@ import { nonce } from './db.ts'
 import { prose } from './tex.ts'
 import { imageType, isPdf, kinds, labels, link, pdfjs } from './paper.ts'
 
-export type Env = { Variables: { member: Member | undefined; newcomer: string | undefined } }
+export type Env = {
+  Variables: { member: Member | undefined; newcomer: string | undefined; unread: number | undefined }
+}
 export type Ctx = Context<Env>
 export const base = existsSync(new URL('./templates', import.meta.url))
   ? new URL('./', import.meta.url)
   : new URL('../', import.meta.url)
+// A file's address changes with what is in it, so a browser can keep it for good.
+const marks = new Map(
+  readdirSync(new URL('static/', base)).map((name) => [
+    name,
+    createHash('sha256')
+      .update(readFileSync(new URL('static/' + name, base)))
+      .digest('hex')
+      .slice(0, 12),
+  ]),
+)
+export const asset = (name: string) => `/static/${name}?v=${marks.get(name)}`
+export const kept = (name: string, mark?: string) => mark !== undefined && mark === marks.get(name)
 const copy = JSON.parse(readFileSync(new URL('copy.json', base), 'utf8'))
 const engine = new nunjucks.Environment(
   new nunjucks.FileSystemLoader(fileURLToPath(new URL('templates', base))),
@@ -72,6 +87,9 @@ export function view(c: Ctx, name: string, fields: Record<string, unknown> = {})
       address,
       labels,
       reasons,
+      asset,
+      site: new URL(process.env.BETTER_AUTH_URL!).origin,
+      unread: c.get('unread'),
       orcid: orcid(),
       imageType,
       isPdf,

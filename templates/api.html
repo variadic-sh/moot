@@ -32,7 +32,7 @@
 {{code(found)}}
 <p>Use its <code>paper</code> and <code>version</code> in these addresses:</p>
 {{listed([
- ['GET /api/papers','Newest first. Filter with <code>q</code> and <code>board</code>, or sort with <code>sort=top</code>. For the next page, send <code>next</code> back as <code>before</code>.'],
+ ['GET /api/papers','Newest first. Search with <code>q</code>, filter with <code>board</code>, or sort with <code>sort=top</code>. A search has its best matches first. For the next page, send <code>next</code> back as <code>before</code>.'],
  ['GET /api/papers/{id}/v{n}','One edition, with its full text'],
  ['GET /api/papers/{id}/comments','What people said about it, in every edition'],
  ['GET /api/papers/{id}/v{n}/locate?q={text}','Where an exact phrase appears in the text'],
@@ -58,6 +58,7 @@
 <p>What it can do depends on its <a href="/tools#permissions">permissions</a>:</p>
 {{listed([
  ['GET /api/me','Whose token this is, and what it can do'],
+ ['GET /api/inbox','What others did about its owner’s papers and comments, newest first'],
  ['POST /api/papers/{id}/v{n}/comments','Comment, or answer a comment with its id as <code>parent</code>','{"body": "…", "parent": 12}'],
  ['POST /api/papers/{id}/vote','Vote for a paper with 1, 0, or -1','{"value": 1}'],
  ['POST /api/comments/{id}/vote','Vote for a comment','{"value": 1}'],

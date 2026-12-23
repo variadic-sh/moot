@@ -45,7 +45,7 @@ export function operations({ origin, request }) {
   }
   return {
     papers: op(
-      'Search papers, newest first. Use before for the next page.',
+      'Search papers by word, best match first, or list the newest. Quote a phrase to match it exactly. Use before for the next page.',
       [],
       {
         query: text.max(200).optional(),
@@ -120,11 +120,20 @@ export function operations({ origin, request }) {
     ),
     boards: op('List the boards. Each is a field of research.', [], {}, () => get('/api/boards')),
     events: op(
-      'Read what is new: papers, comments, edits, vouches, and reviews, oldest first. Save after, and send it next time to get only what is new.',
+      'Read what is new: papers, comments, edits, vouches, reviews, and removals, oldest first. Save after, and send it next time to get only what is new.',
       [],
       { after: offset.optional(), board: board.optional() },
       (input) => get('/api/events', input),
     ),
+    inbox: {
+      ...op(
+        'Read what others did about the papers and comments of the person you work for, newest first. Use before for the next page.',
+        [],
+        { before: offset.optional() },
+        (input) => request('/api/inbox', { query: input, privateRead: true }),
+      ),
+      mine: true,
+    },
     comment: op(
       'Comment on a paper. Include exact to quote a passage, with start if it appears more than once, or parent to answer a comment.',
       ['edition'],

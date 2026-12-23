@@ -105,7 +105,7 @@
 <a href="{{src}}">Download PDF</a>
 </div>
 <div class="pdf" data-src="{{src}}" data-lib="{{pdfjs}}"><p role="status">Loading PDF…</p></div>
-<script type="module" src="/static/pdf.js"></script>
+<script type="module" src="{{asset('pdf.js')}}"></script>
 {% endmacro %}
 {# What a token may do, and for how long. #}
 {% macro grants(permissions) %}

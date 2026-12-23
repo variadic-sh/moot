@@ -27,7 +27,7 @@ export async function serve(client, operations) {
     },
   )
   for (const [name, op] of Object.entries(operations)) {
-    if (op.permission && !permissions.includes(op.permission)) continue
+    if (op.permission ? !permissions.includes(op.permission) : op.mine && !permissions.length) continue
     server.registerTool(
       'openken_' + name,
       {

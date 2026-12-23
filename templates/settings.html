@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% from "ui.html" import grants with context %}
-{% block title %}OpenKen / Settings{% endblock %}
+{% block title %}Settings / OpenKen{% endblock %}
 {% block main %}
 <section class="page settings"><h1>Settings</h1>
+{% if notice %}<p role="status">{{notice}}</p>{% endif %}
 <h2>Name</h2>
 <p>Your real name goes on every paper you publish. Everywhere else you are @{{g.user.handle}}.</p>
 <form method="post" class="inline"><input name="name" aria-label="Your full name" autocomplete="name" required maxlength="120" value="{{g.user.name or ''}}"><button>Save</button></form>
@@ -28,4 +29,18 @@
 <label>What it is for<input required name="name" maxlength="70" placeholder="Claude Code on my laptop"></label>
 {{grants(permissions)}}
 <button>Create token</button></form>
+<h2 id="account">Account</h2>
+<p>You sign in with {{login.email}}{{'' if login.password else ', through GitHub'}}.</p>
+{% if login.password %}<form method="post" action="/settings/password#account" class="stack limited">
+{% if problem %}<p class="problem" role="alert">{{problem}}</p>{% endif %}
+<label>Current password<input name="current" type="password" required maxlength="256" autocomplete="current-password"></label>
+<label>New password <small>At least 10 characters</small><input name="password" type="password" required minlength="10" maxlength="256" autocomplete="new-password"></label>
+<button>Change password</button></form>{% endif %}
+<form method="post" action="/settings/sessions"><button class="quiet">Sign out everywhere else</button></form>
+<details class="review"{% if closing %} open{% endif %}><summary>Close your account</summary>
+<form method="post" action="/settings/close" class="stack">
+<p>This deletes your email, password, drafts, and tokens, and cannot be undone. Your papers and comments stay, without your handle.</p>
+{% if closing %}<p class="problem" role="alert">{{closing}}</p>{% endif %}
+<label>Your handle, to confirm<input name="handle" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="{{g.user.handle}}"></label>
+<button>Close account</button></form></details>
 </section>{% endblock %}

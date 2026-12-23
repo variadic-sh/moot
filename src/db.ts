@@ -10,6 +10,8 @@ export function database(url = process.env.DATABASE_URL) {
     max: Number(process.env.PG_POOL_MAX || 10),
     idleTimeoutMillis: 10000,
     connectionTimeoutMillis: 6000,
+    // No page is worth holding up the others for.
+    statement_timeout: 15000,
     allowExitOnIdle: true,
   })
 }

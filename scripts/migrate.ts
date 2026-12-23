@@ -10,6 +10,7 @@ const folder = new URL('../migrations/', import.meta.url)
 export async function migrate(pool: Pool) {
   const db = await pool.connect()
   try {
+    await db.query('SET statement_timeout=0')
     await db.query("SELECT pg_advisory_lock(hashtext('openken migrations'))")
     const { runMigrations } = await getMigrations(options(pool))
     await runMigrations()
@@ -32,6 +33,7 @@ export async function migrate(pool: Pool) {
     throw error
   } finally {
     await db.query('SELECT pg_advisory_unlock_all()').catch(() => {})
+    await db.query('RESET statement_timeout').catch(() => {})
     db.release()
   }
 }
