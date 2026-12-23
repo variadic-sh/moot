@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}Sign up / OpenKen{% endblock %}
+{% block head %}{% if sitekey %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}{% endblock %}{% block main %}
+<section class="narrow"><h1>Sign up</h1>
+{% if problem %}<p class="problem" role="alert">{{problem}}</p>{% endif %}
+<form class="stack" method="post">
+<label>Email<input name="email" type="email" required autocomplete="email" value="{{email}}"></label>
+<label>Password <small>At least 10 characters</small><input name="password" type="password" minlength="10" maxlength="256" required autocomplete="new-password"></label>
+{% if sitekey %}<div class="cf-turnstile" data-sitekey="{{sitekey}}" data-size="flexible"></div>{% endif %}
+<button>Sign up</button>
+</form>
+{% if github %}<p><a class="button quiet" href="{{url('/github',{next:next})}}">Sign up with GitHub</a></p>{% endif %}
+<p class="aside">Already have an account? <a href="{{url('/signin',{next:next})}}">Sign in</a></p>
+</section>{% endblock %}

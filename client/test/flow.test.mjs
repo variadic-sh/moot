@@ -25,8 +25,8 @@ test('origins are explicit for account operations, never tool arguments', async 
   assert.throws(() => connect({ OPENKEN_URL: 'http://example.com' }))
   assert.throws(() => connect({ OPENKEN_URL: 'https://example.com/api' }))
   await assert.rejects(
-    connect({ OPENKEN_TOKEN: nonce() }).request('/api/agent', { privateRead: true }),
-    /OPENKEN_URL/,
+    connect({}).request('/api/agent', { privateRead: true }),
+    /Set OPENKEN_TOKEN/,
   )
 })
 
@@ -52,12 +52,17 @@ test('terminal and MCP clients use the same real editions, scopes, annotation an
   async function account(flags) {
     const base = process.env.BETTER_AUTH_URL
     const handle = 'user' + nonce(6)
-    const res = await app.request(base + '/api/auth/sign-up/email', {
+    const fill = (fields) => {
+      const form = new FormData()
+      for (const [k, v] of Object.entries(fields)) form.set(k, v)
+      return form
+    }
+    const res = await app.request(base + '/signup', {
       method: 'POST',
-      headers: { origin: base, 'content-type': 'application/json' },
-      body: JSON.stringify({ name: handle, email: handle + '@example.com', password: nonce() }),
+      headers: { origin: base },
+      body: fill({ email: handle + '@example.com', password: nonce() }),
     })
-    assert.equal(res.status, 200)
+    assert.equal(res.status, 303)
     const headers = {
       origin: base,
       cookie: res.headers
@@ -65,6 +70,7 @@ test('terminal and MCP clients use the same real editions, scopes, annotation an
         .map((c) => c.split(';')[0])
         .join('; '),
     }
+    await app.request(base + '/handle', { method: 'POST', headers, body: fill({ handle }) })
     const issue = async (flags) => {
       const form = new FormData()
       for (const k of flags) form.set(k, '1')
@@ -84,12 +90,12 @@ test('terminal and MCP clients use the same real editions, scopes, annotation an
     const { stdout } = await exec(process.execPath, [bin, ...args, '--json'], { env: env(token) })
     return JSON.parse(stdout)
   }
-  async function start(token, write = false) {
+  async function start(token) {
     const client = new Client({ name: 'openken-test', version: '1.0.0' })
     await client.connect(
       new StdioClientTransport({
         command: process.execPath,
-        args: [bin, 'mcp', ...(write ? ['--write'] : [])],
+        args: [bin, 'mcp'],
         env: env(token),
       }),
     )
@@ -110,15 +116,15 @@ test('terminal and MCP clients use the same real editions, scopes, annotation an
     args: [bin, 'mcp'],
     env: { OPENKEN_URL: origin },
   })
-  const readOnly = await start(author.token)
+  const readOnly = await start()
   assert(!readOnly.names.includes('draft') && !readOnly.names.includes('note'))
-  const writer = await start(author.token, true)
+  const writer = await start(author.token)
   assert(
     writer.names.includes('draft') &&
       !writer.names.includes('post') &&
       !writer.names.includes('publish'),
   )
-  const board = await start(reviewer.token, true)
+  const board = await start(reviewer.token)
   assert(board.names.includes('note') && !board.names.includes('draft'))
   const manuscript = join(dir, 'paper.md'),
     data = join(dir, 'data.csv')

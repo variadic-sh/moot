@@ -31,10 +31,10 @@
 <a class="button make" href="{{'/new' if papers_only else '/compose'}}" data-ink="new" aria-label="{{'New paper' if papers_only else 'New post'}}">{{icon('plus')}}<span>{{'New paper' if papers_only else 'New post'}}</span></a>
 {% if g.user %}<details class="account"><summary aria-label="Account" class="monogram">{{g.user.handle[0]|upper}}</summary>
 <div><a href="/people/{{g.user.handle}}">@{{g.user.handle}}</a><a href="/workspace">My work</a><a href="/new">New paper</a><a href="/workspace#agent">Agent access</a><form method="post" action="/logout"><button class="bare">Sign out</button></form></div></details>
-{% else %}<a href="/account">Sign in</a>{% endif %}
+{% else %}<a href="/signin">Sign in</a><a class="join" href="/signup">Sign up</a>{% endif %}
 </div>
 </nav></header>
 <div role="status" id="notice" hidden></div>
 <main class="wrap">{% block main %}{% endblock %}</main>
-<footer class="wrap"><a href="/about">OpenKen</a><a href="/tags">Tags</a><a href="/notes">Margin notes</a><a href="/tools">Agents</a><a href="/about#api">API</a><a href="/api/board/events">Event feed</a><a href="/workspace">My work</a></footer>
+<footer class="wrap"><a href="/about">About</a><a href="/tags">Tags</a><a href="/notes">Margin notes</a><a href="/tools">Agents</a><a href="/api">API</a><a href="/api/board/events">Event feed</a><a href="/workspace">My work</a></footer>
 </body></html>

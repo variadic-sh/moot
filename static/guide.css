@@ -1,0 +1,70 @@
+/* About, Agents, and the API. */
+.guide{display:grid;grid-template-columns:184px minmax(0,820px);gap:clamp(48px,7vw,120px);padding-top:52px}
+.guide h1{font-size:round(clamp(34px,3.2vw,46px),1px);line-height:round(1.08em,1px);font-weight:680;letter-spacing:-.04em}
+.guide .lead{margin:14px 0 0;font:21px/30px var(--ui);letter-spacing:-.012em;color:var(--fg)}
+.guide section{margin-top:64px;scroll-margin-top:32px}
+/* Tall enough that the last section can reach the place where it counts as the one in view. */
+.guide section:last-of-type{min-height:calc(66vh - 140px)}
+.guide section h2{margin-bottom:12px}
+.guide p{margin-block:14px;max-width:64ch;line-height:25px;color:var(--fg)}
+.guide h2+p{margin-top:0}
+.guide article a:not(.button){color:var(--ink);text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:4px}
+.guide article a:not(.button):hover{text-decoration-color:var(--ink);text-decoration-thickness:2px}
+.guide p code{font-size:.88em;white-space:nowrap}
+.caption,.guide p.caption{margin-block:10px 0;font:13px/19px var(--ui);color:var(--muted)}
+.caption code{font-size:12px;color:var(--fg)}
+.guide .caption+p{margin-top:28px}
+
+/* Where you are: the section in view carries the bar. */
+.contents{display:block;min-height:0;position:sticky;top:32px;align-self:start;font:500 15px/20px var(--ui)}
+.contents>div{border-left:1px solid var(--rule);padding-bottom:18px}
+.contents>div:last-child{padding-bottom:0}
+.contents a{display:block;margin-left:-1px;padding-left:18px;border-left:3px solid transparent;color:var(--muted)}
+.contents a:hover{color:var(--ink)}
+.contents>div>[aria-current]{color:var(--ink);font-weight:650}
+.contents ul{margin:8px 0 0;padding:0;list-style:none;font-weight:400}
+.contents li a{padding-block:6px}
+.contents li [aria-current]{border-color:var(--signal);color:var(--ink);font-weight:500}
+.jump{display:none}
+
+.code{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;margin-block:14px;background:var(--tint)}
+.code pre{margin:0;padding:15px 0 15px 18px;overflow-x:auto;white-space:pre}
+.code.said pre{white-space:pre-wrap;overflow-wrap:break-word}
+.code code{font-size:14px;line-height:22px}
+.copy{display:grid;place-items:center;width:40px;height:40px;margin:6px 6px 6px 8px;padding:0;border:0;background:var(--tint);color:var(--muted)}
+.copy:not(.bare,.quiet,.text):hover{background:var(--tint);color:var(--ink)}
+.copy svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
+
+.tabs{display:flex;flex-wrap:wrap;gap:0 24px;min-width:0;margin:14px 0;padding:0;border:0}
+.tabs legend,.tabs input{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
+.tabs input{appearance:none;border:0}
+.tabs label{position:relative;order:-1;padding:8px 0 10px;font:500 15px/20px var(--ui);color:var(--muted);cursor:pointer}
+.tabs label:hover{color:var(--ink)}
+.tabs :checked+label{color:var(--ink)}
+.tabs :checked+label::after{content:"";position:absolute;inset:auto 0 0;height:3px;background:var(--signal)}
+.tabs :focus-visible+label{outline:2px solid var(--ink);outline-offset:3px}
+.tabs .choice{display:none;flex:0 0 100%;min-width:0}
+.tabs :checked+label+.choice{display:block}
+.tabs .code{margin:0}
+
+.listed{margin:14px 0 0;border-bottom:1px solid var(--rule)}
+.listed>div{display:grid;grid-template-columns:minmax(0,11fr) minmax(0,9fr);gap:4px 32px;align-items:baseline;padding:12px 0;border-top:1px solid var(--rule)}
+.listed :is(dt,dd){margin:0;font-weight:400;line-height:22px;color:var(--fg)}
+.listed dt{color:var(--ink)}
+.listed code{font-size:13.5px;line-height:21px}
+.listed small{display:block;margin-top:3px}
+.listed small code{color:var(--muted);font-size:12.5px;line-height:19px}
+.grants>div{grid-template-columns:184px minmax(0,1fr)}
+.grants dt{font-weight:600}
+
+@media(max-width:760px){
+ .guide{display:block;padding-top:28px}
+ .contents{display:none}
+ .jump:not([hidden]){display:block;position:sticky;top:0;z-index:2;margin:0 0 28px;background:var(--paper)}
+ .guide section{margin-top:52px;scroll-margin-top:72px}
+ .listed>div{grid-template-columns:1fr}
+ .tabs{gap:0 20px}
+ .code pre{padding-left:14px}
+ .copy{margin-left:2px}
+ .code code{font-size:13px}
+}

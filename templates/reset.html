@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block title %}New password / OpenKen{% endblock %}{% block main %}
+<section class="narrow"><h1>New password</h1>
+{% if problem %}<p class="problem" role="alert">{{problem}}</p>{% endif %}
+<form class="stack" method="post" action="/reset"><input type="hidden" name="token" value="{{token}}">
+<label>New password <small>At least 10 characters</small><input name="password" type="password" minlength="10" maxlength="256" required autocomplete="new-password"></label>
+<div class="row"><button>Save password</button><a href="/forgot">Send another link</a></div>
+</form></section>{% endblock %}

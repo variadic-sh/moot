@@ -36,8 +36,10 @@ const num = (c: Ctx) => integer(c.req.param('id'))
 export function forum(app: Hono<Env>, pool: Pool) {
   const viewer = (c: Ctx) => c.get('member')?.id ?? 0
   app.get('/welcome', (c) => c.redirect('/', 301))
-  app.get('/tools', (c) => view(c, 'clients', { origin: new URL(process.env.BETTER_AUTH_URL!).origin }))
-  app.get('/about', (c) => view(c, 'about'))
+  // A token is for the site that made it, so a copy of OpenKen has to name itself.
+  const { origin } = new URL(process.env.BETTER_AUTH_URL!)
+  for (const [path, name] of [['/tools', 'clients'], ['/api', 'api'], ['/about', 'about']])
+    app.get(path, (c) => view(c, name, { elsewhere: origin === 'https://openken.org' ? '' : origin }))
   app.get('/tags', async (c) => {
     const all = await tags(pool, viewer(c))
     return view(c, 'tags', { tags: all, pending: all.filter((t) => !t.approved) })

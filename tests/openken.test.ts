@@ -1,5 +1,8 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { text } from 'node:stream/consumers'
 import { database, nonce, required, hash } from '../src/db.ts'
 import { migrate } from '../scripts/migrate.ts'
 import { createApp } from '../src/app.ts'
@@ -71,25 +74,26 @@ const dir = (res: Response) => {
   assert.equal(res.status, 303)
   return res.headers.get('location')!
 }
-async function signup(name: string) {
-  const r = await req(
-    '/account',
-    form({ action: 'register', handle: name, email: name + '@example.com', password: nonce() }),
-  )
-  assert.equal(r.status, 303)
-  const cookie = r.headers
+const jar = (res: Response) =>
+  res.headers
     .getSetCookie()
     .map((x) => x.split(';')[0])
     .join('; ')
+async function signup(name: string) {
+  const joined = await req('/signup', form({ email: name + '@example.com', password: nonce() }))
+  assert.equal(dir(joined), '/handle?next=%2Fboard')
+  const cookie = jar(joined)
   assert.ok(cookie)
   const http = (path: string, body?: FormData) => req(path, body, { cookie })
+  assert.equal(dir(await http('/workspace')), '/handle?next=%2Fworkspace')
+  assert.equal(dir(await http('/handle?next=/workspace', form({ handle: name }))), '/workspace')
   assert.equal((await http('/workspace')).status, 200)
   return http
 }
 test('the front page is the live board, opened for guests by the tagline', async () => {
   const page = await req('/')
   assert.equal(page.headers.get('referrer-policy'), 'same-origin')
-  assert.equal((await req('/account', form({}), { origin: 'null' })).status, 403)
+  assert.equal((await req('/signin', form({}), { origin: 'null' })).status, 403)
   const html = await page.text(),
     { tagline } = JSON.parse(await readFile(new URL('../copy.json', import.meta.url), 'utf8'))
   const heading = (html.match(/<h1[^>]*>(.*?)<\/h1>/s)?.[1] ?? '').replace(/<[^>]+>/g, '').trim()
@@ -123,7 +127,6 @@ test('the front page is the live board, opened for guests by the tagline', async
     '/archive',
     '/tags',
     '/about',
-    '/account',
     '/notes',
     '/api/board',
     '/api/board/events',
@@ -367,35 +370,109 @@ test('sign-in limits one visitor at a time and says what went wrong', async () =
   process.env.NODE_ENV = mode
   const email = prefix + 'limits@example.com',
     password = nonce()
-  const send = (from: string, fields: Record<string, string>) =>
-    live.request(origin + '/account?next=' + encodeURIComponent('/board?tag=a%20b'), {
+  const send = (from: string, path: string, fields: Record<string, string> = {}) =>
+    live.request(origin + path + '?next=' + encodeURIComponent('/board?tag=a%20b'), {
       method: 'POST',
       headers: { origin, 'x-real-ip': from },
       body: form({ email, password, ...fields }),
     })
-  const joined = await send('203.0.113.1', { action: 'register', handle: prefix + 'limits' })
-  assert.equal(joined.headers.get('location'), '/board?tag=a%20b')
+  const joined = await send('203.0.113.1', '/signup')
+  assert.equal(joined.headers.get('location'), '/handle?next=%2Fboard%3Ftag%3Da%2520b')
   const { ipAddress } = await required(
     pool,
     'SELECT s."ipAddress" FROM session s JOIN "user" u ON u.id=s."userId" WHERE u.email=$1',
     email,
   )
   assert.equal(ipAddress, '203.0.113.1')
-  const again = await send('203.0.113.2', { action: 'register', handle: prefix + 'other' })
-  assert.match(await again.text(), /already has an account/)
+  assert.match(await (await send('203.0.113.2', '/signup')).text(), /already has an account/)
   let last
   for (let n = 0; n < 4; n++)
-    last = await send('203.0.113.3', { action: 'login', password: 'wrong ' + password })
+    last = await send('203.0.113.3', '/signin', { password: 'wrong ' + password })
   assert.equal(last?.status, 429)
   assert.match(await last!.text(), /Too many attempts/)
-  assert.equal((await send('203.0.113.4', { action: 'login' })).status, 303)
-  const long = 'x'.repeat(256)
-  const wide = { action: 'register', handle: prefix + 'wide', email: 'w' + email, password: long }
-  assert.equal((await send('203.0.113.5', wide)).status, 303)
+  const inside = await send('203.0.113.4', '/signin')
+  assert.equal(inside.headers.get('location'), '/board?tag=a%20b')
+  assert.equal(
+    (await send('203.0.113.5', '/signup', { email: 'w' + email, password: 'x'.repeat(256) })).status,
+    303,
+  )
   assert.match(
-    await (await req('/account?error=account_not_linked')).text(),
+    await (await req('/signin?error=account_not_linked')).text(),
     /already has an account here/,
   )
+})
+
+test('signing in and signing up are separate, and neither asks for more than an email and a password', async () => {
+  const fields = async (path: string) =>
+    [...(await (await req(path)).text()).matchAll(/<input name="(\w+)" type="(?:email|password)"/g)].map(
+      ([, name]) => name,
+    )
+  assert.deepEqual(await fields('/signin'), ['email', 'password'])
+  assert.deepEqual(await fields('/signup'), ['email', 'password'])
+  assert.equal((await req('/account?next=/new')).headers.get('location'), '/signin?next=/new')
+  for (const path of ['sign-up/email', 'sign-in/email', 'request-password-reset'])
+    assert.equal(
+      (await req('/api/auth/' + path, { email: 'a@example.com', password: nonce() })).status,
+      404,
+    )
+})
+
+test('with mail set up, a new account confirms its email, and a forgotten password is replaced', async () => {
+  const mail: { to: string; subject: string; text: string }[] = []
+  const post = createServer(async (r, res) => {
+    mail.push(JSON.parse(await text(r)))
+    res.end('{}')
+  })
+  await new Promise<void>((done) => post.listen(0, '127.0.0.1', () => done()))
+  process.env.EDGE_URL = 'http://127.0.0.1:' + (post.address() as AddressInfo).port
+  process.env.EDGE_KEY = 'key'
+  try {
+    const live = createApp(pool)
+    const send = (path: string, body?: FormData, cookie = '') =>
+      live.request(origin + path, { method: body ? 'POST' : 'GET', headers: { origin, cookie }, body })
+    const email = prefix + 'mail@example.com',
+      password = nonce()
+    const link = () => /^http\S+$/m.exec(mail.at(-1)!.text)![0].slice(origin.length)
+    const joined = await send('/signup', form({ email, password }))
+    assert.match(await joined.text(), /Check your email/)
+    assert.match(
+      await (await send('/signin', form({ email, password }))).text(),
+      /Confirm your email first/,
+    )
+    const confirmed = await send(link())
+    assert.equal(confirmed.headers.get('location'), '/board')
+    assert.equal(dir(await send('/board', undefined, jar(confirmed))), '/handle?next=%2Fboard')
+    assert.match(
+      await (await send('/signup', form({ email, password: nonce() }))).text(),
+      /Check your email/,
+    )
+    assert.equal(mail.at(-1)!.subject, 'You already have an OpenKen account')
+
+    await send('/forgot', form({ email }))
+    const token = new URL(link(), origin).searchParams.get('token')!
+    const chosen = nonce()
+    assert.match(
+      await (await send('/reset', form({ token, password: chosen }))).text(),
+      /password is changed/,
+    )
+    assert.match(await (await send('/reset', form({ token, password: nonce() }))).text(), /expired/)
+    assert.match(
+      await (await send('/signin', form({ email, password }))).text(),
+      /Wrong email or password/,
+    )
+    assert.equal((await send('/signin', form({ email, password: chosen }))).status, 303)
+    const sent = mail.length
+    assert.match(
+      await (await send('/forgot', form({ email: 'nobody@example.com' }))).text(),
+      /Check your email/,
+    )
+    assert.equal(mail.length, sent)
+    assert(mail.every((m) => m.to === email))
+  } finally {
+    delete process.env.EDGE_URL
+    delete process.env.EDGE_KEY
+    post.close()
+  }
 })
 
 test('an active session is renewed in the browser, and signing in returns to the page it interrupted', async () => {

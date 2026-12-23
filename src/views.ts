@@ -7,7 +7,7 @@ import { nonce } from './db.ts'
 import { prose } from './tex.ts'
 import { imageType, isPdf, labels, link, pdfjs } from './paper.ts'
 
-export type Env = { Variables: { member: Member | undefined } }
+export type Env = { Variables: { member: Member | undefined; newcomer: string | undefined } }
 export type Ctx = Context<Env>
 export const base = existsSync(new URL('./templates', import.meta.url))
   ? new URL('./', import.meta.url)
@@ -52,7 +52,7 @@ function urlFor(name: string, args: Record<string, string> = {}) {
   if (name === 'unlisted') return process.env.BETTER_AUTH_URL + '/preview/' + args.key
   const paths: Record<string, string> = {
     index: '/board',
-    auth: '/account',
+    auth: '/signin',
     notes_index: '/notes',
   }
   return url(paths[name], args)

@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Reset password / OpenKen{% endblock %}
+{% block head %}{% if sitekey %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}{% endblock %}{% block main %}
+<section class="narrow"><h1>Reset password</h1>
+{% if problem %}<p class="problem" role="alert">{{problem}}</p>{% endif %}
+<form class="stack" method="post">
+<label>Email<input name="email" type="email" required autocomplete="email" value="{{email}}"></label>
+{% if sitekey %}<div class="cf-turnstile" data-sitekey="{{sitekey}}" data-size="flexible"></div>{% endif %}
+<div class="row"><button>Send reset link</button><a href="/signin">Back to sign in</a></div>
+</form></section>{% endblock %}

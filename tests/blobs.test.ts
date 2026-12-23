@@ -138,7 +138,12 @@ test('the edge keeps files, hands them to readers itself, and takes only what th
         const [, from, to] = /bytes=(\d+)-(\d+)/.exec(range?.get('range') ?? '') ?? []
         const part = from ? { offset: +from, length: +to - +from + 1 } : undefined
         const body = part ? data.subarray(part.offset, part.offset + part.length) : data
-        return { body: new Blob([new Uint8Array(body)]).stream(), size: data.length, httpEtag: '"x"', range: part }
+        return {
+          body: new Blob([new Uint8Array(body)]).stream(),
+          size: data.length,
+          httpEtag: '"x"',
+          range: part,
+        }
       },
       async put(key: string, body: ReadableStream | null, options: { sha256: string }) {
         const data = await buffer(Readable.fromWeb(body as never))

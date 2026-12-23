@@ -1,0 +1,11 @@
+{% macro code(text,said) %}<div class="code{{' said' if said}}"><pre><code>{{text}}</code></pre></div>{% endmacro %}
+{# One of several ways to do the same thing. The choice is a radio button, so it works without a script. #}
+{% macro tabs(name,choices) %}
+<fieldset class="tabs"><legend>{{name}}</legend>
+{% for label,text,caption in choices %}<input type="radio" name="{{name}}" id="{{name|lower|replace(' ','-')}}-{{loop.index}}"{% if loop.first %} checked{% endif %}><label for="{{name|lower|replace(' ','-')}}-{{loop.index}}">{{label}}</label>
+<div class="choice">{{code(text)}}{% if caption %}<p class="caption">{{caption|safe}}</p>{% endif %}</div>
+{% endfor %}</fieldset>
+{% endmacro %}
+{% macro listed(rows) %}
+<dl class="listed">{% for name,what,body in rows %}<div><dt><code>{{name}}</code></dt><dd>{{what|safe}}{% if body %}<small><code>{{body}}</code></small>{% endif %}</dd></div>{% endfor %}</dl>
+{% endmacro %}

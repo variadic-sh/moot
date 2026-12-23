@@ -31,14 +31,15 @@ test('API clients share the same revision, vote and tag membership as browser ac
       return data
     }
     async function client(handle: string) {
-      const user = { name: handle, email: handle + '@example.com', password: nonce() }
-      const reg = await request('/api/auth/sign-up/email', {}, user)
-      assert.equal(reg.status, 200)
-      const cookie = reg.headers
+      const user = form({ email: handle + '@example.com', password: nonce() })
+      const joined = await request('/signup', {}, user)
+      assert.equal(joined.status, 303)
+      const cookie = joined.headers
         .getSetCookie()
         .map((x) => x.split(';')[0])
         .join('; ')
       const page = (path: string, data?: FormData) => request(path, { cookie }, data)
+      assert.equal((await page('/handle', form({ handle }))).status, 303)
       const workspace = await page('/workspace')
       assert.equal(workspace.status, 200)
       const responder = await page('/token', form({ agent: 'Agent', board: '1' }))

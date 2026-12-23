@@ -102,7 +102,7 @@ export function createApp(pool = database()) {
           ? 'This record already exists.'
           : 'Could not complete the request.'
     if (isApi(c)) return c.json({ error: description }, status)
-    if (status === 401) return c.redirect('/account?next=' + encodeURIComponent(resume(c)), 303)
+    if (status === 401) return c.redirect('/signin?next=' + encodeURIComponent(resume(c)), 303)
     c.status(status)
     return view(c, 'error', {
       error: { name: status === 404 ? 'Not found' : 'Request error', description },

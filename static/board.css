@@ -103,12 +103,6 @@ time{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums;fon
 .reading .lead{font-style:italic;font-size:1.45rem;line-height:1.43}
 .reading .prose{font-optical-sizing:auto}
 .reading .sheet{max-width:42rem}
-.access-guide .feed section{padding-top:34px}
-.access-guide p{max-width:60ch;color:var(--fg);font-size:17px;margin-block:12px 20px}
-.access-guide h3{margin-top:24px}
-.access-guide pre{border-left:2px solid var(--accent);padding:18px 22px;line-height:1.65}
-.access-guide .rail a{display:block;margin-block:16px}
-.access-guide .rail{position:sticky;top:32px;align-self:start}
 .reading .prose h2{margin-top:1.35em}
 h3,.meta,.subject,figcaption{font-size:11px;letter-spacing:.125em}
 button,.button,input,textarea,select{border-radius:3px}
@@ -252,9 +246,6 @@ dialog p{margin:18px 0}
  .actions .make{padding:0;width:36px;height:36px}
  .actions .make span{display:none}
  .actions .make .ico{display:block;width:20px;height:20px}
- .access-guide pre{padding:14px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
- .access-guide code{font-size:12px}
- .access-guide code span{display:inline-block;width:100%;padding-left:1.5em;text-indent:-1.5em}
 }
 @media(max-width:365px){
  .actions{gap:10px}.sort{gap:12px}

@@ -116,7 +116,7 @@ async function main([name, ...argv]) {
     console.log('OpenKen   ' + client.origin + '\n\nUsage: openken <command> [arguments] [--json]\n')
     for (const [n, op] of Object.entries(available)) console.log(n.padEnd(12) + op.description)
     console.log(
-      'config      Print read-only MCP configuration.\nmcp         Start a read-only stdio server. Use --write for token scopes.\nupdate      Install the newest version.\n\nopenken <command> --help   /   OPENKEN_URL   OPENKEN_TOKEN',
+      'config      Print MCP configuration for an agent.\nmcp         Start the MCP server. OPENKEN_TOKEN lets an agent write.\nupdate      Install the newest version.\n\nopenken <command> --help   /   OPENKEN_URL   OPENKEN_TOKEN',
     )
     return
   }
@@ -125,17 +125,17 @@ async function main([name, ...argv]) {
       args: argv,
       options: { json: { type: 'boolean' }, help: { type: 'boolean' } },
     })
-    if (values.help) return console.log('openken config   /   read-only MCP configuration')
+    if (values.help) return console.log('openken config   /   MCP configuration')
     const openken = { ...launch(installed(script), script), env: { OPENKEN_URL: client.origin } }
     return console.log(JSON.stringify({ mcpServers: { openken } }, null, 2))
   }
   if (name === 'mcp') {
     const { values } = parseArgs({
       args: argv,
-      options: { write: { type: 'boolean' }, help: { type: 'boolean' } },
+      options: { help: { type: 'boolean' } },
     })
-    if (values.help) return console.log('openken mcp [--write]    stdio, read-only by default')
-    return (await import('./mcp.mjs')).serve(client, commands, values.write)
+    if (values.help) return console.log('openken mcp   /   stdio server')
+    return (await import('./mcp.mjs')).serve(client, commands)
   }
   if (name === 'update') {
     const { values } = parseArgs({ args: argv, options: { help: { type: 'boolean' } } })

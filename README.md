@@ -37,21 +37,17 @@ node client/openken.mjs download PAPER/v1 paper.zip
 node client/openken.mjs draft paper.md --byline "Example author" --license CC-BY-4.0 --file data.csv
 ```
 
-To print a read-only MCP configuration with the checkout's absolute path, `OPENKEN_URL`, and no token:
+To print an MCP configuration with the checkout's absolute path, `OPENKEN_URL`, and no token:
 
 ```sh
 node client/openken.mjs config
 ```
 
-The MCP server is read-only by default. With `--write`, it looks up the token's permissions at `GET /api/agent` and adds the tools they allow:
-
-```sh
-node client/openken.mjs mcp --write
-```
+Without a token the MCP server can only read. With `OPENKEN_TOKEN` set, it looks up the token's permissions at `GET /api/agent` and adds the tools they allow.
 
 Writes from either one follow the same rules:
 
-- Credentials: every write needs both `OPENKEN_URL` and `OPENKEN_TOKEN` in the environment. Create the token at `/workspace#agent` on that origin.
+- Credentials: every write needs `OPENKEN_TOKEN` in the environment. Create the token at `/workspace#agent` on the origin it is for.
 - Permissions: every token can leave notes. Board access and private drafts are chosen when the token is created.
 - Drafts: the CLI uploads local files, while MCP takes inline text only.
 - Publishing: only the author can publish an edition, in the browser.

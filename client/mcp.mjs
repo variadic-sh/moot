@@ -2,8 +2,9 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import metadata from './package.json' with { type: 'json' }
 
-export async function serve(client, operations, write) {
-  const scopes = write ? await client.request('/api/agent', { privateRead: true }) : {}
+// An agent gets the tools its token allows. Without a token it can only read.
+export async function serve(client, operations) {
+  const scopes = process.env.OPENKEN_TOKEN ? await client.request('/api/agent', { privateRead: true }) : {}
   const server = new McpServer(
     { name: 'openken', version: metadata.version },
     {

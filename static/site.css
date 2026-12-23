@@ -151,26 +151,11 @@ blockquote{border-color:var(--ink)}
 @media(scripting:none){.pdf,.views,.zoom{display:none!important}.viewer #paper-text{display:block!important}}
 
 /* Links that stand alone */
-:is(.tag-directory,.reading aside>a,#files p a,.discuss a:last-child,.source-link,.access-guide section>a,.feed>p a,.empty>a,#comments>a:not(.older),.page>a,.page>p:not(.meta)>a,.page>dl a,.page .line>a,.page details p a,.row>a:not(.button),.picker>a,.read-links>a:not(.button),.editor .headline a){text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:4px}
-:is(.tag-directory,.reading aside>a,#files p a,.discuss a:last-child,.source-link,.access-guide section>a,.feed>p a,.empty>a,#comments>a:not(.older),.page>a,.page>p:not(.meta)>a,.page>dl a,.page .line>a,.page details p a,.row>a:not(.button),.picker>a,.read-links>a:not(.button),.editor .headline a):hover{text-decoration-color:var(--ink);text-decoration-thickness:2px}
+:is(.tag-directory,.reading aside>a,#files p a,.discuss a:last-child,.source-link,.feed>p a,.empty>a,#comments>a:not(.older),.page>a,.page>p:not(.meta)>a,.page>dl a,.page .line>a,.page details p a,.row>a:not(.button),.picker>a,.read-links>a:not(.button),.editor .headline a,.aside a){text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:4px}
+:is(.tag-directory,.reading aside>a,#files p a,.discuss a:last-child,.source-link,.feed>p a,.empty>a,#comments>a:not(.older),.page>a,.page>p:not(.meta)>a,.page>dl a,.page .line>a,.page details p a,.row>a:not(.button),.picker>a,.read-links>a:not(.button),.editor .headline a,.aside a):hover{text-decoration-color:var(--ink);text-decoration-thickness:2px}
 .page details form{margin-top:24px}
 .line strong{white-space:nowrap}
-.access-guide pre{border-left:0;margin:8px 0 0}
-.access-guide :is(p,dd) code{white-space:nowrap}
-@media(max-width:620px){.access-guide pre{padding-inline:10px}.access-guide pre code{font-size:11.8px}}
 .problem{border-left:4px solid var(--signal);padding-left:16px}
-@media(min-width:760px){
- .access-guide .feed :is(section,dl){display:grid;grid-template-columns:minmax(150px,220px) 1fr;gap:12px 32px;align-items:baseline}
- .access-guide .feed section{padding-top:52px}
- .access-guide .feed .headline+section{padding-top:34px}
- .access-guide .feed :is(p,section>a){grid-column:2}
- .access-guide .feed section>:is(h2,h2+p,dl){grid-column:1/-1}
- .access-guide .feed :is(p,h3,dt,dd,pre){margin:0}
- .access-guide .feed h2+p{margin-bottom:12px}
- .access-guide .feed pre{padding-block:14px}
- .access-guide .feed dt{font-weight:400;color:var(--muted)}
-}
-.access-guide .rail a:hover{text-decoration:underline;text-underline-offset:3px}
 footer.wrap{border-color:var(--rule);font:14px/20px var(--ui);padding:24px 0 40px}
 footer a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 
