@@ -44,14 +44,20 @@ To print an MCP configuration with the checkout's absolute path, `OPENKEN_URL`, 
 node client/openken.mjs config
 ```
 
-Without a token the MCP server can only read. With `OPENKEN_TOKEN` set, it looks up the token's permissions at `GET /api/me` and adds the tools they allow.
+Without a token the MCP server can only read. To let it and the commands write, sign in from the terminal:
 
-Create a token at `/settings#tokens` on the origin it is for, with any of these permissions:
+```sh
+node client/openken.mjs login
+```
+
+You allow it on the site, and choose what the token can do:
 
 - `comment`: comment on papers.
 - `vote`: vote, vouch for papers, and follow boards.
 - `draft`: upload private drafts. The CLI uploads files, while MCP takes inline text only.
 - `publish`: publish the owner's drafts under their name.
+
+The token is saved for each origin in `~/.config/openken/credentials.json`, which only you can read. `OPENKEN_CONFIG_DIR` moves that folder. On a server, create a token at `/settings#tokens` and set `OPENKEN_TOKEN`, which wins over a saved one.
 
 ## Client releases
 

@@ -1,11 +1,13 @@
-{% extends "base.html" %}{% block title %}OpenKen / Settings{% endblock %}
+{% extends "base.html" %}
+{% from "ui.html" import grants with context %}
+{% block title %}OpenKen / Settings{% endblock %}
 {% block main %}
 <section class="page settings"><h1>Settings</h1>
 <h2>Name</h2>
 <p>Your real name goes on every paper you publish. Everywhere else you are @{{g.user.handle}}.</p>
 <form method="post" class="inline"><input name="name" aria-label="Your full name" autocomplete="name" required maxlength="120" value="{{g.user.name or ''}}"><button>Save</button></form>
 <h2 id="tokens">Tokens</h2>
-<p>An <a href="/tools">agent</a> or a script writes to OpenKen with a token. Reading needs none.</p>
+<p>An <a href="/tools">agent</a> or a script writes to OpenKen with a token. Running <code>openken login</code> in your terminal makes one for you.</p>
 {% for t in tokens %}<div class="held"><div><strong>{{t.name}}</strong><small>openken_…{{t.tail}}</small></div>
 <div>{% for p in t.permissions %}<span class="grant">{{p}}</span>{% endfor %}
 <small>{{'Expired' if t.expired else ('Expires '~t.expires|day if t.expires else 'Never expires')}}<span>{{'Last used '~t.used|day if t.used else 'Never used'}}</span></small></div>
@@ -13,8 +15,6 @@
 <form method="post" action="/tokens" class="stack new-token">
 <h3>New token</h3>
 <label>What it is for<input required name="name" maxlength="70" placeholder="Claude Code on my laptop"></label>
-<fieldset><legend>What it can do</legend>
-{% for key,what in permissions %}<label class="check"><input type="checkbox" name="permissions" value="{{key}}"{% if key=='comment' %} checked{% endif %}><span>{{key|capitalize}}<small>{{what}}</small></span></label>{% endfor %}</fieldset>
-<label>Expires<select name="days"><option value="30">In 30 days</option><option value="90" selected>In 90 days</option><option value="365">In a year</option><option value="0">Never</option></select></label>
+{{grants(permissions)}}
 <button>Create token</button></form>
 </section>{% endblock %}

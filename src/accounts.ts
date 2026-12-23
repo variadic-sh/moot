@@ -6,6 +6,8 @@ import { check, clean, first, integer, required, rows } from './db.ts'
 import { view, type Ctx, type Env } from './views.ts'
 import { unpack } from './paper.ts'
 import { agent, held, issue, permissions, revoke } from './tokens.ts'
+import { answer, collect, spelled, start, waiting } from './logins.ts'
+import { limit } from './limits.ts'
 import type { Member } from './entries.ts'
 
 export function member(c: Ctx) {
@@ -64,6 +66,43 @@ export function accounts(app: Hono<Env>, pool: Pool) {
   app.get('/api/me', async (c) => {
     const { handle, name, agent: token, permissions, expires } = await agent(c, pool)
     return c.json({ handle, name, token, permissions, expires })
+  })
+  const busy = 'Too many attempts. Wait a while and try again.'
+  app.post('/api/login', async (c) => {
+    await limit(pool, 'login ' + address(c), 20, 3600, busy)
+    const { name } = (await c.req.json().catch(() => ({}))) as { name?: unknown }
+    return c.json(await start(pool, name), 201)
+  })
+  app.post('/api/login/token', async (c) => {
+    const { device } = (await c.req.json().catch(() => ({}))) as { device?: unknown }
+    const made = await collect(pool, device)
+    if (!made) return c.json({ pending: true }, 202)
+    check(!('denied' in made), 'You did not allow it.', 403)
+    return c.json(made)
+  })
+  app.post('/api/logout', async (c) => {
+    const user = await agent(c, pool)
+    await revoke(pool, user.id, user.key)
+    return c.json({ ok: true })
+  })
+  app.get('/login', async (c) => {
+    const user = member(c),
+      asked = c.req.query('code')
+    if (asked) await limit(pool, 'code ' + user.id, 30, 3600, busy)
+    const login = asked && (await waiting(pool, asked))
+    return view(c, 'login', { asked, login, code: login && spelled(login.code), permissions })
+  })
+  app.post('/login', async (c) => {
+    const data = await c.req.formData(),
+      allow = data.get('answer') === 'allow'
+    await answer(pool, member(c), {
+      code: data.get('code'),
+      allow,
+      name: data.get('name'),
+      permissions: data.getAll('permissions'),
+      days: data.get('days'),
+    })
+    return view(c, 'login', { done: allow ? 'allowed' : 'denied' })
   })
   const failed: Record<string, string> = {
     account_not_linked: 'That GitHub email already has an account here. Sign in with your password.',

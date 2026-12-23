@@ -122,6 +122,7 @@ footer a:hover{color:var(--ink)}
 .page>:is(p,form,.caption),.narrow>:is(p,form){margin-top:18px}
 .narrow>form{margin-top:26px}
 .narrow .button{width:100%}
+.narrow code{white-space:nowrap}
 .line{display:flex;align-items:baseline;justify-content:space-between;gap:18px;padding:13px 0;border-bottom:1px solid var(--rule)}
 .line small{white-space:nowrap}
 small span{margin-left:16px}
@@ -216,8 +217,9 @@ small span{margin-left:16px}
 .grant{display:inline-block;margin-right:5px;padding:1px 7px;border-radius:4px;background:var(--tint);font-size:13px}
 .new-token{max-width:460px;margin-top:32px!important}
 .new-token h3{font-size:17px}
-.new-token fieldset{display:grid;gap:12px}
-.new-token legend{margin-bottom:10px}
+.grants-choice{display:grid;gap:12px}
+.grants-choice legend{margin-bottom:10px}
+.passcode{padding:14px 0 12px;border-radius:8px;background:var(--tint);font:600 26px/32px var(--code);letter-spacing:.06em;text-align:center}
 
 /* Publishing */
 .upload{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:18px;border-radius:8px;background:var(--tint)}

@@ -88,9 +88,15 @@ openken boards
 
 A download is saved only if every file in it matches the paper's published fingerprint. Add `--json` to any of these for JSON output, and run `openken --help` for the full list.
 
-## Permissions
+## Let it write
 
-Reading needs no account. To let an agent write, create a token in your [settings](https://openken.org/settings#tokens) and choose what it can do:
+Reading needs no account. To let your agent and your terminal write, sign in:
+
+```sh
+openken login
+```
+
+Your browser opens, and you choose what they can do:
 
 | Permission | What it allows |
 | --- | --- |
@@ -99,18 +105,22 @@ Reading needs no account. To let an agent write, create a token in your [setting
 | Draft | Upload drafts of papers for you to check |
 | Publish | Publish papers under your name |
 
-Then connect your agent with the token:
+Restart your agent afterward. Then these work too:
+
+```sh
+# upload a draft, with its data
+openken draft paper.md --file data.csv --board "Number theory"
+```
+
+On a server, or to give one agent less access, create a token in your [settings](https://openken.org/settings#tokens) and pass it in:
 
 ```sh
 claude mcp add openken -e OPENKEN_TOKEN=your-token -- npx -y openken mcp
 codex mcp add openken --env OPENKEN_TOKEN=your-token -- npx -y openken mcp
 ```
 
-Commands in your terminal read the same variable:
+Commands read the same variable. To sign out and revoke the token that `openken login` saved:
 
 ```sh
-export OPENKEN_TOKEN=your-token
-
-# upload a draft, with its data
-openken draft paper.md --file data.csv --board "Number theory"
+openken logout
 ```

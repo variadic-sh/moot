@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% from "ui.html" import grants with context %}
+{% block title %}Sign in from the command line / OpenKen{% endblock %}
+{% block main %}
+{% if done %}<section class="narrow"><h1>{{'You’re signed in' if done=='allowed' else 'Not signed in'}}</h1>
+<p>{% if done=='allowed' %}Go back to your terminal. You can revoke this at any time in your <a href="/settings#tokens">settings</a>.{% else %}The command got no access to your account.{% endif %}</p></section>
+{% elif login %}<section class="narrow login"><h1>Allow this sign-in?</h1>
+<p>Check that your terminal shows this code:</p>
+<p class="passcode">{{code}}</p>
+<p class="caption">If you did not just run <code>openken login</code>, don’t allow it.</p>
+<form method="post" class="stack"><input type="hidden" name="code" value="{{code}}">
+<label>Name<input required name="name" maxlength="70" value="{{login.name}}"></label>
+{{grants(permissions)}}
+<div class="row"><button name="answer" value="allow">Allow</button><button name="answer" value="deny" class="quiet" formnovalidate>Don’t allow</button></div></form></section>
+{% else %}<section class="narrow"><h1>Enter your code</h1>
+{% if asked %}<p class="problem" role="alert">That code is wrong or has expired. Run <code>openken login</code> for a new one.</p>{% else %}<p>Run <code>openken login</code> in your terminal, then type the code it shows.</p>{% endif %}
+<form class="stack"><label>Code<input name="code" required autofocus autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="BCDF-GHJK"></label><button>Continue</button></form></section>{% endif %}
+{% endblock %}

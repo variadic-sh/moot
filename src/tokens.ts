@@ -31,19 +31,19 @@ const check6 = (body: string) => {
 }
 // The prefix and checksum let a scanner tell a leaked token from any other string.
 const written = /^openken_([0-9A-Za-z]{36})([0-9A-Za-z]{6})$/
-export async function issue(
-  db: DB,
-  account: number,
-  input: { name: unknown; permissions: unknown[]; days: unknown },
-) {
-  const name = clean(input.name, 70),
-    wanted = Object.keys(permissions).filter((p) => input.permissions.includes(p))
+type Choice = { name: unknown; permissions: unknown[]; days: unknown }
+export function chosen(input: Choice) {
+  const permitted = Object.keys(permissions).filter((p) => input.permissions.includes(p))
   check(
-    wanted.length && wanted.length === new Set(input.permissions).size,
+    permitted.length && permitted.length === new Set(input.permissions).size,
     'Choose what the token can do.',
   )
-  const days = Number(input.days)
-  check(['0', '30', '90', '365'].includes(String(input.days)), 'Choose when the token expires.')
+  const days = String(input.days)
+  check(['0', '30', '90', '365'].includes(days), 'Choose when the token expires.')
+  return { name: clean(input.name, 70), permissions: permitted, days }
+}
+export async function issue(db: DB, account: number, input: Choice) {
+  const { name, permissions: wanted, days } = chosen(input)
   const held = await rows(db, 'SELECT FROM tokens WHERE account=$1 AND revoked IS NULL', account)
   check(held.length < 50, 'Revoke a token you no longer use first.')
   const body = Array.from({ length: 36 }, () => letters[randomInt(62)]).join('')
@@ -51,7 +51,7 @@ export async function issue(
   await db.query(
     `INSERT INTO tokens(account,name,hash,tail,version,permissions,expires)
  VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $7>0 THEN now()+make_interval(days=>$7) END)`,
-    [account, name, hash(token), token.slice(-4), version, wanted, days],
+    [account, name, hash(token), token.slice(-4), version, wanted, Number(days)],
   )
   return token
 }
@@ -89,7 +89,7 @@ export async function agent(c: Ctx, db: Pool, needs?: Permission) {
   const allowed = current(row.permissions, row.version)
   check(
     !needs || allowed.includes(needs),
-    `This token does not have the "${needs}" permission. Make one that does at /settings#tokens.`,
+    `This token does not have the "${needs}" permission. Run openken login again, or make a token at /settings#tokens.`,
     403,
   )
   if (!row.used || Date.now() - row.used.getTime() > 60000)
@@ -102,5 +102,5 @@ export async function agent(c: Ctx, db: Pool, needs?: Permission) {
     moderator: false,
     agent: row.agent,
   }
-  return { ...user, permissions: allowed, expires: row.expires as Date | null }
+  return { ...user, key: row.token as number, permissions: allowed, expires: row.expires as Date | null }
 }

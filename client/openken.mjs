@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { connect, verify } from './archive.mjs'
 import { operations, upload } from './operations.mjs'
 import { installed, launch, update } from './install.mjs'
+import { login, logout } from './account.mjs'
 import metadata from './package.json' with { type: 'json' }
 
 const script = fileURLToPath(import.meta.url)
@@ -123,7 +124,7 @@ async function main([name, ...argv]) {
     },
   }
   local.me = {
-    description: 'Show whose token OPENKEN_TOKEN is, and what it can do.',
+    description: 'Show who you are signed in as, and what this command may do.',
     args: [],
     schema: z.strictObject({}),
     run: () => client.request('/api/me', { privateRead: true }),
@@ -133,9 +134,27 @@ async function main([name, ...argv]) {
     console.log('OpenKen   ' + client.origin + '\n\nUsage: openken <command> [arguments] [--json]\n')
     for (const [n, op] of Object.entries(available)) console.log(n.padEnd(12) + op.description)
     console.log(
-      'config      Print MCP configuration for an agent.\nmcp         Start the MCP server. OPENKEN_TOKEN lets an agent write.\nupdate      Install the newest version.\n\nopenken <command> --help   /   OPENKEN_URL   OPENKEN_TOKEN',
+      'login       Sign in, and choose what this command and your agents may do.\nlogout      Sign out, and revoke the token.\nconfig      Print MCP configuration for an agent.\nmcp         Start the MCP server. An agent can write once you sign in.\nupdate      Install the newest version.\n\nFor one command, run openken <command> --help.',
     )
     return
+  }
+  if (name === 'login' || name === 'logout') {
+    const { values } = parseArgs({ args: argv, options: { help: { type: 'boolean' } } })
+    if (values.help)
+      return console.log(
+        name === 'login'
+          ? 'Sign in through your browser, and choose what this command and your agents may do.\nopenken login\n\nOPENKEN_TOKEN, when it is set, is used instead.'
+          : 'Sign out, and revoke the token openken login saved.\nopenken logout',
+      )
+    const { handle, permissions } = await (name === 'login' ? login : logout)(client)
+    if (process.env.OPENKEN_TOKEN) console.error('OPENKEN_TOKEN is set, so that token is used instead.')
+    return console.log(
+      name === 'login'
+        ? '\nSigned in as @' + handle + '. Allowed: ' + permissions.join(', ') + '.'
+        : handle
+          ? 'Signed out @' + handle + '.'
+          : 'You were not signed in.',
+    )
   }
   if (name === 'config') {
     const { values } = parseArgs({

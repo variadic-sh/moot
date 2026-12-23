@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { unzipSync } from 'fflate/browser'
+import { saved } from './account.mjs'
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const maxZip = 96 * 1024 * 1024
@@ -45,16 +46,18 @@ export function connect(env = process.env) {
     throw Error('OPENKEN_URL must be an HTTPS origin or a local HTTP origin.')
   }
   const origin = url.origin
-  async function request(path, { query, body, key, privateRead, zip } = {}) {
+  // OPENKEN_TOKEN wins over the one openken login saved.
+  const token = () => env.OPENKEN_TOKEN || saved(origin, env)?.token
+  async function request(path, { query, body, key, privateRead, zip, open, token: given } = {}) {
     const target = new URL(path, origin)
     if (target.origin !== origin) throw Error('Unexpected origin.')
     for (const [k, v] of Object.entries(query ?? {}))
       if (v !== undefined) target.searchParams.set(k, String(v))
     const headers = new Headers()
-    if (body || privateRead) {
-      if (!env.OPENKEN_TOKEN)
-        throw Error('Set OPENKEN_TOKEN to a token from ' + url.origin + '/settings#tokens.')
-      headers.set('Authorization', 'Bearer ' + env.OPENKEN_TOKEN)
+    const sent = given ?? token()
+    if ((body && !open) || privateRead) {
+      if (!sent) throw Error('Run openken login first, or set OPENKEN_TOKEN.')
+      headers.set('Authorization', 'Bearer ' + sent)
     }
     if (key) headers.set('Idempotency-Key', key)
     if (body && !(body instanceof FormData)) {
@@ -71,7 +74,9 @@ export function connect(env = process.env) {
     })
     if (!res.ok) {
       const detail = await res.json().catch(() => null)
-      throw Error('HTTP ' + res.status + ': ' + (detail?.error ?? 'OpenKen request failed.'))
+      if (res.status === 401 && !env.OPENKEN_TOKEN && token())
+        throw Error('This sign-in has expired or was revoked. Run openken login again.')
+      throw Error(detail?.error ?? 'OpenKen answered with HTTP ' + res.status + '.')
     }
     if (zip) {
       const chunks = []
@@ -87,5 +92,5 @@ export function connect(env = process.env) {
     if (typeof data.url === 'string' && /^\/(?!\/)/.test(data.url)) data.url = origin + data.url
     return data
   }
-  return { origin, request }
+  return { origin, request, token }
 }

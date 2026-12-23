@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises'
+import { mkdtemp, rm, stat, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { serve } from '@hono/node-server'
@@ -23,7 +23,12 @@ const exec = promisify(execFile)
 test('origins are explicit for account operations, never tool arguments', async () => {
   assert.throws(() => connect({ OPENKEN_URL: 'http://example.com' }))
   assert.throws(() => connect({ OPENKEN_URL: 'https://example.com/api' }))
-  await assert.rejects(connect({}).request('/api/me', { privateRead: true }), /Set OPENKEN_TOKEN/)
+  await assert.rejects(
+    connect({ OPENKEN_CONFIG_DIR: tmpdir() + '/openken-none' }).request('/api/me', {
+      privateRead: true,
+    }),
+    /Run openken login first/,
+  )
 })
 
 test('terminal and MCP clients use the same papers, permissions, passages, and comments', async (t) => {
@@ -75,18 +80,22 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   }
   const author = await account('draft', 'publish')
   const reader = await account('comment', 'vote')
-  const env = (token) => ({ OPENKEN_URL: origin, ...(token ? { OPENKEN_TOKEN: token } : {}) })
+  const env = (token) => ({
+    OPENKEN_URL: origin,
+    OPENKEN_CONFIG_DIR: join(dir, 'none'),
+    ...(token ? { OPENKEN_TOKEN: token } : {}),
+  })
   async function cli(token, ...args) {
     const { stdout } = await exec(process.execPath, [bin, ...args, '--json'], { env: env(token) })
     return JSON.parse(stdout)
   }
-  async function start(token) {
+  async function start(token, vars = env(token)) {
     const client = new Client({ name: 'openken-test', version: '1.0.0' })
     await client.connect(
       new StdioClientTransport({
         command: process.execPath,
         args: [bin, 'mcp'],
-        env: env(token),
+        env: vars,
       }),
     )
     t.after(() => client.close())
@@ -98,7 +107,7 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
       if (res.isError) assert.fail(res.content[0].text)
       return res.structuredContent
     }
-    return { names, run, call }
+    return { names, run, call, about: client.getInstructions() }
   }
   const { mcpServers } = await cli(author.token, 'config')
   assert.deepEqual(mcpServers.openken, {
@@ -162,6 +171,43 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
       [answer.id, first.id, undefined],
     ],
   )
+
+  // Signing in saves a token of its own, which an agent started here uses too.
+  const home = { PATH: process.env.PATH, OPENKEN_URL: origin, OPENKEN_CONFIG_DIR: join(dir, 'config') }
+  const signing = promisify(execFile)(process.execPath, [bin, 'login'], { env: home })
+  const { code } = await new Promise((done) =>
+    signing.child.stderr.on('data', (text) => {
+      const [, code] = /Your code is (\S+)/.exec(text) ?? []
+      if (code) done({ code })
+    }),
+  )
+  await author.page('/login', {
+    code,
+    name: 'Laptop',
+    permissions: ['comment'],
+    days: '30',
+    answer: 'allow',
+  })
+  assert.match(
+    (await signing).stdout,
+    new RegExp('Signed in as @' + author.member.handle + '. Allowed: comment.'),
+  )
+  const kept = join(home.OPENKEN_CONFIG_DIR, 'credentials.json')
+  if (process.platform !== 'win32') assert.equal((await stat(kept)).mode & 0o777, 0o600)
+  const mine = await start(null, home)
+  assert.deepEqual(added(mine), ['comment'])
+  const run = async (...args) => (await exec(process.execPath, [bin, ...args], { env: home })).stdout
+  await assert.rejects(run('vote', paper, '1'), /"vote" permission. Run openken login again/)
+  // An agent whose sign-in was revoked still starts, reads, and says what to do about it.
+  await pool.query(`UPDATE tokens SET revoked=now() WHERE name='Laptop'`)
+  const cut = await start(null, home)
+  assert.deepEqual(added(cut), [])
+  assert.match(cut.about, /You can only read[^]*was revoked[^]*openken login/)
+  await assert.rejects(run('me'), /was revoked. Run openken login again/)
+  assert.match(await run('logout'), /Signed out @/)
+  await assert.rejects(stat(kept), /ENOENT/)
+  await assert.rejects(run('me'), /Run openken login first/)
+  assert.equal((await mine.run('comment', { edition, body: 'After signing out' })).isError, true)
 
   const zip = join(dir, 'edition.zip')
   await cli(null, 'download', edition, zip, '--digest', digest)

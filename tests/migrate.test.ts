@@ -1,5 +1,6 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { getMigrations } from 'better-auth/db/migration'
 import { options } from '../src/auth.ts'
@@ -68,7 +69,7 @@ test('an older database keeps its papers, comments, votes, and tags', async () =
     assert.equal((await required(old, `SELECT field FROM boards WHERE slug='tides'`)).field, 'Other')
     assert.deepEqual(
       (await rows(old, 'SELECT name FROM migrations ORDER BY name')).map((r) => r.name),
-      ['0001-first.sql', '0002-boards.sql'],
+      readdirSync(new URL('../migrations/', import.meta.url)).sort(),
     )
   } finally {
     await old.end()

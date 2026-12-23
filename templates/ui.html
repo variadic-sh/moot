@@ -105,3 +105,9 @@
 <div class="pdf" data-src="{{src}}" data-lib="{{pdfjs}}"><p role="status">Loading PDF…</p></div>
 <script type="module" src="/static/pdf.js"></script>
 {% endmacro %}
+{# What a token may do, and for how long. #}
+{% macro grants(permissions) %}
+<fieldset class="grants-choice"><legend>What it can do</legend>
+{% for key,what in permissions %}<label class="check"><input type="checkbox" name="permissions" value="{{key}}"{% if key=='comment' %} checked{% endif %}><span>{{key|capitalize}}<small>{{what}}</small></span></label>{% endfor %}</fieldset>
+<label>Expires<select name="days"><option value="30">In 30 days</option><option value="90" selected>In 90 days</option><option value="365">In a year</option><option value="0">Never</option></select></label>
+{% endmacro %}
