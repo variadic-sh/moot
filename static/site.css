@@ -1,16 +1,16 @@
-/* The look of every page: black and white, one sans, square corners, and the front page's orange in a few small places.
+/* The look of every page: black and white, one sans, hairlines, and small round corners. Only the front page's band is loud.
    Newsreader is only for a paper's own text. */
 @font-face{
  font-family:Archivo;src:url('/static/archivo.woff2') format('woff2');
  font-weight:100 900;font-stretch:62% 125%;font-display:swap
 }
 :root{
- --paper:#fff;--input:#fff;--ink:#0a0a0a;--fg:#333;--muted:#646464;--tint:#f3f3f3;--rule:#dadada;
+ --paper:#fff;--input:#fff;--ink:#0a0a0a;--fg:#333;--muted:#646464;--tint:#f4f4f4;--rule:#e4e4e4;--edge:#c4c4c4;--round:6px;
  --accent:#0a0a0a;--on:#fff;--mark:#ffe14d;--alert:#c0271a;--good:#1d6b45;--signal:#ff4326;
  --ui:Archivo,-apple-system,"Segoe UI",Arial,sans-serif;--serif:var(--ui);--text:Newsreader,Georgia,serif;
 }
 @media(prefers-color-scheme:dark){:root{
- --paper:#0a0a0a;--input:#0a0a0a;--ink:#fff;--fg:#d6d6d6;--muted:#9c9c9c;--tint:#1a1a1a;--rule:#333;
+ --paper:#0a0a0a;--input:#0a0a0a;--ink:#fff;--fg:#d6d6d6;--muted:#9c9c9c;--tint:#1b1b1b;--rule:#262626;--edge:#444;
  --accent:#fff;--on:#0a0a0a;--mark:#6b5a00;--alert:#ff8a73;--good:#8fd6b0;
 }}
 body{font-size:16px;line-height:1.5}
@@ -18,44 +18,51 @@ body{font-size:16px;line-height:1.5}
 main a:where(:not([class])):hover{text-decoration:underline;text-underline-offset:3px}
 ::selection{background:var(--signal);color:#000}
 :focus-visible{outline:2px solid var(--ink);outline-offset:3px}
-.ico{stroke-width:1.9;stroke-linecap:square;stroke-linejoin:miter}
+.ico{stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 
 /* Controls */
-button,.button,input:not([type=checkbox]),textarea,select,dialog,.pick,.upload,.picker span,.account>div,#notice,.entry-actions .vouch-total{border-radius:0}
+button,.button,input:not([type=checkbox]),textarea,select,.picker span,.entry-actions .vouch-total{border-radius:var(--round)}
+pre,dialog,.pick,.upload,.account>div,#notice{border-radius:8px}
 button,.button{font:600 15px/20px var(--ui);padding:9px 16px;letter-spacing:-.005em}
-.button.quiet,.quiet{border-color:var(--ink);color:var(--ink)}
+.button.quiet,.quiet{border-color:var(--edge);color:var(--ink)}
 button:hover,.button:hover{filter:none}
 .button:not(.quiet):hover,button:not(.bare,.quiet,.text):hover{background:var(--fg);color:var(--paper)}
-.quiet:hover,.button.quiet:hover{background:var(--ink);color:var(--paper)}
-input:not([type=checkbox]),textarea,select{border-color:var(--muted)}
+.quiet:hover,.button.quiet:hover{background:var(--tint);color:var(--ink)}
+input:not([type=checkbox]),textarea,select{border-color:var(--edge)}
+/* One of a few choices in a row: the one you are on sits on a tint. */
+.sort a,.views button,.tabs label{padding:5px 11px;border-radius:var(--round);color:var(--muted);cursor:pointer}
+:is(.sort a,.views button,.tabs label):hover{color:var(--ink)}
+.sort a[aria-current],.views button[aria-pressed=true],.tabs :checked+label{background:var(--tint);color:var(--ink)}
+.sort,.views,.tabs{gap:2px}
+.sort{margin-right:-11px}
 
 /* Header. The transforms here and below are measured: each mark sits level with its label's capitals. */
-.mast{border-color:var(--ink)}
 .mast nav{min-height:68px;gap:44px;font:500 15px/20px var(--ui)}
-.brand{font:720 27px/32px var(--ui);letter-spacing:-.04em;top:0;gap:9px}
-.brand svg{width:25px;height:25px;color:var(--ink);transform:none}
+.brand{font:680 26px/32px var(--ui);letter-spacing:-.035em;top:0;gap:9px}
+.brand svg{width:25px;height:25px;color:var(--ink);transform:translateY(.15px)}
 .navlinks a{font-weight:500;color:var(--muted)}
 .navlinks a:hover{color:var(--ink)}
-.navlinks a[aria-current]{color:var(--ink);font-weight:600;text-decoration:underline var(--signal) 3px;text-underline-offset:7px}
+.navlinks a[aria-current]{color:var(--ink);font-weight:600}
 .make,.actions .make{height:40px;padding:0 16px 0 13px}
 .make .ico{transform:translateY(-.69px)}
-.find{border-color:var(--muted)}
+.find{height:36px;padding-inline:11px 4px;border:0;border-radius:var(--round);background:var(--tint)}
+.find:focus-within{outline:1px solid var(--edge)}
 .find .ico{transform:translateY(-1.375px)}
-.account .monogram{border-radius:0;background:var(--ink);color:var(--paper);font:650 16px/20px var(--ui)}
+.account .monogram{background:var(--ink);color:var(--paper);font:650 16px/20px var(--ui)}
 
 /* Headings and lists */
-h1,h2{font-weight:650;letter-spacing:-.03em}
-h2{font-size:26px;line-height:32px;letter-spacing:-.022em}
+h1,h2{font-weight:600;letter-spacing:-.025em}
+h2{font-size:24px;line-height:30px;letter-spacing:-.018em}
 h3,.meta,.subject,figcaption,.rail h3{font:600 14px/20px var(--ui);letter-spacing:0;text-transform:none;color:var(--muted)}
 .rail h3{color:var(--ink)}
-.headline{border-color:var(--ink);padding-bottom:18px}
-.headline h1{font-size:round(clamp(34px,3.2vw,46px),1px);line-height:round(1.08em,1px);font-weight:680;letter-spacing:-.04em}
+.headline{border-color:var(--rule);padding-bottom:16px}
+.headline h1{font-size:round(clamp(30px,2.6vw,38px),1px);line-height:round(1.15em,1px);font-weight:600;letter-spacing:-.028em}
 .sort a,.eyeline,.by,.entry-actions,.results-bar a,.backlink,.older{font-size:14px;letter-spacing:0}
 .sort a{line-height:20px}
-.sort a[aria-current]::after{bottom:-23px;height:3px;margin-bottom:-1px;background:var(--signal)}
+.sort a[aria-current]::after{content:none}
 .entry{padding:24px 0}
-.entry h2{font:620 22px/28px var(--ui);letter-spacing:-.022em;margin:7px 0 6px}
-.entry h2 a:hover{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.entry h2{font:600 21px/28px var(--ui);letter-spacing:-.017em;margin:7px 0 6px}
+.entry h2 a:hover{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 .blurb{font-size:16px;line-height:1.5;letter-spacing:0;max-width:68ch}
 .eyeline .paper-type{color:var(--ink)}
 .paper-type .ico{transform:translateY(-1.31px)}
@@ -79,19 +86,19 @@ h3,.meta,.subject,figcaption,.rail h3{font:600 14px/20px var(--ui);letter-spacin
 .topic-line a:hover,.snippet:hover{text-decoration:underline;text-underline-offset:3px}
 .snippet{font-size:15px;line-height:22px}
 .on-paper{font:14px/20px var(--ui);color:var(--muted)}
-.lead-post h1{font-size:round(clamp(30px,3vw,42px),1px);font-weight:680;line-height:round(1.1em,1px);letter-spacing:-.035em}
+.lead-post h1{font-size:round(clamp(28px,2.6vw,36px),1px);font-weight:600;line-height:round(1.16em,1px);letter-spacing:-.025em}
 .lead-post .message{font:19px/30px var(--ui);letter-spacing:-.005em}
 .related{font:600 17px/23px var(--ui);letter-spacing:-.01em}
-.taxonomy h2{font-size:26px}
+.taxonomy h2{font-size:24px}
 
 /* A paper */
-.paper-head{border-color:var(--ink);padding-block:52px 34px}
-.paper-head h1{font-size:round(clamp(34px,4.3vw,64px),1px);font-weight:700;line-height:round(1.03em,1px);letter-spacing:-.045em}
+.paper-head{border-color:var(--rule);padding-block:48px 34px}
+.paper-head h1{font-size:round(clamp(31px,3.4vw,50px),1px);font-weight:600;line-height:round(1.1em,1px);letter-spacing:-.03em}
 .paper-head .byline{font:500 19px/27px var(--ui)}
 .paper-head .row a:not(.button){line-height:22px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--muted)}
 .reading .lead{font:500 21px/30px var(--ui);letter-spacing:-.012em;color:var(--ink)}
 .reading .prose{font:20px/32px var(--text);color:var(--ink)}
-.reading .prose :where(h1,h2,h3,h4){font:650 23px/29px var(--ui);letter-spacing:-.022em;margin-block:32px 12px}
+.reading .prose :where(h1,h2,h3,h4){font:600 23px/29px var(--ui);letter-spacing:-.018em;margin-block:32px 12px}
 .reading .prose h2{margin-top:32px}
 .reading .prose>*+:not(h1,h2,h3,h4){margin-block-start:20px}
 .prose blockquote{font-style:normal}
@@ -115,11 +122,8 @@ blockquote{border-color:var(--ink)}
 .viewer.whole .viewer-bar{margin-inline:0}
 .viewer-bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px 24px;min-height:52px;background:var(--paper);border-bottom:1px solid var(--rule);font:500 14px/20px var(--ui)}
 .viewer-bar>a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:4px}
-.views{display:flex;gap:22px;align-self:stretch}
-.views button{position:relative;color:var(--muted);font:inherit}
-.views button:hover{color:var(--ink)}
-.views button[aria-pressed=true]{color:var(--ink)}
-.views button[aria-pressed=true]::after{content:"";position:absolute;inset:auto 0 -2px;height:3px;background:var(--signal)}
+.views{display:flex;margin-left:-11px}
+.views button{font:inherit}
 .zoom{display:flex;align-items:center;gap:2px;margin-left:auto}
 .zoom button{display:grid;place-items:center;width:36px;height:36px}
 .zoom button:disabled{color:var(--muted);opacity:.5;cursor:default}
@@ -152,10 +156,10 @@ blockquote{border-color:var(--ink)}
 
 /* Links that stand alone */
 :is(.tag-directory,.reading aside>a,#files p a,.discuss a:last-child,.source-link,.feed>p a,.empty>a,#comments>a:not(.older),.page>a,.page>p:not(.meta)>a,.page>dl a,.page .line>a,.page details p a,.row>a:not(.button),.picker>a,.read-links>a:not(.button),.editor .headline a,.aside a){text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:4px}
-:is(.tag-directory,.reading aside>a,#files p a,.discuss a:last-child,.source-link,.feed>p a,.empty>a,#comments>a:not(.older),.page>a,.page>p:not(.meta)>a,.page>dl a,.page .line>a,.page details p a,.row>a:not(.button),.picker>a,.read-links>a:not(.button),.editor .headline a,.aside a):hover{text-decoration-color:var(--ink);text-decoration-thickness:2px}
+:is(.tag-directory,.reading aside>a,#files p a,.discuss a:last-child,.source-link,.feed>p a,.empty>a,#comments>a:not(.older),.page>a,.page>p:not(.meta)>a,.page>dl a,.page .line>a,.page details p a,.row>a:not(.button),.picker>a,.read-links>a:not(.button),.editor .headline a,.aside a):hover{text-decoration-color:var(--ink);text-decoration-thickness:1px}
 .page details form{margin-top:24px}
 .line strong{white-space:nowrap}
-.problem{border-left:4px solid var(--signal);padding-left:16px}
+.problem{padding:12px 16px;border-radius:var(--round);background:var(--tint)}
 footer.wrap{border-color:var(--rule);font:14px/20px var(--ui);padding:24px 0 40px}
 footer a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 
@@ -167,11 +171,11 @@ footer a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:
 @media(max-width:760px){.wrap{width:calc(100% - 40px)}.brand{font-size:24px}}
 @media(max-width:620px){
  .brand svg{width:23px;height:23px}
- .headline h1{font-size:32px;line-height:35px}
- .sort a[aria-current]::after{bottom:-20px}
+ .headline h1{font-size:29px;line-height:34px}
  .entry h2{font-size:20px;line-height:25px;letter-spacing:-.02em}
  .blurb{font-size:15px;line-height:22px}
- .find:focus-within{left:20px;right:20px}
+ .find{padding:0;background:none}
+ .find:focus-within{left:20px;right:20px;height:44px;padding-inline:11px 4px;background:var(--tint)}
  .feed .plate{width:round(22%,1px)}
  .plate img{aspect-ratio:1}
  .paper-head .plate{height:auto}
@@ -186,7 +190,7 @@ footer a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:
 .prose .figure{margin-block:1.9em}
 .prose img,.evidence img{display:block;max-width:100%;height:auto}
 .prose .image img{display:inline;vertical-align:middle}
-.prose .figure img{margin-inline:auto;background:#fff}
+.prose .figure img{margin-inline:auto;border-radius:var(--round);background:#fff}
 .evidence{display:block;margin:12px 0}
 figcaption{font:15px/1.5 var(--ui);letter-spacing:0;text-transform:none;color:var(--fg)}
 .figure figcaption{margin-top:12px}

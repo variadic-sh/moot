@@ -6,17 +6,16 @@ main{isolation:isolate}
 .hero-band::before{content:"";position:absolute;z-index:-1;inset:0 calc(50% - 50vw);background:var(--signal)}
 .hero-figure{position:absolute;z-index:-1;inset:-1px calc(50% - 50vw) 0 auto;width:calc(50vw - 5cqi);overflow:hidden}
 .hero-figure img{position:absolute;left:0;top:50%;width:128%;height:auto;transform:translateY(-50%)}
-.tagline{font:780 clamp(44px,5.35cqi,84px)/round(.95em,1px) var(--ui);letter-spacing:-.052em;max-width:10.4em;margin:0 0 0 -.005em}
+.tagline{font:700 clamp(42px,5cqi,78px)/round(1em,1px) var(--ui);letter-spacing:-.042em;max-width:10.4em;margin:0 0 0 -.005em}
 .tagline span{white-space:nowrap}
 .hero-actions{display:flex;margin-top:26px}
-.hero-actions a{display:inline-flex;align-items:center;height:46px;padding:1px 20px 0;font:650 16px/20px var(--ui);letter-spacing:-.01em;border:1px solid #000;background:#000;color:#fff}
+.hero-actions a{display:inline-flex;align-items:center;height:46px;padding:1px 20px 0;font:650 16px/20px var(--ui);letter-spacing:-.01em;border:1px solid #000;border-radius:var(--round);background:#000;color:#fff}
 .hero-actions a:hover{background:#fff;border-color:#fff;color:#000;text-decoration:none}
 .hero-actions :focus-visible{outline-color:#000}
 .front.spread{padding-top:34px}
 .front .headline{padding-bottom:16px}
-.front .headline h2{font-size:26px;line-height:32px;font-weight:680;letter-spacing:-.03em}
+.front .headline h2{font-size:24px;line-height:30px;font-weight:600;letter-spacing:-.018em}
 .front .rail{padding-top:6px}
-.front .sort a[aria-current]::after{bottom:-21px}
 @media(max-width:760px){
  .hero-band{padding:0 0 24px}
  .hero-figure{position:relative;inset:-1px auto auto;width:auto;height:round(44vw,1px);margin:0 calc(50% - 50vw) 14px}
@@ -27,4 +26,3 @@ main{isolation:isolate}
  .front.spread{padding-top:24px}
  .front .headline h2{font-size:23px;line-height:28px}
 }
-@media(max-width:620px){.front .sort a[aria-current]::after{bottom:-18px}}
