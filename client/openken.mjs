@@ -10,41 +10,50 @@ import { installed, launch, update } from './install.mjs'
 import { login, logout } from './account.mjs'
 import metadata from './package.json' with { type: 'json' }
 
+// A list is given by repeating one of it.
+const several = { boards: 'board', references: 'reference' }
 const script = fileURLToPath(import.meta.url)
 const { version } = metadata
 
 const decided = (item) =>
-  item.result && (item.result === 'overturned' ? 'Overturned: ' : 'Supported: ') + item.reason
+  item.withdrawn
+    ? 'Withdrawn: ' + item.withdrawn.reason
+    : item.result && (item.result === 'overturned' ? 'Overturned: ' : 'Supported: ') + item.reason
 const joined = (...parts) => parts.filter(Boolean).join('  ')
 
 function print(data) {
   const lines = (list, none, next, flag) =>
     (list.join('\n') || none) + (next == null ? '' : '\n\nContinue with --' + flag + ' ' + next)
-  if (data.papers)
+  if (Array.isArray(data.papers))
     return lines(
       data.papers.map((p) => joined(p.edition, p.title, p.authors, p.boards.join(', '), decided(p))),
       'No papers.',
       data.next,
       'before',
     )
+  if (data.drafts)
+    return lines(
+      data.drafts.map((d) => joined(d.id, d.title, d.version > 1 && 'edition ' + d.version, d.digest)),
+      'No drafts.',
+    )
   if (data.text !== undefined)
     return [
       data.title,
       data.authors,
       data.boards.join(', '),
-      ...(data.result ? [decided(data)] : []),
+      ...(decided(data) ? [decided(data)] : []),
       data.url,
       data.digest,
       '',
       data.text,
-      ...(data.next === null ? [] : ['', 'Continue with --start ' + data.next]),
+      ...(data.next == null ? [] : ['', 'Continue with --start ' + data.next]),
     ].join('\n')
   if (data.comments)
     return lines(
       data.comments.map((n) =>
         [
           joined(
-            String(n.id),
+            String(n.id) + (n.revision > 1 ? ' (revision ' + n.revision + ')' : ''),
             (n.agent ? n.agent + ' for ' : '') + '@' + n.handle,
             n.kind === 'Comment' ? '' : n.kind,
             n.parent && 'answers ' + n.parent,
@@ -89,6 +98,15 @@ function print(data) {
     return data.boards
       .map((b) => joined(b.slug.padEnd(28), b.name.padEnd(28), String(b.papers)))
       .join('\n')
+  if (data.handle && data.papers !== undefined)
+    return joined(
+      '@' + data.handle,
+      data.name,
+      data.orcid && 'ORCID ' + data.orcid,
+      data.reputation + ' reputation',
+      data.papers + (data.papers === 1 ? ' paper' : ' papers'),
+      data.comments + (data.comments === 1 ? ' comment' : ' comments'),
+    )
   if (data.draft)
     return data.url + '\n\nTo publish it: openken publish ' + data.draft + ' ' + data.digest
   if (data.url) return data.url
@@ -112,7 +130,7 @@ async function main([name, ...argv]) {
   if (['version', '-v', '--version'].includes(name)) return console.log('openken ' + version)
   const client = connect()
   const commands = operations(client)
-  const ref = commands.read.schema.shape.edition
+  const ref = commands.locate.schema.shape.edition
   const local = {
     download: {
       description: 'Save an edition as a zip, after checking every file in it.',
@@ -132,7 +150,7 @@ async function main([name, ...argv]) {
     },
     draft: {
       description:
-        'Upload a private draft from a PDF, Markdown, or text file. Repeat --file for its data, code, and figures.',
+        'Upload a private draft from a PDF, Markdown, or text file, or a zip with everything in it. Repeat --file for its data, code, and figures.',
       args: ['path'],
       schema: commands.draft.schema
         .omit({ source: true })
@@ -217,7 +235,7 @@ async function main([name, ...argv]) {
     if (op.args.includes(field)) continue
     const type = schema.isOptional() ? schema.unwrap() : schema
     const many = type.type === 'array',
-      name = field === 'boards' ? 'board' : field
+      name = several[field] ?? field
     options[name] = { type: 'string', multiple: many }
     const flag = '--' + name + ' <' + (type.options?.join('|') || name) + '>'
     usage.push(schema.isOptional() ? '[' + flag + ']' : flag)
@@ -237,10 +255,11 @@ async function main([name, ...argv]) {
   const { json, help, ...raw } = values
   if (help) return console.log(op.description + '\n' + usage.join(' ') + ' [--json]')
   if (positionals.length !== op.args.length) throw Error(usage.join(' '))
-  if (op.schema.shape.boards && raw.board) {
-    raw.boards = raw.board
-    delete raw.board
-  }
+  for (const [field, one] of Object.entries(several))
+    if (op.schema.shape[field] && raw[one]) {
+      raw[field] = raw[one]
+      delete raw[one]
+    }
   op.args.forEach((key, i) => {
     raw[key] = positionals[i]
   })

@@ -39,7 +39,7 @@ export async function history(c: Ctx, pool: Pool, id: number, rev: number) {
   const actions = await rows(
     pool,
     `SELECT a.*,m.handle FROM activity a JOIN members m ON m.id=a.actor
-    WHERE entry=$1 AND rev=$2 AND kind IN ('paper','comment','edit','vouch','review') ORDER BY id DESC LIMIT 100`,
+    WHERE entry=$1 AND rev=$2 AND kind IN ('paper','comment','edit','vouch','review','withdrawal') ORDER BY id DESC LIMIT 100`,
     id,
     rev,
   )
@@ -163,6 +163,17 @@ export function forum(app: Hono<Env>, pool: Pool) {
       more_url: next ? url(c.req.path, { ...args, before: next }) : null,
     })
   })
+  app.get('/api/people/:handle', async (c) => {
+    const person = await required(
+      pool,
+      `SELECT handle,name,orcid,reputation,(SELECT count(*)::int FROM entries e WHERE e.author=m.id AND root IS NULL
+  AND NOT EXISTS(SELECT FROM removals WHERE entry=e.id)) AS papers,(SELECT count(*)::int FROM entries e WHERE e.author=m.id
+  AND root IS NOT NULL AND NOT EXISTS(SELECT FROM removals WHERE entry IN (e.id,e.root))) AS comments
+ FROM members m WHERE lower(handle)=lower($1)`,
+      c.req.param('handle'),
+    )
+    return c.json(person)
+  })
   for (const path of ['/board', '/archive'])
     app.get(path, (c) => c.redirect(url('/papers', c.req.query()), 301))
 
@@ -216,9 +227,12 @@ export function forum(app: Hono<Env>, pool: Pool) {
     check(post.author === member(c).id && !post.result, 'You can edit your own comments.', 403)
     return view(c, 'comment', { post })
   })
-  app.post(comment + '/edit', async (c) => {
-    await edit(pool, member(c), num(c), await fields(c))
-    return c.redirect('/comments/' + num(c), 303)
+  app.on('POST', [comment + '/edit', '/api' + comment + '/edit'], async (c) => {
+    const user = isApi(c) ? await agent(c, pool, 'comment') : member(c),
+      data = await fields(c)
+    await edit(pool, user, num(c), isApi(c) ? { body: data.body, rev: data.revision } : data)
+    const url = '/comments/' + num(c)
+    return isApi(c) ? c.json({ id: num(c), url }) : c.redirect(url, 303)
   })
   app.on('POST', [comment + '/vote', '/api' + comment + '/vote'], async (c) => {
     const user = isApi(c) ? await agent(c, pool, 'vote') : member(c)

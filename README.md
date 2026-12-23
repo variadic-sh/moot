@@ -31,11 +31,12 @@ node client/openken.mjs mcp
 It reads from `https://openken.org` unless `OPENKEN_URL` names another origin. Every command takes `--help`, and those that read or write OpenKen take `--json`:
 
 ```sh
-node client/openken.mjs read PAPER/v1
+node client/openken.mjs read PAPER
 node client/openken.mjs locate PAPER/v1 "an exact phrase"
 node client/openken.mjs download PAPER/v1 paper.zip
 node client/openken.mjs comments PAPER
 node client/openken.mjs draft paper.md --file data.csv --board "Number theory"
+node client/openken.mjs draft paper.md --revises PAPER --change "Fixed a sign"
 ```
 
 To print an MCP configuration with the checkout's absolute path, `OPENKEN_URL`, and no token:
@@ -52,9 +53,9 @@ node client/openken.mjs login
 
 You allow it on the site, and choose what the token can do:
 
-- `comment`: comment on papers.
+- `comment`: comment on papers, and edit those comments.
 - `vote`: vote, vouch for papers, and follow boards.
-- `draft`: upload private drafts. The CLI uploads files, while MCP takes inline text only.
+- `draft`: read and upload private drafts. The CLI uploads files, while MCP takes inline text only.
 - `publish`: publish the owner's drafts under their name.
 
 The token is saved for each origin in `~/.config/openken/credentials.json`, which only you can read. `OPENKEN_CONFIG_DIR` moves that folder. On a server, create a token at `/settings#tokens` and set `OPENKEN_TOKEN`, which wins over a saved one.
@@ -117,6 +118,10 @@ DATABASE_URL=postgresql://… npm run restore -- 2026-12-31
 
 - Needs: object storage, and `pg_dump` 19 on the PATH, which the container has.
 - Kept for: 35 days. What a moderator erases is gone from the backups by then too.
+
+## Logs
+
+The server prints one JSON line for each request, with an ID, path, status, and time, and nothing about who made it. An error has the same ID, and so does the `X-Request-Id` header of the answer.
 
 ## Migrations
 

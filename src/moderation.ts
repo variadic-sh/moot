@@ -92,6 +92,7 @@ export async function erase(db: PoolClient, id: number) {
   await db.query("UPDATE revisions SET title='',body='' WHERE entry=$1", [id])
   await db.query('UPDATE entries SET quote=NULL,start=NULL,stop=NULL,evidence=NULL WHERE id=$1', [id])
   await db.query("UPDATE editions SET manifest='{}',body='' WHERE id=ANY($1)", [ids])
+  await db.query('DELETE FROM withdrawals WHERE entry=$1', [id])
   for (const table of ['plots', 'citations'])
     await db.query(`DELETE FROM ${table} WHERE edition=ANY($1)`, [ids])
   // A comment under an erased paper may quote it.
@@ -186,13 +187,17 @@ export function moderation(app: Hono<Env>, pool: Pool) {
   }
   app.on('GET', [paper + '/report', comment + '/report'], async (c) => {
     member(c)
-    return view(c, 'report', { post: await entry(pool, await named(c)) })
+    return view(
+      c,
+      'report',
+      c.req.query('sent') ? { done: true } : { post: await entry(pool, await named(c)) },
+    )
   })
   app.on('POST', [paper + '/report', comment + '/report'], async (c) => {
     const user = member(c)
     await often(pool, user, 'report')
     await report(pool, user, await named(c), await fields(c))
-    return view(c, 'report', { done: true })
+    return c.redirect(c.req.path + '?sent=1', 303)
   })
   app.on('POST', [paper + '/remove', comment + '/remove'], async (c) => {
     const data = await fields(c),

@@ -1,7 +1,7 @@
 import { posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { zip, type AsyncZipOptions } from 'fflate'
+import { unzip, zip, type AsyncUnzipOptions, type AsyncZipOptions, type Unzipped } from 'fflate'
 import type { Pool, PoolClient } from 'pg'
 import type { Fields, Member } from './entries.ts'
 import { here, insertEntry, list, once, revise } from './entries.ts'
@@ -10,6 +10,7 @@ import { bucketEnabled, deleteFiles, edge, getBlob, putBlob } from './blobs.ts'
 import { allowance, room } from './limits.ts'
 import { picture, render, type Picture } from './reading.ts'
 import { escape } from './tex.ts'
+import { HTTPException } from 'hono/http-exception'
 import { check, clean, first, hash, integer, nonce, required, rows, tx, type DB } from './db.ts'
 import getEdition from './queries/edition.sql'
 
@@ -22,6 +23,7 @@ export const kinds = [
   'Correction',
 ]
 export const limit = 48 * 1024 * 1024
+const most = 100
 export type FileInfo = { name: string; role: string; bytes: number; sha256: string }
 export type Manifest = {
   schema: number
@@ -82,7 +84,9 @@ export async function store(db: DB, name: string, data: Buffer, role: string) {
             p && p === p.trim() && !p.startsWith('.') && !p.endsWith('.') && Buffer.byteLength(p) <= 240,
         ) &&
       !/[\x00-\x1f:\x7f\\]/.test(name),
-    'Empty file or invalid filename.',
+    data.length
+      ? `Rename the file ${name}. OpenKen cannot keep that name.`
+      : `The file ${name} is empty.`,
   )
   const sha256 = hash(data)
   // So that a file being erased for one record is not one being saved for another.
@@ -210,7 +214,7 @@ async function extract(data: Buffer) {
       await task.destroy()
     }
   } catch {
-    check(false, 'Add a UTF-8 reading copy for this file.')
+    check(false, 'The text of that file could not be read. Paste it into the text box, and keep the file beside it.')
   }
 }
 export function curve(data: Buffer) {
@@ -269,22 +273,87 @@ export async function save(db: DB, owner: number, m: Manifest, id = nonce(8), ex
     ])
   return id
 }
-function references(input: string) {
-  return input
-    .split('\n')
-    .filter((line) => line.trim())
-    .map((line) => {
-      const [target, ...tail] = line.trim().split(/\s+/)
-      check(
-        (/^https?:\/\//i.test(target) && URL.canParse(target)) ||
-          /^\/papers\/[a-f0-9]{16}\/v[1-9]\d*$/.test(target),
-        'Invalid reference.',
-      )
-      return { target, label: tail.join(' ') || target }
-    })
+// What a line of the references points to, wherever in the line that is, and how to name it when the line says nothing
+// else. An address on this site is kept as a path, so that the paper it names knows it is cited.
+const local = /^\/papers\/[a-f0-9]{16}\/v[1-9]\d*$/
+const identifiers: [RegExp, (found: string) => { target: string; label: string }][] = [
+  [
+    /https?:\/\/[^\s<>"]+/i,
+    (url) => {
+      check(URL.canParse(url), 'Check the address ' + url)
+      const { origin, pathname } = new URL(url)
+      const here = origin === new URL(process.env.BETTER_AUTH_URL!).origin && local.test(pathname)
+      return { target: here ? pathname : url, label: url }
+    },
+  ],
+  [/\/papers\/[a-f0-9]{16}\/v[1-9]\d*/, (path) => ({ target: path, label: path })],
+  [
+    /(?:\bdoi:\s*)?\b10\.\d{4,9}\/[^\s<>"]+/i,
+    (text) => {
+      const doi = text.replace(/^doi:\s*/i, '')
+      return { target: 'https://doi.org/' + encodeURI(doi), label: 'doi:' + doi }
+    },
+  ],
+  [
+    /\barxiv:\s*(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z]{2})?\/\d{7})(?:v\d+)?/i,
+    (text) => {
+      const id = text.replace(/^arxiv:\s*/i, '')
+      return { target: 'https://arxiv.org/abs/' + id, label: 'arXiv:' + id }
+    },
+  ],
+]
+export function references(input: string) {
+  return (
+    input
+      .split('\n')
+      // The page numbers them itself.
+      .map((line) => line.replace(/^\s*(?:\[\d+\]|\d{1,3}\.)\s+/, '').trim())
+      .filter(Boolean)
+      .map((line) => {
+        for (const [pattern, point] of identifiers) {
+          // The punctuation that ends a citation is not part of what it cites.
+          const text = pattern.exec(line)?.[0].replace(/[.,;:]+$/, '')
+          if (!text) continue
+          const found = text.includes('(') ? text : text.replace(/\)$/, '')
+          const { target, label } = point(found)
+          const rest = line
+            .replace(found, '')
+            .replace(/\(\s*\)|\[\s*\]/, '')
+            .replace(/\s+/g, ' ')
+            .replace(/ [.,;:]+$/, '')
+            .trim()
+          return { target, label: /[\p{L}\d]/u.test(rest) ? rest : label }
+        }
+        return { target: '', label: line }
+      })
+  )
 }
+export const listed = (refs: Manifest['references']) =>
+  refs.map(({ target, label }) => (label === target ? label : (target + ' ' + label).trim())).join('\n')
 function uploads(data: FormData, field: string) {
   return data.getAll(field).filter((f): f is File => typeof f !== 'string' && !!f.name)
+}
+// What a computer adds to a folder by itself.
+const litter = /(^|\/)(\.DS_Store|Thumbs\.db|\._[^/]*)$|(^|\/)(__MACOSX|\.git)\//
+const inflate = promisify<Uint8Array, AsyncUnzipOptions, Unzipped>(unzip)
+async function unpacked(file: File) {
+  let size = 0
+  const found = await inflate(new Uint8Array(await file.arrayBuffer()), {
+    filter({ name, originalSize }) {
+      if (name.endsWith('/') || litter.test(name)) return false
+      size += originalSize
+      check(size <= limit, 'The files in that zip come to more than 48 MB.', 413)
+      return true
+    },
+  }).catch((e) => {
+    if (e instanceof HTTPException) throw e
+    check(false, 'That zip could not be opened.')
+  })
+  const names = Object.keys(found),
+    top = names[0]?.split('/')[0] + '/'
+  // A zip of one folder is that folder.
+  const cut = names.every((name) => name.startsWith(top)) ? top.length : 0
+  return names.map((name) => new File([Buffer.from(found[name])], name.slice(cut)))
 }
 export async function draft(
   pool: Pool,
@@ -292,14 +361,24 @@ export async function draft(
   data: FormData,
   id?: string,
   extra: { origin?: string } = {},
+  // An agent sends only what it changes, where the page sends everything.
+  partly = false,
 ) {
   const row = id
     ? await required(pool, 'SELECT manifest,digest FROM drafts WHERE owner=$1 AND id=$2', user.id, id)
     : null
   if (row) check(data.get('digest') === row.digest, 'Draft changed.', 409)
   const prior = row ? unpack(row) : null
-  const folder = uploads(data, 'folder'),
+  let folder = uploads(data, 'folder'),
     originals = uploads(data, 'original')
+  if (prior && partly) {
+    const { title, byline, summary, license, change } = prior
+    const was = { title, byline, summary, license, change, refs: listed(prior.references) }
+    for (const [key, value] of Object.entries(was)) if (!data.has(key)) data.set(key, value)
+    if (!data.has('boards')) for (const name of labels(prior)) data.append('boards', name)
+    if (!data.has('source') && !folder.length && !originals.length)
+      data.set('source', await content(pool, prior, 'source'))
+  }
   const paths = data.getAll('folder-path')
   if (paths.length) {
     check(paths.length === folder.length, 'Check folder paths.')
@@ -312,16 +391,28 @@ export async function draft(
     }
   }
   const attached = uploads(data, 'files')
+  if (originals.length === 1 && /\.zip$/i.test(originals[0].name)) {
+    check(!folder.length, 'Choose a folder or a zip.')
+    folder = await unpacked(originals[0])
+    check(folder.length, 'That zip is empty.')
+    originals = []
+  }
+  folder = folder.filter((f) => f.size && !litter.test(f.name))
   if (folder.length) {
     check(!originals.length, 'Choose a folder or an entry file.')
     const readmes = folder.filter((f) => /(^|\/)readme\.md$/i.test(f.name))
     const entries = readmes.length ? readmes : folder.filter((f) => /\.(pdf|md|txt)$/i.test(f.name))
-    check(entries.length === 1, 'Select a single entry document.')
+    check(
+      entries.length === 1,
+      entries.length
+        ? 'Several files there could be the paper. Name the one that is README.md.'
+        : 'There is no PDF, Markdown, or text file in there to read as the paper.',
+    )
     originals.push(entries[0])
     attached.push(...folder.filter((f) => f !== entries[0]))
   }
   check(originals.length <= 1, 'Choose one entry document.')
-  const original = originals[0]
+  const original = originals.at(0)
   const keep =
     prior?.files.filter(
       (f) =>
@@ -329,8 +420,8 @@ export async function draft(
         !data.getAll('remove').includes(f.name),
     ) ?? []
   check(
-    keep.filter((f) => f.role === 'attachment').length + attached.length <= 40,
-    'At most 40 supporting files.',
+    keep.filter((f) => f.role === 'attachment').length + attached.length <= most,
+    `At most ${most} supporting files. Put the rest in a zip among them.`,
   )
   check(
     keep.reduce((a, f) => a + f.bytes, 0) +
@@ -409,7 +500,7 @@ export async function draft(
       await store(db, 'reader.html', Buffer.from(reader), 'reader'),
       ...keep,
     ]
-    if (bytes) m.files.push(await store(db, 'original/' + original.name, bytes, 'original'))
+    if (bytes) m.files.push(await store(db, 'original/' + original!.name, bytes, 'original'))
     for (const file of attached)
       m.files.push(
         await store(db, 'files/' + file.name, Buffer.from(await file.arrayBuffer()), 'attachment'),
@@ -500,7 +591,7 @@ export async function publish(pool: Pool, user: Member, id: string, digest: unkn
         plotted = true
       }
     }
-    for (const ref of m.references)
+    for (const ref of m.references.filter((r) => r.target))
       await db.query('INSERT INTO citations VALUES($1,$2) ON CONFLICT DO NOTHING', [eid, ref.target])
     const shown = {
       edition: eid,

@@ -36,7 +36,7 @@
 <label>Current password<input name="current" type="password" required maxlength="256" autocomplete="current-password"></label>
 <label>New password <small>At least 10 characters</small><input name="password" type="password" required minlength="10" maxlength="256" autocomplete="new-password"></label>
 <button>Change password</button></form>{% endif %}
-<form method="post" action="/settings/sessions"><button class="quiet">Sign out everywhere else</button></form>
+<div class="row"><form method="post" action="/settings/sessions"><button class="quiet">Sign out everywhere else</button></form><a class="button quiet" href="/settings/export">Download your data</a></div>
 <details class="review"{% if closing %} open{% endif %}><summary>Close your account</summary>
 <form method="post" action="/settings/close" class="stack">
 <p>This deletes your email, password, drafts, and tokens, and cannot be undone. Your papers and comments stay, without your handle.</p>

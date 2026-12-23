@@ -119,8 +119,8 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   const writer = await start(author.token)
   const talker = await start(reader.token)
   const added = ({ names }) => names.filter((n) => !guest.names.includes(n))
-  assert.deepEqual(added(writer), ['inbox', 'draft', 'publish'])
-  assert.deepEqual(added(talker), ['inbox', 'comment', 'vote', 'vouch', 'follow'])
+  assert.deepEqual(added(writer), ['inbox', 'drafts', 'draft', 'publish'])
+  assert.deepEqual(added(talker), ['inbox', 'comment', 'edit', 'vote', 'vouch', 'follow'])
 
   const manuscript = join(dir, 'paper.md'),
     data = join(dir, 'data.csv')
@@ -139,7 +139,7 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
 
   const read = await cli(null, 'read', edition)
   assert(read.files.some((f) => f.name === 'files/data.csv'))
-  const slice = await guest.call('read', { edition, start: 1, length: 5 })
+  const slice = await guest.call('read', { paper: edition, start: 1, length: 5 })
   assert.equal(slice.text, Array.from(read.text).slice(1, 6).join(''))
   assert.equal(slice.next, 6)
 
@@ -172,6 +172,28 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
     ],
   )
 
+  await talker.call('edit', { comment: answer.id, revision: 1, body: 'Done, twice.' })
+  assert.match(
+    (await talker.run('edit', { comment: answer.id, revision: 1, body: 'Late' })).content[0].text,
+    /changed/,
+  )
+  assert.equal((await guest.call('person', { handle: '@' + reader.member.handle })).comments, 2)
+
+  // The next edition: started by name, changed in steps, and read back.
+  const next = { revises: paper, source: '# ' + title + '\n\nOne 🪐 marker.', change: 'Shorter.' }
+  const started = await writer.call('draft', { ...next, references: ['10.1000/xyz123 A source'] })
+  const { draft: did } = started
+  assert.match((await writer.run('draft', { draft: did, summary: 'Short.' })).content[0].text, /digest/)
+  const ready = await writer.call('draft', { draft: did, digest: started.digest, summary: 'Short.' })
+  const seen = await writer.call('drafts', { draft: did })
+  assert.deepEqual(
+    [seen.version, seen.summary, seen.change, seen.references[0].target, seen.digest],
+    [2, 'Short.', 'Shorter.', 'https://doi.org/10.1000/xyz123', ready.digest],
+  )
+  const listed = await exec(process.execPath, [bin, 'drafts'], { env: env(author.token) })
+  assert(listed.stdout.includes(did + '  ' + title + '  edition 2'))
+  assert.equal((await cli(null, 'papers', '--author', author.member.handle)).papers.length, 1)
+
   const { inbox } = await writer.call('inbox', {})
   assert(inbox.length && inbox.every((n) => n.handle !== author.member.handle))
   assert.match(
@@ -201,7 +223,7 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   const kept = join(home.OPENKEN_CONFIG_DIR, 'credentials.json')
   if (process.platform !== 'win32') assert.equal((await stat(kept)).mode & 0o777, 0o600)
   const mine = await start(null, home)
-  assert.deepEqual(added(mine), ['inbox', 'comment'])
+  assert.deepEqual(added(mine), ['inbox', 'comment', 'edit'])
   const run = async (...args) => (await exec(process.execPath, [bin, ...args], { env: home })).stdout
   await assert.rejects(run('vote', paper, '1'), /"vote" permission. Run openken login again/)
   // An agent whose sign-in was revoked still starts, reads, and says what to do about it.

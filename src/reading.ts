@@ -69,7 +69,7 @@ const rules: Record<string, Rule> = {
         ? escape(alt || src)
         : `<a href="${escape(src)}" rel="noopener noreferrer">${escape(alt || src)}</a>`
     const file = env.figure(src)
-    check(file, `Add the image ${src} to the files, or take it out of the reading copy.`)
+    check(file, `Add the image ${src} to the files, or take it out of the text.`)
     const size = file.width && file.height ? ` width="${file.width}" height="${file.height}"` : ''
     const path = file.name.split('/').map(encodeURIComponent).join('/')
     const alone = tokens.every((other, at) => at === i || !other.content.trim())
@@ -142,7 +142,7 @@ export function render(source: string, files = new Map<string, Picture>(), folde
     entry += text
     offset += [...text].length
   }
-  check(entry.trim(), 'Empty reading copy.')
+  check(entry.trim(), 'Write something, or upload a document.')
   return { entry, html: env.page.finish(html) }
 }
 

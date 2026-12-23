@@ -13,6 +13,7 @@ const paper = z
   .string()
   .regex(/^[a-f0-9]{16}(\/v[1-9][0-9]*)?$/)
   .describe('A paper, from papers, e.g. 0123456789abcdef')
+const draftId = z.string().regex(/^[a-f0-9]{16}$/)
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
 const boards = z.array(text).max(5).optional().describe('One to five boards, by name, from boards.')
 const board = text.describe('A board’s slug, from boards, e.g. number-theory')
@@ -24,6 +25,7 @@ const kinds = [
   'Counterexample',
   'Correction',
 ]
+const handle = z.string().regex(/^@?[a-zA-Z0-9_-]{2,40}$/)
 const key = text.max(160).optional().describe('Reuse this key when retrying the same comment.')
 const at = (ref) => '/api/papers/' + ref
 const op = (description, args, shape, run, permission) => ({
@@ -50,15 +52,20 @@ export function operations({ origin, request }) {
       {
         query: text.max(200).optional(),
         board: board.optional(),
+        author: handle.optional().describe('Only the papers this account published. Not with query.'),
         sort: z.enum(['latest', 'top']).optional(),
         before: text.optional(),
       },
-      async ({ query, ...rest }) => {
-        const { papers, next } = await get('/api/papers', { q: query, ...rest })
+      async ({ query, author, ...rest }) => {
+        const { papers, next } = await get('/api/papers', {
+          q: query,
+          author: author?.replace('@', ''),
+          ...rest,
+        })
         return {
           papers: papers.map((p) => {
             const edition = p.paper + '/v' + p.version
-            const { title, authors, boards, votes, comments, result, reason, digest } = p
+            const { title, authors, boards, votes, comments, result, reason, withdrawn, digest } = p
             return {
               edition,
               title,
@@ -68,6 +75,7 @@ export function operations({ origin, request }) {
               comments,
               result,
               reason,
+              withdrawn,
               digest,
               url: url(edition),
             }
@@ -77,15 +85,16 @@ export function operations({ origin, request }) {
       },
     ),
     read: op(
-      'Read one edition of a paper, with its files. Positions in the text count Unicode code points.',
-      ['edition'],
+      'Read a paper, with its files. Name an edition, or leave it out for the newest. Positions in the text count Unicode code points.',
+      ['paper'],
       {
-        edition,
+        paper,
         start: offset.optional(),
         length: id.max(500000).optional(),
       },
-      async ({ edition, start = 0, length = 16000 }) => {
-        const { text, ...data } = await get(at(edition))
+      async ({ paper, start = 0, length = 16000 }) => {
+        const { text, ...data } = await get(at(paper)),
+          edition = data.paper + '/v' + data.version
         const chars = Array.from(text)
         if (start > chars.length) throw Error('Start is past the end of the paper.')
         const end = Math.min(start + length, chars.length)
@@ -117,6 +126,12 @@ export function operations({ origin, request }) {
       { edition, digest },
       async ({ edition, digest }) =>
         verify(await request('/papers/' + edition + '/archive.zip', { zip: true }), digest, edition),
+    ),
+    person: op(
+      'See who an account belongs to, and its reputation.',
+      ['handle'],
+      { handle },
+      ({ handle }) => get('/api/people/' + handle.replace('@', '')),
     ),
     boards: op('List the boards. Each is a field of research.', [], {}, () => get('/api/boards')),
     events: op(
@@ -160,6 +175,13 @@ export function operations({ origin, request }) {
       },
       'comment',
     ),
+    edit: op(
+      'Rewrite a comment that you or the person you work for made. Send the revision you read. The old words stay in its history.',
+      ['comment', 'revision'],
+      { comment: id, revision: id, body: text.max(10000) },
+      ({ comment, ...fields }) => send('/api/comments/' + comment + '/edit', fields),
+      'comment',
+    ),
     vote: op(
       'Vote for a paper, or for a comment by its number: 1, -1, or 0 to take a vote back.',
       ['target', 'value'],
@@ -188,11 +210,30 @@ export function operations({ origin, request }) {
         send('/api/boards/' + encodeURIComponent(board) + '/follow', { following: state === 'on' }),
       'vote',
     ),
+    drafts: op(
+      'List the private drafts of the person you work for, or read one.',
+      [],
+      { draft: draftId.optional() },
+      ({ draft }) => request('/api/drafts' + (draft ? '/' + draft : ''), { privateRead: true }),
+      'draft',
+    ),
     draft: op(
-      'Save a private draft of a paper written in Markdown.',
+      'Save a private draft of a paper written in Markdown. To change a draft, send its id and digest with only what is new. To start the next edition of a paper, name it in revises.',
       [],
       {
-        source: text.max(500000),
+        source: text.max(500000).optional(),
+        draft: draftId.optional().describe('The draft to change.'),
+        digest: digest.optional().describe('The digest that draft had when you read it.'),
+        revises: paper.optional().describe('A published paper to start the next edition of.'),
+        change: text
+          .max(1000)
+          .optional()
+          .describe('What is different in the next edition. Shown to readers.'),
+        references: z
+          .array(text)
+          .max(200)
+          .optional()
+          .describe('One each: a link, a DOI, an arXiv ID, or /papers/…/v1, then its title.'),
         boards,
         title: text.max(220).optional(),
         authors: text.max(300).optional().describe('Full names. Leave out for the token’s owner.'),
@@ -205,20 +246,33 @@ export function operations({ origin, request }) {
     publish: op(
       'Publish a draft for good, under the name of the token’s owner. Send the id and digest that draft returned.',
       ['draft', 'digest'],
-      { draft: z.string().regex(/^[a-f0-9]{16}$/), digest },
+      { draft: draftId, digest },
       ({ draft, digest }) => send('/api/drafts/' + draft + '/publish', { digest }),
       'publish',
     ),
   }
 }
 
-export async function upload(request, { boards = [], authors, ...fields }, original, files = []) {
+export async function upload(request, input, original, files = []) {
+  const { boards = [], authors, references, revises, draft, digest: seen, ...fields } = input
+  if (!draft && !original && !fields.source && !revises) throw Error('Send the text as source.')
+  if (draft && !seen) throw Error('Send the digest of the draft you are changing.')
+  if (draft && revises) throw Error('Change a draft or start an edition, not both.')
+  // An edition that was started already is a draft like any other.
+  const at = revises
+    ? await request('/api/papers/' + revises.slice(0, 16) + '/revise', { body: {} })
+    : { id: draft, digest: seen }
   const form = new FormData()
-  for (const [k, v] of Object.entries({ ...fields, byline: authors }))
+  for (const [k, v] of Object.entries({
+    ...fields,
+    byline: authors,
+    refs: references?.join('\n'),
+    digest: at.digest,
+  }))
     if (v !== undefined) form.set(k, v)
   for (const name of boards) form.append('boards', name)
   if (original) form.set('original', original)
   for (const file of files) form.append('files', file)
-  const { id, digest, url } = await request('/api/drafts', { body: form })
+  const { id, digest, url } = await request('/api/drafts' + (at.id ? '/' + at.id : ''), { body: form })
   return { draft: id, digest, url }
 }

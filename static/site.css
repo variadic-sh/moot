@@ -42,6 +42,9 @@ main.wrap{min-height:72vh;padding-bottom:88px}
 blockquote{padding-left:14px;border-left:2px solid var(--edge);color:var(--fg)}
 pre,code{font-family:var(--code)}
 pre{padding:16px;border-radius:8px;background:var(--tint);overflow:auto;white-space:pre-wrap;font-size:14px;line-height:1.5}
+/* First on every page for someone on a keyboard, and out of sight for everyone else. */
+.skip{position:absolute;z-index:9;top:-60px;left:16px;padding:9px 16px;border-radius:var(--round);background:var(--ink);color:var(--paper);font:600 15px/20px var(--ui)}
+.skip:focus{top:12px}
 .caption{font-size:13px;line-height:19px;color:var(--muted)}
 .problem{padding:12px 16px;border-radius:var(--round);background:var(--tint)}
 
@@ -121,7 +124,7 @@ footer a:hover{color:var(--ink)}
 .page{max-width:720px;margin:56px auto 0}
 .narrow{max-width:400px;margin:64px auto 0}
 .page>:is(h2,.subhead){margin-top:44px}
-.page>:is(p,form,.caption),.narrow>:is(p,form){margin-top:18px}
+.page>:is(p,form,.caption,.row),.narrow>:is(p,form){margin-top:18px}
 .narrow>form{margin-top:26px}
 .narrow .button{width:100%}
 .narrow code{white-space:nowrap}
@@ -269,12 +272,19 @@ small span{margin-left:16px}
 .paper-head>*{grid-column:1}
 .paper-head .plate{grid-area:1/2/3/3;float:none;align-self:center;width:auto;margin:0}
 .paper-head>.row{margin-top:24px;font-size:15px;line-height:22px}
-.paper-head>:is(details,label,.problem){display:block;margin-top:20px}
+.paper-head>:is(details,label,.problem,.change){display:block;margin-top:20px}
 .paper-head .voting{flex-direction:row;gap:2px;width:auto;margin:0 0 0 -7px}
 .paper-head .voting :is(.bare,a,.locked){height:32px}
 .back .ico{transform:translateY(-.6px)}
 summary{cursor:pointer}
 details>p,details>pre,details>form{margin-top:12px}
+ins,del{border-radius:2px;text-decoration:none}
+ins{background:color-mix(in srgb,var(--good) 20%,transparent)}
+del{background:color-mix(in srgb,var(--alert) 16%,transparent);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--alert) 70%,transparent)}
+.page>blockquote{margin-top:18px}
+.diff{white-space:pre-wrap;line-height:25px}
+.diff p+p{margin-top:10px}
+.page>.subhead+.diff{margin-top:12px}
 .decision{margin-top:16px;border-color:currentColor}
 .reading{display:grid;grid-template-columns:minmax(0,680px) minmax(230px,300px);justify-content:space-between;gap:72px;margin-top:40px}
 .sheet{min-width:0}
@@ -282,6 +292,9 @@ details>p,details>pre,details>form{margin-top:12px}
 .lead{margin-bottom:32px;font:500 20px/29px var(--ui);letter-spacing:-.011em}
 .sheet>h2{margin:48px 0 14px}
 .sheet>ol{padding-left:22px}
+.sheet>ol a{text-decoration:underline;text-decoration-color:var(--edge)}
+.sheet>ol a:hover{text-decoration-color:var(--ink)}
+.sheet>ol li+li{margin-top:6px}
 .prose{font:20px/32px var(--text)}
 .prose>*+*{margin-block-start:20px}
 .prose :where(h1,h2,h3,h4){margin-block:34px 12px;font:600 22px/28px var(--ui);letter-spacing:-.016em}

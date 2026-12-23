@@ -54,6 +54,7 @@ export async function feed(
   uid = 0,
   author = 0,
   size = 25,
+  papers = false,
 ) {
   const top = params.sort === 'top',
     q = clean(params.q || '', 200, true)
@@ -83,6 +84,7 @@ export async function feed(
     cursorId: integer(last),
     cursorScore: top ? Number(points) : 0,
     following: params.following === '1',
+    papers,
     size: size + 1,
   })
   const page = items.slice(0, size),
@@ -125,7 +127,7 @@ export async function activity(
   id: number,
   rev: number,
   user: Member,
-  kind: 'paper' | 'comment' | 'edit' | 'vote' | 'vouch' | 'review' | 'removal',
+  kind: 'paper' | 'comment' | 'edit' | 'vote' | 'vouch' | 'review' | 'removal' | 'withdrawal',
   data: Fields = {},
 ) {
   await db.query('SELECT pg_advisory_xact_lock(74123)')

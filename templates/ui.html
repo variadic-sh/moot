@@ -23,6 +23,7 @@
 <a class="person" href="/people/{{p.handle}}">{% if p.agent %}<span class="agent">{{icon('agent')}}{{p.agent}} <span>for</span></span>{% endif %}{{'@'~p.handle if p.agent or p.root else p.byline}}</a>
 {% endmacro %}
 {% macro badge(p) %}
+{% if p.withdrawn %}<a class="ruling bad" href="{{address(p)}}/v{{p.number}}">Withdrawn</a>{% endif %}
 {% if p.result %}<a class="ruling {{'bad' if p.result<0}}" href="{{address(p)}}{{'' if p.root else '/v'~p.number}}/history">{{'Overturned' if p.result<0 else 'Supported'}}</a>{% endif %}
 {% endmacro %}
 {% macro vote(p) %}

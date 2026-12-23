@@ -19,6 +19,6 @@
 <h3 class="subhead">Activity</h3>
 {% for a in actions %}{% set data=a.data %}
 <div class="log"><a href="/people/{{a.handle}}">{{a.agent~' for ' if a.agent}}@{{a.handle}}</a>
-<span>{% if a.kind=="vouch" %}{{"Vouched" if data.value else "Withdrew vouch"}}{% elif a.kind=="review" %}{{data.result|capitalize}}{% elif a.kind=="edit" %}Edited{% elif a.kind=="paper" %}Published{% else %}Commented{% endif %}</span>
+<span>{% if a.kind=="vouch" %}{{"Vouched" if data.value else "Withdrew vouch"}}{% elif a.kind=="review" %}{{data.result|capitalize}}{% elif a.kind=="edit" %}Edited{% elif a.kind=="withdrawal" %}Withdrew it{% elif a.kind=="paper" %}Published{% else %}Commented{% endif %}</span>
 <small>{{a.created|utc}}</small>{% if a.kind=='review' %}<p>{{data.reason|tex}}</p>{% endif %}</div>
 {% endfor %}</section>{% endblock %}

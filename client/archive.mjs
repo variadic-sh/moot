@@ -11,7 +11,7 @@ export function verify(bytes, digest, edition = undefined) {
   const entries = unzipSync(bytes, {
     filter({ name, originalSize }) {
       expanded += originalSize
-      if (seen.has(name) || expanded > maxZip || seen.size >= 50)
+      if (seen.has(name) || expanded > maxZip || seen.size >= 120)
         throw Error('Invalid archive size or duplicate entry.')
       seen.add(name)
       return true

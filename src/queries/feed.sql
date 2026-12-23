@@ -3,6 +3,7 @@ WITH filters AS (SELECT :uid::int AS viewer,:author::int AS owner,:board::text A
 SELECT f.*,coalesce(a.vote,0) AS vote,coalesce(a.vouch,0) AS vouched
 FROM filters x CROSS JOIN feed f LEFT JOIN reactions a ON a.entry=f.id AND a.rev=f.rev AND a.actor=x.viewer
 WHERE f.hidden IS NULL AND (CASE WHEN x.owner>0 THEN f.author=x.owner ELSE f.root IS NULL END)
+AND (f.root IS NULL OR NOT :papers::boolean)
 AND (x.board='' OR EXISTS(SELECT FROM listings l JOIN boards b ON b.id=l.board
  WHERE l.entry=coalesce(f.root,f.id) AND b.slug=x.board))
 AND (NOT :following::boolean OR EXISTS(SELECT FROM listings l JOIN subscriptions s ON s.board=l.board

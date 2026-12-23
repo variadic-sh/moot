@@ -5,6 +5,7 @@ import { local, mailing } from './mail.ts'
 import { check, clean, first, integer, required, rows, tx } from './db.ts'
 import { view, type Ctx, type Env } from './views.ts'
 import { dropDraft, unpack } from './paper.ts'
+import { download } from './files.ts'
 import { agent, held, issue, permissions, revoke } from './tokens.ts'
 import { answer, collect, spelled, start, waiting } from './logins.ts'
 import { allowance, limit, often, welcome } from './limits.ts'
@@ -25,6 +26,29 @@ export function resume(c: Ctx) {
   const { pathname, search } = new URL(page ?? '/papers', process.env.BETTER_AUTH_URL)
   return target(pathname + search)
 }
+// Everything the site keeps about someone, but for the files, which are at the addresses here.
+const exported = `SELECT jsonb_build_object(
+ 'account',(SELECT jsonb_build_object('handle',m.handle,'name',m.name,'email',u.email,'joined',u."createdAt",'orcid',m.orcid,
+  'reputation',m.reputation) FROM members m LEFT JOIN "user" u ON u.id=m.auth_id WHERE m.id=$1),
+ 'papers',(SELECT coalesce(jsonb_agg(jsonb_build_object('url','/papers/'||paper||'/v'||number,'title',manifest::jsonb->'title',
+  'published',created,'digest',digest) ORDER BY id),'[]') FROM editions WHERE owner=$1),
+ 'drafts',(SELECT coalesce(jsonb_agg(jsonb_build_object('url','/drafts/'||id,'title',manifest::jsonb->'title','saved',updated)
+  ORDER BY updated),'[]') FROM drafts WHERE owner=$1),
+ 'comments',(SELECT coalesce(jsonb_agg(jsonb_build_object('url','/comments/'||f.id,'kind',f.kind,'quote',f.quote,'body',f.body,
+  'removed',f.removed,'posted',f.created) ORDER BY f.id),'[]') FROM feed f WHERE f.author=$1 AND f.root IS NOT NULL),
+ 'votes',(SELECT coalesce(jsonb_agg(jsonb_build_object('url',CASE WHEN e.root IS NULL THEN '/papers/'||e.paper ELSE '/comments/'||e.id END,
+  'vote',r.vote,'vouch',r.vouch=1) ORDER BY e.id),'[]') FROM reactions r JOIN entries e ON e.id=r.entry AND e.rev=r.rev
+  WHERE r.actor=$1 AND (r.vote<>0 OR r.vouch<>0)),
+ 'reputation',(SELECT coalesce(jsonb_agg(jsonb_build_object('change',k.delta,'when',a.created) ORDER BY k.event),'[]')
+  FROM reputation_log k JOIN activity a ON a.id=k.event WHERE k.account=$1),
+ 'following',(SELECT coalesce(jsonb_agg(b.slug ORDER BY b.slug),'[]') FROM subscriptions s JOIN boards b ON b.id=s.board WHERE s.account=$1),
+ 'tokens',(SELECT coalesce(jsonb_agg(jsonb_build_object('name',name,'permissions',permissions,'created',created,'expires',expires,
+  'used',used,'revoked',revoked) ORDER BY id),'[]') FROM tokens WHERE account=$1),
+ 'reports',(SELECT coalesce(jsonb_agg(jsonb_build_object('reason',reason,'detail',detail,'sent',created) ORDER BY id),'[]')
+  FROM reports WHERE reporter=$1),
+ 'strikes',(SELECT coalesce(jsonb_agg(jsonb_build_object('reason',reason,'note',note,'given',created,'appeal',appeal,'answer',answer,
+  'lifted',lifted) ORDER BY id),'[]') FROM strikes WHERE account=$1)
+) AS data`
 // Ends an account. What it published stays, under a name that says it is closed.
 export async function close(pool: Pool, id: number) {
   for (const { id: draft } of await rows(pool, 'SELECT id FROM drafts WHERE owner=$1', id))
@@ -402,6 +426,17 @@ export function accounts(app: Hono<Env>, pool: Pool) {
       })),
       next,
     })
+  })
+  app.get('/settings/export', async (c) => {
+    const user = member(c)
+    await often(pool, user, 'export')
+    const { data } = await required(pool, exported, user.id)
+    return download(
+      c,
+      `openken-${user.handle}.json`,
+      Buffer.from(JSON.stringify(data, null, 2)),
+      'application/json',
+    )
   })
   app.post('/settings', async (c) => {
     const name = clean((await c.req.formData()).get('name'), 120)

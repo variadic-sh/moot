@@ -2,11 +2,12 @@ import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
+import { cors } from 'hono/cors'
 import { readFile } from 'node:fs/promises'
 import { accounts, resume } from './accounts.ts'
 import { archive } from './archive.ts'
 import { address } from './auth.ts'
-import { forum, isApi } from './forum.ts'
+import { answered, forum } from './forum.ts'
 import { limit } from './limits.ts'
 import { moderation } from './moderation.ts'
 import { verification } from './orcid.ts'
@@ -14,6 +15,9 @@ import { pdfjs } from './paper.ts'
 import { discovery } from './page.ts'
 import { base, kept, view, type Env } from './views.ts'
 import { database, check, required } from './db.ts'
+
+// A shared draft's address is a secret.
+export const masked = (path: string) => path.replace(/^(\/preview\/)\w+/, '$1…')
 
 export function createApp(pool = database()) {
   const app = new Hono<Env>()
@@ -28,8 +32,18 @@ export function createApp(pool = database()) {
     )
     await next()
   })
+  // Any page anywhere may read the API. It takes a token and never a cookie, so there is nothing to borrow.
+  app.use('/api/*', cors({ origin: '*', exposeHeaders: ['Retry-After', 'X-Request-Id'], maxAge: 86400 }))
+  // A page's script sends a form and asks where to go next, so that a refusal can leave the form as it was.
+  app.use('*', async (c, next) => {
+    await next()
+    const url = c.res.headers.get('location')
+    if (c.res.status !== 303 || !url || !answered(c)) return
+    c.res.headers.delete('location')
+    c.res = Response.json({ url }, { headers: c.res.headers })
+  })
   // Only a draft and a comment carry files.
-  const files = /^(\/api)?\/(new$|drafts$|drafts\/\w+\/edit$|papers\/\w+\/v\d+\/comments$)/
+  const files = /^(\/api)?\/(new$|drafts$|drafts\/\w+$|drafts\/\w+\/edit$|papers\/\w+\/v\d+\/comments$)/
   const [large, small] = [52, 1].map((n) =>
     bodyLimit({
       maxSize: n * 1024 * 1024,
@@ -120,14 +134,21 @@ export function createApp(pool = database()) {
   app.onError((e, c) => {
     const conflict = 'code' in e && e.code === '23505'
     const status = e instanceof HTTPException ? e.status : conflict ? 409 : 500
+    const { id } = (c.env ?? {}) as { id?: string }
     if (status === 500)
       console.error(
-        e.name,
-        e.stack
-          ?.split('\n')
-          .filter((line) => line.startsWith('    at'))
-          .slice(0, 5)
-          .join('\n'),
+        JSON.stringify({
+          at: new Date().toISOString(),
+          id,
+          path: masked(c.req.path),
+          error: e.name + ': ' + e.message,
+          code: 'code' in e ? e.code : undefined,
+          stack: e.stack
+            ?.split('\n')
+            .filter((line) => line.startsWith('    at'))
+            .slice(0, 6)
+            .map((line) => line.trim()),
+        }),
       )
     const { wait } = (e.cause ?? {}) as { wait?: number }
     if (wait) c.header('Retry-After', String(wait))
@@ -137,7 +158,7 @@ export function createApp(pool = database()) {
         : conflict
           ? 'This record already exists.'
           : 'Could not complete the request.'
-    if (isApi(c)) return c.json({ error: description }, status)
+    if (answered(c)) return c.json({ error: description }, status)
     if (status === 401) return c.redirect('/signin?next=' + encodeURIComponent(resume(c)), 303)
     c.status(status)
     return view(c, 'error', {
@@ -152,6 +173,7 @@ export function createApp(pool = database()) {
             500: 'Something broke',
           }[status as number] ?? 'That did not work',
         description,
+        reference: status === 500 && id,
       },
     })
   })

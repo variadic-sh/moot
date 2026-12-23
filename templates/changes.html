@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "ui.html" import icon with context %}
+{% block title %}What changed in edition {{m.version}} / OpenKen{% endblock %}{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+{% macro marked(pieces) %}{% for p in pieces %}{% if p.sign=='+' %}<ins>{{p.text}}</ins>{% elif p.sign=='-' %}<del>{{p.text}}</del>{% else %}{{p.text}}{% endif %}{% endfor %}{% endmacro %}
+{% block main %}
+<section class="page"><a class="backlink" href="{{link(m)}}">{{icon('return')}}Edition {{m.version}}</a>
+<h1>What changed</h1>
+<p>{{m.title|tex}}</p>
+{% if m.version>2 %}<div class="sort">{% for n in range(1,m.version) %}<a href="{{link(m)}}/changes?since={{n}}"{% if n==since %} aria-current="page"{% endif %}>Since edition {{n}}</a>{% endfor %}</div>{% endif %}
+{% if m.change and since==m.version-1 %}<blockquote class="message">{{m.change}}</blockquote>{% endif %}
+{% for name,pieces in about %}<h3 class="subhead">{{name}}</h3><p class="diff">{{marked(pieces)}}</p>{% endfor %}
+{% if files|length %}<h3 class="subhead">Files</h3>{% for f in files %}<div class="line"><span>{{f.name}}</span><small>{{f.what}}</small></div>{% endfor %}{% endif %}
+<h3 class="subhead">Text</h3>
+{% if not text %}<p>These editions are too different to compare here. <a href="{{link(m)}}/archive.zip">Download this one</a> or <a href="/papers/{{m.paper}}/v{{since}}/archive.zip">edition {{since}}</a>.</p>
+{% else %}<div class="diff">{% for part in text %}{% if part.same %}<p class="caption">{{part.same}} unchanged {{'line' if part.same==1 else 'lines'}}</p>{% else %}<p>{{marked(part.pieces)}}</p>{% endif %}{% else %}<p class="caption">The text is the same.</p>{% endfor %}</div>{% endif %}
+</section>{% endblock %}

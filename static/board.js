@@ -114,6 +114,44 @@ for (const form of document.querySelectorAll('.voting,.back,.follow')) {
   })
 }
 
+// A form with writing or files in it is sent from the page, so that a refusal leaves everything where it was.
+for (const form of document.querySelectorAll('form[method=post]:has(textarea,[type=file])')) {
+  form.addEventListener('submit', async e => {
+    e.preventDefault()
+    if (form.hasAttribute('aria-busy')) return
+    const button = e.submitter, data = new FormData(form, button)
+    form.setAttribute('aria-busy', 'true')
+    form.querySelector('.refusal')?.remove()
+    const wait = setTimeout(() => show('Sending…'), 700)
+    let problem = 'That did not reach OpenKen. Check your connection and try again.', away = false
+    try {
+      const response = await fetch(form.action, {method: 'POST', body: data, headers: {Accept: 'application/json'}})
+      const answer = await response.json()
+      if (response.ok) {
+        const to = new URL(answer.url, location), here = to.pathname + to.search === location.pathname + location.search
+        if (!here) return location.assign(to)
+        history.replaceState(null, '', to)
+        return location.reload()
+      }
+      problem = answer.error
+      away = response.status === 401
+    } catch {}
+    clearTimeout(wait)
+    notice.hidden = true
+    form.removeAttribute('aria-busy')
+    const said = document.createElement('p')
+    said.className = 'problem refusal'
+    said.role = 'alert'
+    said.textContent = away ? 'You are signed out. ' : problem
+    if (away) {
+      const link = document.createElement('a')
+      Object.assign(link, {href: '/signin', target: '_blank', textContent: 'Sign in'})
+      said.append(link, ' in another tab, then send this again.')
+    }
+    (button.closest('.row') ?? button).before(said)
+  })
+}
+
 const inspector = document.querySelector('#inspect')
 if (inspector) {
   const button = document.querySelector('.inspect')

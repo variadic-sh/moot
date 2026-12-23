@@ -56,10 +56,8 @@ test('a removed paper is gone from every page and the API, and then for good', a
 
   const there = '/papers/' + pid
   assert.match(await page(reader(there + '/report')), /someone’s private information/i)
-  assert.match(
-    await page(reader(there + '/report', form({ reason: 'private', detail: 'My address' }))),
-    /Thank you/,
-  )
+  const sent = dir(await reader(there + '/report', form({ reason: 'private', detail: 'My address' })))
+  assert.match(await page(reader(sent)), /Thank you/)
   assert.equal((await reader('/reports')).status, 404)
   assert.equal((await reader(there + '/remove', form({ reason: 'spam' }))).status, 404)
   const queue = await page(mod('/reports'))

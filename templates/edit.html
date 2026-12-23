@@ -5,7 +5,7 @@
 {% if row %}<input type="hidden" name="digest" value="{{row.digest}}">{% endif %}
 <label>Title <small>Leave empty to use the first line</small><input name="title" maxlength="220" value="{{m.title if m}}"></label>
 <div class="upload">
-<label>Upload a document <small>PDF, Markdown, or text</small><input type="file" name="original" accept=".pdf,.md,.txt"></label>
+<label>Upload a document <small>PDF, Markdown, text, zip</small><input type="file" name="original" accept=".pdf,.md,.txt,.zip"></label>
 <label>Or a folder <small>With one README or document in it</small><input type="file" webkitdirectory multiple name="folder"></label>
 {% if m %}<label class="check"><input type="checkbox" name="extract">Replace the text below with the new document’s</label>{% endif %}
 </div>
@@ -21,8 +21,9 @@
 <label>Abstract <small>Optional</small><textarea name="summary" rows="3" maxlength="1200">{{m.summary if m}}</textarea></label>
 <label>Authors <small>Full names</small><input required name="byline" value="{{m.byline if m else g.user.name}}" maxlength="300"></label>
 <label>License<select name="license">{% set mine=m.license if m else 'CC BY 4.0' %}{% for name,what in [['CC BY 4.0','anyone can reuse it with credit'],['CC BY-SA 4.0','the same, if they share alike'],['CC0','no conditions'],['All rights reserved','people can read it here, nothing more']] %}<option value="{{name}}"{% if name==mine %} selected{% endif %}>{{name}}: {{what}}</option>{% endfor %}{% if mine not in ['CC BY 4.0','CC BY-SA 4.0','CC0','All rights reserved'] %}<option selected>{{mine}}</option>{% endif %}</select></label>
-<label>References <small>Optional. One link per line, then its title.</small>
-<textarea name="refs" rows="3">{% if m %}{% for r in m.references %}{{r.target}} {{r.label}}{{'\n'}}{% endfor %}{% endif %}</textarea></label>
+<label>References <small>Optional, one per line</small>
+<textarea name="refs" rows="3">{{refs}}</textarea>
+<small class="caption">Links, DOIs, arXiv IDs, and OpenKen papers become links.</small></label>
 {% if row and row.share %}<p class="caption">Saving turns off the link you shared.</p>{% endif %}
 <div class="row"><button>Save and preview</button><a href="/workspace">Cancel</a></div></form>
 </div>{% endblock %}

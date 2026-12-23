@@ -1,11 +1,11 @@
 import type { Hono } from 'hono'
 import type { Pool } from 'pg'
-import { createPatch } from 'diff'
 import { member } from './accounts.ts'
 import { agent } from './tokens.ts'
 import { check, clean, first, integer, nonce, required, rows, tx } from './db.ts'
 import { boards, grouped } from './boards.ts'
-import { comments, feed, gone, paperEntry, review, vote, vouch } from './entries.ts'
+import { compare, words } from './compare.ts'
+import { activity, comments, feed, gone, paperEntry, review, vote, vouch } from './entries.ts'
 import { answered, choice, fields, history, isApi } from './forum.ts'
 import { edge } from './blobs.ts'
 import { download, hand, show } from './files.ts'
@@ -21,6 +21,7 @@ import {
   isPdf,
   labels,
   link,
+  listed,
   locate,
   publish,
   read,
@@ -51,6 +52,11 @@ function described(m: Manifest, row: { digest?: string; created?: Date | string 
     comments: post.replies,
     result: { 1: 'supported', '-1': 'overturned' }[String(post.result)] ?? null,
     reason: post.reason,
+    withdrawn: post.withdrawn && {
+      reason: post.withdrawn,
+      date: new Date(post.withdrew!).toISOString().slice(0, 10),
+    },
+    change: m.change || null,
     files: m.files,
     references: m.references,
     digest: row.digest,
@@ -60,6 +66,7 @@ const remarked = (n: Remark) => ({
   id: n.id,
   parent: n.parent === n.root ? null : n.parent,
   version: n.number,
+  revision: n.rev,
   removed: n.removed ? gone(n.removed, n.hidden!) : undefined,
   kind: n.kind,
   body: n.body,
@@ -70,6 +77,14 @@ const remarked = (n: Remark) => ({
   votes: n.points,
   created: n.created,
 })
+const latest = async (pool: Pool, paper: string) =>
+  (
+    await required(
+      pool,
+      'SELECT max(number) AS number FROM editions WHERE paper=$1 HAVING count(*)>0',
+      paper,
+    )
+  ).number as number
 const original = (m: Manifest) => m.files.findIndex((f) => f.role === 'original' && isPdf(f))
 export function archive(app: Hono<Env>, pool: Pool) {
   const paper = '/papers/:pid{[a-f0-9]{16}}/:version{v[0-9]+}'
@@ -101,19 +116,51 @@ export function archive(app: Hono<Env>, pool: Pool) {
       chosen: m
         ? labels(m)
         : all.flatMap((g) => g.boards.filter((b) => b.slug === asked).map((b) => b.name)),
+      refs: m ? listed(m.references) : '',
       source: m ? await content(pool, m, 'source') : '',
     })
   })
-  app.post('/api/drafts', async (c) => {
+  const drafted = (row: { id: string; digest: string }) => ({
+    id: row.id,
+    digest: row.digest,
+    url: '/drafts/' + row.id,
+  })
+  app.get('/api/drafts', async (c) => {
+    const user = await agent(c, pool, 'draft')
+    const list = await rows(pool, 'SELECT * FROM drafts WHERE owner=$1 ORDER BY updated DESC', user.id)
+    return c.json({
+      drafts: list.map((row) => {
+        const { paper, version, title } = unpack(row)
+        return { ...drafted(row as never), paper, version, title, updated: row.updated }
+      }),
+    })
+  })
+  app.get('/api/drafts/:id', async (c) => {
+    const user = await agent(c, pool, 'draft'),
+      row = await required(
+        pool,
+        'SELECT * FROM drafts WHERE id=$1 AND owner=$2',
+        c.req.param('id'),
+        user.id,
+      ),
+      { schema, previous, byline, ...m } = unpack(row)
+    return c.json({
+      ...drafted(row as never),
+      ...m,
+      authors: byline,
+      text: await content(pool, unpack(row), 'source'),
+    })
+  })
+  app.on('POST', ['/api/drafts', '/api/drafts/:id'], async (c) => {
     const user = await agent(c, pool, 'draft')
     check(
       c.req.header('content-type')?.startsWith('multipart/form-data'),
       'Send the draft as a multipart form.',
     )
     await often(pool, user, 'draft')
-    const id = await draft(pool, user, await c.req.formData())
-    const { digest } = await required(pool, 'SELECT digest FROM drafts WHERE id=$1', id)
-    return c.json({ id, digest, url: '/drafts/' + id }, 201)
+    const id = await draft(pool, user, await c.req.formData(), c.req.param('id'), {}, true)
+    const row = await required(pool, 'SELECT id,digest FROM drafts WHERE id=$1', id)
+    return c.json(drafted(row as never), 201)
   })
   app.post('/api/drafts/:id/publish', async (c) => {
     const user = await agent(c, pool, 'publish')
@@ -178,15 +225,14 @@ export function archive(app: Hono<Env>, pool: Pool) {
     return c.redirect(await publish(pool, user, c.req.param('id'), data.digest), 303)
   })
   app.get('/papers/:pid{[a-f0-9]{16}}', async (c) => {
-    const row = await required(
-      pool,
-      'SELECT paper,number FROM editions WHERE paper=$1 ORDER BY number DESC LIMIT 1',
-      c.req.param('pid'),
-    )
-    return c.redirect('/papers/' + row.paper + '/v' + row.number)
+    const pid = c.req.param('pid')
+    return c.redirect('/papers/' + pid + '/v' + (await latest(pool, pid)))
   })
-  app.on('GET', [paper, '/api' + paper], async (c) => {
-    const row = await record(c),
+  // The API's address for a paper is its newest edition.
+  app.on('GET', [paper, '/api' + paper, '/api/papers/:pid{[a-f0-9]{16}}'], async (c) => {
+    const row = c.req.param('version')
+        ? await record(c)
+        : await edition(pool, c.req.param('pid')!, await latest(pool, c.req.param('pid')!)),
       m = unpack(row)
     const uid = c.get('member')?.id ?? 0
     const discussion = await paperEntry(pool, m.paper, uid)
@@ -195,18 +241,23 @@ export function archive(app: Hono<Env>, pool: Pool) {
       const own = await required(
         pool,
         `SELECT (SELECT count(*)::int FROM reactions WHERE entry=$1 AND rev=$2 AND vouch=1) AS backers,
-  coalesce(max(result),0) AS result,max(reason) AS reason FROM decisions WHERE entry=$1 AND rev=$2`,
+  coalesce(max(result),0) AS result,max(reason) AS reason,(SELECT reason FROM withdrawals WHERE entry=$1 AND rev=$2) AS withdrawn,
+  (SELECT created FROM withdrawals WHERE entry=$1 AND rev=$2) AS withdrew FROM decisions WHERE entry=$1 AND rev=$2`,
         ...[discussion.id, row.number],
       )
       Object.assign(discussion, own)
     }
-    if (isApi(c))
-      return c.json({ ...described(m, row, discussion), text: await content(pool, m, 'entry') })
     const versions = await rows(
       pool,
-      'SELECT number,created FROM editions WHERE paper=$1 ORDER BY number DESC',
+      'SELECT number,created,digest FROM editions WHERE paper=$1 ORDER BY number DESC',
       m.paper,
     )
+    if (isApi(c))
+      return c.json({
+        ...described(m, row, discussion),
+        editions: versions.map((v) => ({ version: v.number, published: v.created, digest: v.digest })),
+        text: await content(pool, m, 'entry'),
+      })
     const incoming = await rows(
       pool,
       `SELECT e.manifest,e.digest FROM citations x JOIN editions e ON x.edition=e.id JOIN entries t ON t.paper=e.paper
@@ -219,17 +270,6 @@ export function archive(app: Hono<Env>, pool: Pool) {
       'SELECT handle,name,orcid FROM members WHERE id=$1',
       row.owner,
     )
-    const changes =
-      m.version > 1
-        ? createPatch(
-            m.title,
-            await content(pool, unpack(await edition(pool, m.paper, m.version - 1)), 'source'),
-            await content(pool, m, 'source'),
-            undefined,
-            undefined,
-            { timeout: 200 },
-          )
-        : null
     return view(c, 'reader', {
       m,
       row,
@@ -241,15 +281,74 @@ export function archive(app: Hono<Env>, pool: Pool) {
       after: c.req.query('after'),
       versions,
       publisher,
-      changes,
       incoming: incoming.map(unpack),
       original: original(m),
       reader: await reading(pool, m, link(m)),
     })
   })
-  app.post(paper + '/revise', async (c) => {
+  app.get(paper + '/changes', async (c) => {
+    const m = unpack(await record(c)),
+      since = integer(c.req.query('since') || m.version - 1)
+    check(since > 0 && since < m.version, 'Choose an earlier edition.', 404)
+    const old = unpack(await edition(pool, m.paper, since))
+    const about = [
+      ['Title', old.title, m.title],
+      ['Authors', old.byline, m.byline],
+      ['Abstract', old.summary, m.summary],
+      ['Boards', labels(old).join(', '), labels(m).join(', ')],
+      ['License', old.license, m.license],
+      ['References', listed(old.references), listed(m.references)],
+    ].filter(([, before, after]) => before !== after)
+    // The copies made from the text change with it, and say nothing more.
+    const own = (paper: Manifest) =>
+      new Map(
+        paper.files
+          .filter((f) => f.role === 'attachment' || f.role === 'original')
+          .map((f) => [f.name.replace(/^(files|original)\//, ''), f.sha256]),
+      )
+    const [before, after] = [own(old), own(m)]
+    const files = [...new Set([...before.keys(), ...after.keys()])]
+      .map((name) => ({
+        name,
+        what: !before.has(name)
+          ? 'Added'
+          : !after.has(name)
+            ? 'Taken out'
+            : before.get(name) === after.get(name)
+              ? ''
+              : 'Changed',
+      }))
+      .filter((f) => f.what)
+    return view(c, 'changes', {
+      m,
+      since,
+      about: about.map(([name, before, after]) => [name, words(before, after)]),
+      files,
+      text: compare(await content(pool, old, 'source'), await content(pool, m, 'source')),
+    })
+  })
+  app.post(paper + '/withdraw', async (c) => {
     const user = member(c),
       row = await record(c),
+      reason = clean((await fields(c)).reason, 1000)
+    check(row.owner === user.id, 'Not the author.', 403)
+    await tx(pool, async (db) => {
+      const post = await required(db, 'SELECT id,rev FROM entries WHERE paper=$1 FOR UPDATE', row.paper)
+      check(post.rev === row.number, 'Choose the latest edition.', 409)
+      const { rowCount } = await db.query(
+        'INSERT INTO withdrawals(entry,rev,reason) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
+        [post.id, post.rev, reason],
+      )
+      check(rowCount, 'This edition is withdrawn already.', 409)
+      await activity(db, post.id, post.rev, user, 'withdrawal')
+    })
+    return c.redirect(link(unpack(row)), 303)
+  })
+  app.on('POST', [paper + '/revise', '/api/papers/:pid{[a-f0-9]{16}}/revise'], async (c) => {
+    const user = isApi(c) ? await agent(c, pool, 'draft') : member(c),
+      row = isApi(c)
+        ? await edition(pool, c.req.param('pid')!, await latest(pool, c.req.param('pid')!))
+        : await record(c),
       m = unpack(row)
     check(row.owner === user.id, 'Not the author.', 403)
     check(
@@ -268,6 +367,11 @@ export function archive(app: Hono<Env>, pool: Pool) {
       )
       return started?.id ?? save(db, user.id, next)
     })
+    if (isApi(c))
+      return c.json(
+        drafted((await required(pool, 'SELECT id,digest FROM drafts WHERE id=$1', id)) as never),
+        201,
+      )
     return c.redirect('/drafts/' + id + '/edit', 303)
   })
   app.get(paper + '/files/:idx', async (c) =>
@@ -361,7 +465,11 @@ export function archive(app: Hono<Env>, pool: Pool) {
   app.get('/api/papers', async (c) => {
     const args = c.req.query(),
       uid = args.following === '1' ? (await agent(c, pool)).id : 0
-    const { items, next } = await feed(pool, args, uid)
+    check(!args.author || !args.q, 'Search, or name an author, but not both.')
+    const author = args.author
+      ? (await required(pool, 'SELECT id FROM members WHERE lower(handle)=lower($1)', args.author)).id
+      : 0
+    const { items, next } = await feed(pool, args, uid, author, 25, true)
     const found = await rows(
       pool,
       'SELECT id,manifest,digest,created FROM editions WHERE id=ANY($1)',
