@@ -1,5 +1,6 @@
 import { betterAuth } from 'better-auth'
 import type { Pool } from 'pg'
+export const visitor = ['x-real-ip', 'x-forwarded-for'] as const
 export function options(database: Pool) {
   const baseURL = process.env.BETTER_AUTH_URL
   const secret = process.env.BETTER_AUTH_SECRET
@@ -15,12 +16,17 @@ export function options(database: Pool) {
     baseURL,
     secret,
     ...(trustedOrigins.length ? { trustedOrigins } : {}),
-    emailAndPassword: { enabled: true, minPasswordLength: 10 },
+    // Limits are counted per visitor, whose address the proxy in front of the site reports.
+    advanced: { ipAddress: { ipAddressHeaders: [...visitor] } },
+    rateLimit: { enabled: process.env.NODE_ENV === 'production' },
+    emailAndPassword: { enabled: true, minPasswordLength: 10, maxPasswordLength: 256 },
     socialProviders: github
       ? {
           github: {
             clientId: process.env.GITHUB_CLIENT_ID!,
             clientSecret: process.env.GITHUB_CLIENT_SECRET!,
+            // A new member's handle comes from this name, and a GitHub login is always a valid one.
+            mapProfileToUser: ({ login }: { login: string }) => ({ name: login }),
           },
         }
       : {},

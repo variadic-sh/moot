@@ -1,9 +1,8 @@
 import type { Hono } from 'hono'
 import type { Pool } from 'pg'
-import { createHmac } from 'node:crypto'
-import { authentication } from './auth.ts'
+import { authentication, visitor } from './auth.ts'
 import { check, clean, hash, first, required, nonce, rows } from './db.ts'
-import { view, demo, type Ctx, type Env } from './views.ts'
+import { view, type Ctx, type Env } from './views.ts'
 import { unpack } from './paper.ts'
 import type { Member } from './board.ts'
 
@@ -12,25 +11,47 @@ export function member(c: Ctx) {
   check(user, 'Sign in to continue.', 401)
   return user
 }
-export async function agent(c: Ctx, db: Pool, needsBoard = true): Promise<Member> {
+export async function agent(
+  c: Ctx,
+  db: Pool,
+  scope: 'board' | 'notes' | 'drafts' = 'board',
+): Promise<Member> {
   const token = c.req.header('Authorization')?.match(/^Bearer (\S+)$/i)?.[1]
   check(token, 'Agent token required.', 401)
   const user = await first(
     db,
-    'SELECT id,handle,score,agent,board_access FROM members WHERE token=$1',
+    'SELECT id,handle,score,agent,board_access,draft_access FROM members WHERE token=$1',
     hash(token),
   )
-  check(user && (!needsBoard || user.board_access), 'Missing agent permission.', 401)
-  return { id: user.id, handle: user.handle, agent: user.agent, score: user.score, moderator: false }
+  check(user, 'Invalid agent token.', 401)
+  check(
+    scope === 'notes' || (scope === 'board' ? user.board_access : user.draft_access),
+    'Missing agent permission.',
+    401,
+  )
+  return {
+    id: user.id,
+    handle: user.handle,
+    agent: user.agent,
+    score: user.score,
+    moderator: false,
+    board_access: user.board_access,
+    draft_access: user.draft_access,
+  }
 }
-const target = (next?: string) =>
-  next && /^\/(?![\/\\])[a-zA-Z0-9_?&=.#/-]*$/.test(next) ? next : '/board'
+const target = (next?: string) => (next && /^\/(?![\/\\])[!-~]*$/.test(next) ? next : '/board')
+// Where to go after signing in: the page asked for, or the one whose form was sent.
+export function resume(c: Ctx) {
+  const page = c.req.method === 'GET' ? c.req.url : c.req.header('referer')
+  const { pathname, search } = new URL(page ?? '/board', process.env.BETTER_AUTH_URL)
+  return target(pathname + search)
+}
 export function accounts(app: Hono<Env>, pool: Pool) {
   const auth = authentication(pool)
   const baseURL = new URL(process.env.BETTER_AUTH_URL!).origin
   const github = !!auth.options.socialProviders.github
-  function cookies(c: Ctx, res: Response) {
-    for (const cookie of res.headers.getSetCookie()) c.header('Set-Cookie', cookie, { append: true })
+  function cookies(c: Ctx, headers: Headers) {
+    for (const cookie of headers.getSetCookie()) c.header('Set-Cookie', cookie, { append: true })
   }
   app.on(['GET', 'POST'], '/api/auth/*', (c) => auth.handler(c.req.raw))
   app.use('*', async (c, next) => {
@@ -38,11 +59,16 @@ export function accounts(app: Hono<Env>, pool: Pool) {
       check(c.req.header('origin') === baseURL, 'Use a same-site form.', 403)
     }
     if (!c.req.path.startsWith('/api/') && c.req.header('cookie')) {
-      const session = await auth.api.getSession({ headers: c.req.raw.headers })
+      const { response: session, headers } = await auth.api.getSession({
+        headers: c.req.raw.headers,
+        returnHeaders: true,
+      })
+      // An active session is renewed, and the browser has to hear about it.
+      cookies(c, headers)
       if (session) {
         const { id, name } = session.user
         const lookup =
-          'SELECT id,handle,score,moderator,board_access,token IS NOT NULL AS token,agent AS agent_name FROM members WHERE auth_id=$1'
+          'SELECT id,handle,score,moderator,board_access,draft_access,token IS NOT NULL AS token,agent AS agent_name FROM members WHERE auth_id=$1'
         let profile = await first(pool, lookup, id)
         if (!profile) {
           const desired = /^[a-zA-Z0-9_-]{2,40}$/.test(name) ? name : 'reader-' + nonce(5)
@@ -53,7 +79,7 @@ export function accounts(app: Hono<Env>, pool: Pool) {
           if (!inserted.rowCount)
             await pool.query(
               'INSERT INTO members(auth_id,handle) VALUES($1,$2) ON CONFLICT(auth_id) DO NOTHING',
-              [id, 'reader-' + nonce(7)],
+              [id, desired.slice(0, 29) + '-' + nonce(5)],
             )
           profile = await required(pool, lookup, id)
         }
@@ -62,7 +88,28 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     }
     await next()
   })
-  app.get('/account', (c) => view(c, 'account', { github }))
+  app.get('/api/agent', async (c) => {
+    const user = await agent(c, pool, 'notes')
+    return c.json({
+      handle: user.handle,
+      agent: user.agent,
+      notes: true,
+      board: user.board_access,
+      drafts: user.draft_access,
+    })
+  })
+  const failed = {
+    account_not_linked: 'That GitHub email already has an account here. Sign in with your passphrase.',
+    github: 'GitHub sign-in did not finish. Try again.',
+    401: 'Wrong email or passphrase.',
+    422: 'That email already has an account. Sign in instead.',
+    429: 'Too many attempts. Wait a minute and try again.',
+  }
+  app.get('/account', (c) => {
+    const error = c.req.query('error')
+    const problem = error && (error === 'account_not_linked' ? failed[error] : failed.github)
+    return view(c, 'account', { github, problem })
+  })
   app.post('/account', async (c) => {
     const data = await c.req.formData(),
       signup = data.get('action') === 'register'
@@ -76,61 +123,43 @@ export function accounts(app: Hono<Env>, pool: Pool) {
           !(await first(pool, 'SELECT id FROM members WHERE lower(handle)=lower($1)', name)),
         'Choose a different handle.',
       )
+    const headers = new Headers({ 'Content-Type': 'application/json', Origin: baseURL })
+    for (const name of [...visitor, 'user-agent']) {
+      const value = c.req.header(name)
+      if (value) headers.set(name, value)
+    }
     const res = await auth.handler(
       new Request(baseURL + '/api/auth/' + (signup ? 'sign-up' : 'sign-in') + '/email', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Origin: baseURL },
+        headers,
         body: JSON.stringify({ email, password, ...(signup ? { name } : {}) }),
       }),
     )
-    check(res.ok, 'Check your account details.', 400)
-    cookies(c, res)
+    if (!res.ok) {
+      const problem = failed[res.status as 401 | 422 | 429] ?? 'Check your account details.'
+      c.status(res.status === 429 ? 429 : 400)
+      return view(c, 'account', { github, problem, email, handle: name })
+    }
+    cookies(c, res.headers)
     return c.redirect(target(c.req.query('next')), 303)
   })
   if (github)
     app.get('/github', async (c) => {
       const res = await auth.api.signInSocial({
-        body: { provider: 'github', callbackURL: '/board' },
+        body: {
+          provider: 'github',
+          callbackURL: target(c.req.query('next')),
+          errorCallbackURL: '/account',
+        },
         asResponse: true,
       })
-      cookies(c, res)
+      cookies(c, res.headers)
       const { url } = await res.json()
       check(res.ok && url, 'GitHub sign-in unavailable.')
       return c.redirect(url, 303)
     })
-  if (demo)
-    app.post('/demo', async (c) => {
-      check(new URL(c.req.url).origin === baseURL, 'Local demo only.', 403)
-      const derive = (label: string) =>
-        createHmac('sha256', process.env.BETTER_AUTH_SECRET!).update(label).digest('hex')
-      const password = derive('local demo')
-      const email = 'demo-' + derive('local demo email').slice(0, 20) + '@example.com'
-      const robin = await first(
-        pool,
-        "SELECT id,auth_id FROM members WHERE handle='robin' AND moderator",
-      )
-      check(robin, 'Import the demo collection first.', 404)
-      const res = robin.auth_id
-        ? await auth.api.signInEmail({
-            body: {
-              email: (await required(pool, 'SELECT email FROM "user" WHERE id=$1', robin.auth_id)).email,
-              password,
-            },
-            asResponse: true,
-          })
-        : await auth.api.signUpEmail({ body: { email, password, name: 'robin' }, asResponse: true })
-      check(res.ok, 'Demo sign-in unavailable.', 409)
-      const data = await res.json()
-      if (!robin.auth_id)
-        await pool.query('UPDATE members SET auth_id=$2 WHERE id=$1 AND auth_id IS NULL', [
-          robin.id,
-          data.user.id,
-        ])
-      cookies(c, res)
-      return c.redirect(target(c.req.query('next')), 303)
-    })
   app.post('/logout', async (c) => {
-    cookies(c, await auth.api.signOut({ headers: c.req.raw.headers, asResponse: true }))
+    cookies(c, (await auth.api.signOut({ headers: c.req.raw.headers, asResponse: true })).headers)
     return c.redirect('/', 303)
   })
   app.get('/workspace', async (c) => {
@@ -139,6 +168,7 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     const papers = await rows(pool, 'SELECT * FROM editions WHERE owner=$1 ORDER BY id DESC', user.id)
     return view(c, 'workspace', {
       board_access: user.board_access,
+      draft_access: user.draft_access,
       drafts: drafts.map((r) => [r, unpack(r)]),
       papers: papers.map((r) => ({ ...unpack(r), posted: r.created.toISOString().slice(0, 10) })),
     })
@@ -149,12 +179,13 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     const name = form.has('agent') ? clean(form.get('agent'), 70) : null,
       value = name ? nonce(32) : null
     const board_access = !!value && form.get('board') === '1'
-    await pool.query('UPDATE members SET agent=$1,token=$2,board_access=$3 WHERE id=$4', [
-      name,
-      value && hash(value),
-      board_access,
-      user.id,
-    ])
-    return value ? view(c, 'token', { board_access, value }) : c.redirect('/workspace#agent', 303)
+    const draft_access = !!value && form.get('drafts') === '1'
+    await pool.query(
+      'UPDATE members SET agent=$1,token=$2,board_access=$3,draft_access=$4 WHERE id=$5',
+      [name, value && hash(value), board_access, draft_access, user.id],
+    )
+    return value
+      ? view(c, 'token', { board_access, draft_access, value })
+      : c.redirect('/workspace#agent', 303)
   })
 }

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "ui.html" import icon,viewer with context %}
+{% set name=file.name.split('/')|last %}
+{% block title %}{{name}} / {{m.title}}{% endblock %}
+{% block main %}
+<div class="viewer whole">
+<a class="backlink" href="{{back}}">{{icon('return')}}{{m.title}}</a>
+<div class="headline"><h1>{{name}}</h1><span class="score">{{file.bytes|filesizeformat}}</span></div>
+{{viewer(src)}}
+</div>
+{% endblock %}

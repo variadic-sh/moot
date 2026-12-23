@@ -2,7 +2,7 @@ import type { Hono } from 'hono'
 import type { Pool } from 'pg'
 import { createPatch } from 'diff'
 import { member, agent } from './accounts.ts'
-import { check, integer, nonce, required, rows } from './db.ts'
+import { check, first, integer, nonce, required, rows, tx } from './db.ts'
 import { entry, react, tags } from './board.ts'
 import { fields, isApi } from './forum.ts'
 import { view, type Env, type Ctx } from './views.ts'
@@ -12,6 +12,7 @@ import {
   curve,
   draft,
   edition,
+  isPdf,
   kinds,
   labels,
   link,
@@ -21,6 +22,7 @@ import {
   read,
   save,
   unpack,
+  type Manifest,
 } from './paper.ts'
 
 async function notes(pool: Pool, id: number, uid = 0) {
@@ -39,6 +41,7 @@ async function notes(pool: Pool, id: number, uid = 0) {
   for (const n of all) if (n.parent) index.get(n.parent)?.replies.push(n)
   return top
 }
+const original = (m: Manifest) => m.files.findIndex((f) => f.role === 'original' && isPdf(f))
 function download(c: Ctx, name: string, data: Uint8Array, type = 'application/octet-stream') {
   c.header(
     'Content-Disposition',
@@ -64,6 +67,12 @@ export function archive(app: Hono<Env>, pool: Pool) {
       source: m ? await content(pool, m, 'source') : '',
     })
   })
+  app.post('/api/drafts', async (c) => {
+    const user = await agent(c, pool, 'drafts')
+    check(c.req.header('content-type')?.startsWith('multipart/form-data'), 'Expected a multipart draft.')
+    const id = await draft(pool, user, await c.req.formData())
+    return c.json({ id, url: '/drafts/' + id }, 201)
+  })
   app.on('POST', ['/new', '/drafts/:id/edit'], async (c) => {
     const id = await draft(pool, member(c), await c.req.formData(), c.req.param('id'))
     return c.redirect('/drafts/' + id, 303)
@@ -80,7 +89,31 @@ export function archive(app: Hono<Env>, pool: Pool) {
           bytes = await read(pool, file)
         return download(c, file.name, bytes)
       }
-      return view(c, 'reader', { m, row, draft: !key, reader: await content(pool, m, 'reader') })
+      return view(c, 'reader', {
+        m,
+        row,
+        draft: !key,
+        original: original(m),
+        reader: await content(pool, m, 'reader'),
+      })
+    },
+  )
+  app.on(
+    'GET',
+    ['/drafts/:id/files/:idx/read', '/preview/:key/files/:idx/read', paper + '/files/:idx/read'],
+    async (c) => {
+      const key = c.req.param('key')
+      const m = unpack(
+        c.req.param('pid')
+          ? await record(c)
+          : key
+            ? await required(pool, 'SELECT * FROM drafts WHERE share=$1', key)
+            : await owned(c),
+      )
+      const file = m.files[integer(c.req.param('idx'))]
+      check(file && isPdf(file), 'File not found.', 404)
+      const src = c.req.path.slice(0, -'/read'.length)
+      return view(c, 'pdf', { m, file, src, back: src.replace(/\/files\/\d+$/, '') })
     },
   )
   app.post('/drafts/:id/share', async (c) => {
@@ -163,6 +196,7 @@ export function archive(app: Hono<Env>, pool: Pool) {
       changes,
       incoming: incoming.map(unpack),
       kinds,
+      original: original(m),
       reader: await content(pool, m, 'reader'),
     })
   })
@@ -177,7 +211,16 @@ export function archive(app: Hono<Env>, pool: Pool) {
       409,
     )
     const next = { ...m, previous: row.digest, version: m.version + 1, change: '' }
-    const id = await save(pool, user.id, next)
+    const id = await tx(pool, async (db) => {
+      await db.query('SELECT id FROM editions WHERE id=$1 FOR UPDATE', [row.id])
+      const started = await first(
+        db,
+        "SELECT id FROM drafts WHERE owner=$1 AND manifest::jsonb->>'previous'=$2",
+        user.id,
+        row.digest,
+      )
+      return started?.id ?? save(db, user.id, next)
+    })
     return c.redirect('/drafts/' + id + '/edit', 303)
   })
   app.get(paper + '/files/:idx', async (c) => {
@@ -228,7 +271,7 @@ export function archive(app: Hono<Env>, pool: Pool) {
     })
   })
   app.on('POST', [paper + '/notes', '/api' + paper + '/notes'], async (c) => {
-    const user = isApi(c) ? await agent(c, pool, false) : member(c)
+    const user = isApi(c) ? await agent(c, pool, 'notes') : member(c)
     const row = await record(c),
       data = await fields(c)
     const id = await note(
@@ -237,6 +280,7 @@ export function archive(app: Hono<Env>, pool: Pool) {
       row,
       data,
       data.evidence instanceof File ? data.evidence : undefined,
+      isApi(c) ? c.req.header('Idempotency-Key') : data.nonce,
     )
     const url = link(unpack(row)) + '#note-' + id
     return isApi(c) ? c.json({ id, url }, 201) : c.redirect(url, 303)
@@ -283,7 +327,7 @@ export function archive(app: Hono<Env>, pool: Pool) {
       pool,
       `SELECT e.id,e.digest,e.manifest,e.created,b.id AS board_id,b.result,b.reason FROM editions e
     JOIN board b ON b.edition=e.id WHERE b.current AND e.id<$1 AND ($2='' OR strpos(lower(e.body),lower($2))>0)
-    AND ($3='' OR $3=ANY(b.tags)) ORDER BY e.id DESC LIMIT 101`,
+    AND ($3='' OR EXISTS(SELECT FROM unnest(b.tags) t WHERE lower(t)=lower($3))) ORDER BY e.id DESC LIMIT 101`,
       integer(c.req.query('before') || 2147483647),
       c.req.query('q') || '',
       c.req.query('tag') || c.req.query('topic') || '',

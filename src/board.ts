@@ -15,6 +15,7 @@ export type Member = {
   agent?: string | null
   token?: boolean
   board_access?: boolean
+  draft_access?: boolean
 }
 export type Fields = Record<string, unknown>
 export const tags = (db: DB, uid = 0) => listTags.run(db, { uid })
@@ -194,24 +195,34 @@ export async function insertEntry(
   await activity(db, id, 1, user, edition ? 'paper' : parent ? 'comment' : 'post')
   return id as number
 }
+// A request sent again with its key finds the entry the first one made.
+export async function once(
+  db: PoolClient,
+  user: Member,
+  key: unknown,
+  request: unknown,
+  make: () => Promise<number>,
+) {
+  if (!key) return make()
+  const nonce = clean(key, 160),
+    payload = hash(JSON.stringify(request))
+  await db.query('SELECT pg_advisory_xact_lock($1,hashtext($2))', [user.id, nonce])
+  const old = await first(db, 'SELECT * FROM receipts WHERE actor=$1 AND nonce=$2', user.id, nonce)
+  if (old) {
+    check(old.payload === payload, 'Key already used for a different request.', 409)
+    return Number(old.entry)
+  }
+  const id = await make()
+  await db.query('INSERT INTO receipts VALUES($1,$2,$3,$4)', [user.id, nonce, payload, id])
+  return id
+}
 export async function message(pool: Pool, user: Member, fields: Fields, parent?: number, key?: unknown) {
   const title = parent ? '' : clean(fields.title, 180),
     body = clean(fields.body, 10000)
-  const nonce = key ? clean(key, 160) : null
   return tx(pool, async (db) => {
     const tags = parent ? [] : await approved(db, fields.tags ?? (fields.topic ? [fields.topic] : []))
-    const payload = hash(JSON.stringify({ title, body, parent, tags }))
-    if (nonce) {
-      await db.query('SELECT pg_advisory_xact_lock($1,hashtext($2))', [user.id, nonce])
-      const old = await first(db, 'SELECT * FROM receipts WHERE actor=$1 AND nonce=$2', user.id, nonce)
-      if (old) {
-        check(old.payload === payload, 'Key already used for a different request.', 409)
-        return Number(old.entry)
-      }
-    }
-    const id = await insertEntry(db, user, { title, body, parent, tags })
-    if (nonce) await db.query('INSERT INTO receipts VALUES($1,$2,$3,$4)', [user.id, nonce, payload, id])
-    return id
+    const request = { title, body, parent, tags }
+    return once(db, user, key, request, () => insertEntry(db, user, request))
   })
 }
 async function locked(db: PoolClient, id: number, rev: unknown) {

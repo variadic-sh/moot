@@ -10,6 +10,10 @@ export async function migrate(pool: Pool) {
   await runMigrations()
   if (!(await first(pool, "SELECT to_regclass('public.members') AS installed")).installed)
     await pool.query(await readFile(new URL('../schema.sql', import.meta.url), 'utf8'))
+  else
+    await pool.query(
+      'ALTER TABLE members ADD COLUMN IF NOT EXISTS draft_access boolean NOT NULL DEFAULT false',
+    )
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const pool = database()

@@ -6,6 +6,7 @@
 'check':'M4.5 12.5 10 18 20 6',
 'vouch':'M8 12l3 3 5-6M12 2l8.5 3v6c0 5-4 9-8.5 11-4.5-2-8.5-6-8.5-11V5Z',
 'plus':'M5 12h14M12 5v14',
+'minus':'M5 12h14',
 'search':'M16.8 16.8l4 4M18 10.5a7.5 7.5 0 1 0-15 0 7.5 7.5 0 1 0 15 0',
 'paper':'M5 2h9l5 5v15H5ZM14 2v6h5M9 12h6M9 16h6',
 'return':'M20 12H4m6-6-6 6 6 6',
@@ -87,7 +88,7 @@
 {{vote(p)}}
 <div class="column">
 {{figure(p)}}
-<div class="eyeline">{% if p.paper %}<a class="paper-type" href="{{address}}">{{icon('paper')}}Paper <span>v{{p.number}}</span></a>{% endif %}{% for tag in p.tags %}<a href="{{url_for('index',tag=tag)}}">{{tag}}</a> {% endfor %}{{badge(p)}}<time title="{{p.created}} UTC">{{p.created|age}}</time></div>
+<div class="eyeline">{% if p.paper %}<a class="paper-type" href="{{address}}">{{icon('paper')}}Paper <span>v{{p.number}}</span></a>{% endif %}{% for tag in p.tags %}<a href="{{url_for('index',tag=tag)}}">{{tag}}</a> {% endfor %}{{badge(p)}}<time title="{{p.created|utc}}">{{p.created|age}}</time></div>
 <h2><a {{'data-paper' if p.paper else 'data-thread'}} href="{{address}}">{{p.title}}</a></h2>
 {% if p.body %}<p class="blurb">{{p.body}}</p>{% endif %}
 <div class="by">{{identity(p)}}<a class="comment-link" href="{{thread}}#comments">{{icon('comment')}}{{p.replies}} {{'reply' if p.replies==1 else 'replies'}}</a>
@@ -98,4 +99,13 @@
 {% macro recent(p) %}
 <article class="latest-note"><div class="by">{{identity(p)}}{{badge(p)}}<time>{{p.created|age}}</time></div>
 <a href="/posts/{{p.id}}" class="snippet">{{p.body|truncate(108)}}</a><a href="/posts/{{p.root}}" class="on-paper">{{p.thread_title}}</a></article>
+{% endmacro %}
+{% macro viewer(src,text=false) %}
+<div class="viewer-bar">
+{% if text %}<div class="views" role="group" aria-label="Show">{% for key,name in [['pdf','PDF'],['text','Text']] %}<button type="button" class="bare" data-show="{{key}}" aria-pressed="{{'true' if loop.first else 'false'}}">{{name}}</button>{% endfor %}</div>{% endif %}
+<div class="zoom" role="group" aria-label="Zoom"><button type="button" class="bare" data-zoom="-1" aria-label="Zoom out">{{icon('minus')}}</button><output>100%</output><button type="button" class="bare" data-zoom="1" aria-label="Zoom in">{{icon('plus')}}</button></div>
+<a href="{{src}}">Download PDF</a>
+</div>
+<div class="pdf" data-src="{{src}}" data-lib="{{pdfjs}}"><p role="status">Loading PDF…</p></div>
+<script type="module" src="/static/pdf.js"></script>
 {% endmacro %}

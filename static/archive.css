@@ -28,7 +28,6 @@ a[aria-current=page]{color:var(--accent);font-weight:650}
 .brand svg{height:30px;width:30px;color:var(--accent);transform:translateY(-.375px)}
 .brand:hover{text-decoration:none}
 .actions{margin-left:auto}
-.demo{background:var(--tint);text-align:center;padding:6px;font-size:13px;color:var(--muted)}
 h1,h2,h3,p,figure,blockquote,dl{margin:0}
 h1,h2{font:400 clamp(40px,5vw,66px)/1.075 var(--serif);letter-spacing:-.04em;text-wrap:balance}
 h2{font-size:30px;line-height:1.2;letter-spacing:-.025em}

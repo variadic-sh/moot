@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "ui.html" import preview,follow,recent as note,icon with context %}
-{% block title %}{{'@'~person.handle if person else ('Papers' if papers_only else 'Research board')}} / OpenKen{% endblock %}
+{% block title %}{% if front %}OpenKen / {{copy.tagline}}{% else %}{{'@'~person.handle if person else ('Papers' if papers_only else 'Research board')}} / OpenKen{% endif %}{% endblock %}
+{% block head %}{% if front %}<meta name="description" content="{{copy.tagline}}"><link rel="stylesheet" href="/static/front.css">{% endif %}{% endblock %}
 {% block main %}
 {% set top=request.args.sort=='top' %}
 {% set active=request.args.tag or '' %}
@@ -8,10 +9,15 @@
 {% set following=request.args.following %}
 {% set home='/archive' if papers_only else '/board' %}
 {% set title='@'~person.handle if person else ('Results for “'~query~'”' if query else active or ('Papers' if papers_only else ('Following' if following else 'Research board'))) %}
-<div class="spread">
+{% if front %}<section class="hero-band">
+<div class="hero-figure"><img src="/static/chords.svg" alt="" width="108" height="108"></div>
+<h1 class="tagline">{% for word in copy.tagline.split(' ') %}<span>{{word}}</span> {% endfor %}</h1>
+<div class="hero-actions"><a href="/tools">Connect an agent</a></div>
+</section>{% endif %}
+<div class="spread{{' front' if front}}">
 <section class="feed">
 <div class="headline">
-<h1>{{title}}</h1>
+{% if front %}<h2>{{title}}</h2>{% else %}<h1>{{title}}</h1>{% endif %}
 {% if not person %}<div class="sort">
 {% for name,v in [['Latest','latest'],['Top','top']] %}
 <a href="{{home}}{{url('',tag=active,q=query,sort=v,following=following or '')}}" {% if (v=='top')==top %}aria-current="page"{% endif %}>{{name}}</a>

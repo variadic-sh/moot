@@ -1,7 +1,8 @@
 import { build } from 'esbuild'
 import reylo from 'reylo/esbuild'
-import { cp } from 'node:fs/promises'
+import { cp, rm } from 'node:fs/promises'
 
+await rm('dist', { recursive: true, force: true })
 await build({
   entryPoints: ['src/app.ts', 'src/server.ts'],
   outdir: 'dist',

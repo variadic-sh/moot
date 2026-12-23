@@ -14,6 +14,17 @@ async function copyLink(button, hash) {
 for (const btn of document.querySelectorAll('.copy')) {
   btn.addEventListener('click', () => copyLink(btn, btn.dataset.link))
 }
+const viewer = document.querySelector('.viewer[data-view]')
+const pdf = viewer?.querySelector('.pdf')
+function turnTo(view) {
+  viewer.dataset.view = view
+  for (const tab of viewer.querySelectorAll('[data-show]'))
+    tab.setAttribute('aria-pressed', tab.dataset.show === view)
+}
+if (viewer) {
+  for (const tab of viewer.querySelectorAll('[data-show]')) tab.onclick = () => turnTo(tab.dataset.show)
+  pdf.addEventListener('failed', () => turnTo('text'))
+}
 if (byId('picker')) {
   const spans = [...byId('paper-text').querySelectorAll('[data-at]')]
   const walker = document.createTreeWalker(byId('paper-text'), NodeFilter.SHOW_TEXT)
@@ -21,6 +32,7 @@ if (byId('picker')) {
   while (walker.nextNode()) full += walker.currentNode.data
   const text = [...full]
   const form = byId('compose')?.querySelector('form')
+  const box = byId('location').closest('.pick') // hidden with its buttons, unless there is something to say
   let target
   function offset(node, index) {
     const partial = document.createRange()
@@ -37,6 +49,24 @@ if (byId('picker')) {
     if (!s) return null
     return [s.firstChild, [...s.textContent].slice(0,i-Number(s.dataset.at)).join('').length]
   }
+  // Spaces and line breaks fall differently in the PDF, so its text is matched without them.
+  const squeeze = text => text.replace(/[\s\u00ad]+/g, '')
+  let solid
+  function match(excerpt, near) {
+    if (!solid) {
+      solid = {text:'', at:[]}
+      text.forEach((char, i) => {
+        const kept = squeeze(char)
+        solid.text += kept
+        for (let k = 0; k < kept.length; k++) solid.at.push(i)
+      })
+    }
+    const wanted = squeeze(excerpt), middle = near * solid.text.length
+    let best = -1
+    for (let i = solid.text.indexOf(wanted); wanted && i >= 0; i = solid.text.indexOf(wanted, i + 1))
+      if (best < 0 || Math.abs(i - middle) < Math.abs(best - middle)) best = i
+    return best < 0 ? null : [solid.at[best], solid.at[best + wanted.length - 1] + 1]
+  }
   function select(a,b,focus) {
     if (a<0 || a>=b || b>text.length || b-a>4000) return
     const x = point(a,false), y = point(b,true)
@@ -47,10 +77,37 @@ if (byId('picker')) {
     target = {start:a,end:b,exact:text.slice(a,b).join('')}
     if (window.Highlight) CSS.highlights.set('passage', new Highlight(range))
     byId('picker').hidden = false
+    box.classList.remove('told')
     const before = text.slice(0,a)
     byId('location').textContent = 'Line ' + (before.filter(c=>c==='\n').length+1) +
       ', column ' + (a-before.lastIndexOf('\n')) + ' / ' + (b-a) + ' characters'
-    if (focus) x[0].parentElement.scrollIntoView({block:'center'})
+    if (viewer?.dataset.view === 'pdf') {
+      pdf.passage = {exact:target.exact, at:a/text.length, focus, el:x[0].parentElement}
+      pdf.dispatchEvent(new Event('passage'))
+    } else if (focus) x[0].parentElement.scrollIntoView({block:'center'})
+  }
+  pdf?.addEventListener('missing', () => {
+    if (!pdf.passage.focus) return
+    turnTo('text')
+    pdf.passage.el.scrollIntoView({block:'center'})
+  })
+  function selectFromPdf(range) {
+    const part = range.cloneContents(), count = pdf.querySelectorAll('.leaf').length
+    const page = (range.startContainer.parentElement ?? range.startContainer).closest('.leaf')
+    for (const el of part.querySelectorAll('.folio')) el.remove()
+    const number = Number(page?.id.slice(5) ?? 1), found = match(part.textContent, (number - .5) / count)
+    if (found && found[1] - found[0] <= 4000) {
+      const [a, b] = found
+      target = {start:a, end:b, exact:text.slice(a,b).join('')}
+      byId('picker').hidden = false
+      byId('location').textContent = 'Page ' + number + ' / ' + (b-a) + ' characters'
+    } else {
+      byId('picker').hidden = true
+      byId('location').textContent = found
+        ? 'Select at most 4,000 characters.'
+        : 'This selection isn’t in the text copy, so it can’t be cited. Try a shorter one.'
+    }
+    box.classList.toggle('told', byId('picker').hidden)
   }
   function showHash() {
     const match = location.hash.match(/^#range-(\d+)-(\d+)$/)
@@ -68,6 +125,7 @@ if (byId('picker')) {
     const selected = getSelection()
     if (!selected.rangeCount || selected.isCollapsed) return
     const r=selected.getRangeAt(0)
+    if (pdf?.contains(r.commonAncestorContainer)) return selectFromPdf(r)
     if (!byId('paper-text').contains(r.commonAncestorContainer)) return
     let a = offset(r.startContainer,r.startOffset), b = offset(r.endContainer,r.endOffset)
     while (a<b && /\s/.test(text[a])) a++
@@ -75,6 +133,7 @@ if (byId('picker')) {
     if (b-a>4000) {
       byId('picker').hidden=true
       byId('location').textContent='Select at most 4,000 characters.'
+      box.classList.add('told')
       return
     }
     select(a,b,false)
@@ -85,7 +144,7 @@ if (byId('picker')) {
     byId('picker').hidden=true
     byId('location').textContent='Select text in the paper.'
     getSelection().removeAllRanges()
-    if (window.Highlight) CSS.highlights.delete('passage')
+    if (window.Highlight) for (const key of ['passage','pdf-passage']) CSS.highlights.delete(key)
   }
   if (form) {
     byId('annotate').onclick = () => {

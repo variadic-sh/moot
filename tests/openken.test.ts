@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import { database, nonce, required, hash } from '../src/db.ts'
 import { migrate } from '../scripts/migrate.ts'
 import { createApp } from '../src/app.ts'
+import { readFile } from 'node:fs/promises'
 import { unzipSync } from 'fflate'
 import { interest, judgement } from '../src/karma.ts'
-import { curve, locate } from '../src/paper.ts'
+import { content, curve, draft, locate, unpack } from '../src/paper.ts'
 import {
   entry,
   message,
@@ -85,15 +86,38 @@ async function signup(name: string) {
   assert.equal((await http('/workspace')).status, 200)
   return http
 }
-test('server-rendered landing page uses a working relative query in any environment', async () => {
+test('the front page is the live board, opened for guests by the tagline', async () => {
   const page = await req('/')
   assert.equal(page.headers.get('referrer-policy'), 'same-origin')
   assert.equal((await req('/account', form({}), { origin: 'null' })).status, 403)
-  const html = await page.text()
-  assert.doesNotMatch(html, /localhost|127\.0\.0\.1|curl /i)
-  assert.match(html, /id="execute"/)
-  const example = html.match(/href="(\/api\/papers[^"]*)" id="execute"/)![1]
-  assert.equal((await req(example)).status, 200)
+  const html = await page.text(),
+    { tagline } = JSON.parse(await readFile(new URL('../copy.json', import.meta.url), 'utf8'))
+  const heading = (html.match(/<h1[^>]*>(.*?)<\/h1>/s)?.[1] ?? '').replace(/<[^>]+>/g, '').trim()
+  assert.equal(heading, tagline)
+  assert(html.includes('<title>OpenKen / ' + tagline))
+  assert.match(html, /<h2>Research board<\/h2>/)
+  // The drawing belongs to the site, so an empty archive has it too.
+  assert.equal((await req('/static/chords.svg')).headers.get('Content-Type'), 'image/svg+xml')
+  assert.doesNotMatch(html, /localhost|127\.0\.0\.1|\bdemo\b|\/figure\.svg" alt=""/i)
+  for (const path of ['/?q=chord', '/?tag=Physics', '/board'])
+    assert.doesNotMatch(await (await req(path)).text(), /class="tagline"/, path)
+  const member = await signup(prefix + 'home')
+  assert.doesNotMatch(await (await member('/')).text(), /class="tagline"/)
+  const old = await req('/welcome')
+  assert.equal(old.headers.get('location'), '/')
+  assert.match(html, /href="\/tools"/)
+  const setup = await (await req('/tools')).text()
+  for (const script of ['install.sh', 'install.ps1']) {
+    assert(setup.includes('https://openken.org/' + script), script)
+    const served = await req('/' + script)
+    assert.equal(served.headers.get('Content-Type'), 'text/plain; charset=UTF-8')
+    assert.match(await served.text(), /^#[^]*variadic-sh\/homebrew-tap/)
+  }
+  assert.equal((await req('/install.txt')).status, 404)
+  assert(setup.includes('OPENKEN_URL=' + new URL(origin).origin))
+  assert.equal((await req('/api/agent')).status, 401)
+  for (const font of ['archivo', 'newsreader-normal', 'newsreader-italic'])
+    assert.equal((await req('/static/' + font + '.woff2')).headers.get('Content-Type'), 'font/woff2')
   for (const path of [
     '/board',
     '/archive',
@@ -315,4 +339,162 @@ test('PDF extraction yields a reviewable draft with the original bytes attached'
   const draft = dir(await http('/new', fields))
   assert.match(await (await http(draft)).text(), /Test figure/)
   assert.equal(await (await http(draft + '/files/3')).text(), pdf)
+  // The PDF is read in the page, by the same accounts that may read the draft.
+  const reader = await (await http(draft)).text()
+  assert.match(reader, /data-view="pdf"/)
+  assert(reader.includes('data-src="' + draft + '/files/3"'))
+  assert.equal((await http(draft + '/files/3/read')).status, 200)
+  assert.equal((await http(draft + '/files/0/read')).status, 404)
+  assert.equal((await req(draft + '/files/3/read')).status, 303)
+  const lib = reader.match(/data-lib="([^"]+)"/)![1]
+  for (const [file, type] of [
+    ['build/pdf.min.mjs', 'text/javascript'],
+    ['build/pdf.worker.min.mjs', 'text/javascript'],
+    ['wasm/openjpeg.wasm', 'application/wasm'],
+  ]) {
+    const asset = await req(lib + file)
+    assert.equal(asset.status, 200, file)
+    assert.equal(asset.headers.get('Content-Type'), type)
+    await asset.body?.cancel()
+  }
+  assert.equal((await req(lib + 'build/..%2f..%2fpackage.json')).status, 404)
+})
+
+test('sign-in limits one visitor at a time and says what went wrong', async () => {
+  const mode = process.env.NODE_ENV
+  process.env.NODE_ENV = 'production'
+  const live = createApp(pool)
+  process.env.NODE_ENV = mode
+  const email = prefix + 'limits@example.com',
+    password = nonce()
+  const send = (from: string, fields: Record<string, string>) =>
+    live.request(origin + '/account?next=' + encodeURIComponent('/board?tag=a%20b'), {
+      method: 'POST',
+      headers: { origin, 'x-real-ip': from },
+      body: form({ email, password, ...fields }),
+    })
+  const joined = await send('203.0.113.1', { action: 'register', handle: prefix + 'limits' })
+  assert.equal(joined.headers.get('location'), '/board?tag=a%20b')
+  const { ipAddress } = await required(
+    pool,
+    'SELECT s."ipAddress" FROM session s JOIN "user" u ON u.id=s."userId" WHERE u.email=$1',
+    email,
+  )
+  assert.equal(ipAddress, '203.0.113.1')
+  const again = await send('203.0.113.2', { action: 'register', handle: prefix + 'other' })
+  assert.match(await again.text(), /already has an account/)
+  let last
+  for (let n = 0; n < 4; n++)
+    last = await send('203.0.113.3', { action: 'login', password: 'wrong ' + password })
+  assert.equal(last?.status, 429)
+  assert.match(await last!.text(), /Too many attempts/)
+  assert.equal((await send('203.0.113.4', { action: 'login' })).status, 303)
+  const long = 'x'.repeat(256)
+  const wide = { action: 'register', handle: prefix + 'wide', email: 'w' + email, password: long }
+  assert.equal((await send('203.0.113.5', wide)).status, 303)
+  assert.match(
+    await (await req('/account?error=account_not_linked')).text(),
+    /already has an account here/,
+  )
+})
+
+test('an active session is renewed in the browser, and signing in returns to the page it interrupted', async () => {
+  const handle = prefix + 'renew'
+  const member = await signup(handle)
+  await pool.query(
+    `UPDATE session SET "expiresAt"=now()+interval '5 days' WHERE "userId"=(SELECT auth_id FROM members WHERE handle=$1)`,
+    [handle],
+  )
+  assert.match(
+    (await member('/board')).headers.get('set-cookie') ?? '',
+    /session_token=.*Max-Age=604800/i,
+  )
+  assert.equal((await member('/board')).headers.get('set-cookie'), null)
+  const next = async (path: string, body?: FormData, referer?: string) =>
+    new URL(dir(await req(path, body, referer ? { referer } : {})), origin).searchParams.get('next')
+  assert.equal(await next('/compose?tag=Physics'), '/compose?tag=Physics')
+  assert.equal(
+    await next('/posts/1/reply', form({ body: 'x' }), origin + '/posts/1?at=2'),
+    '/posts/1?at=2',
+  )
+  assert.equal(await next('/posts/1/reply', form({ body: 'x' })), '/board')
+})
+
+test('an address with nothing at it answers in kind', async () => {
+  const page = await req('/nope'),
+    api = await req('/api/nope')
+  assert.deepEqual([page.status, api.status], [404, 404])
+  assert.match(await page.text(), /<title>Not found[^]*Nothing is at this address/)
+  assert.deepEqual(await api.json(), { error: 'Nothing is at this address.' })
+})
+
+test('TeX is saved exactly as written and money is not mistaken for it', async () => {
+  const [author] = people
+  const save = async (source: string) => {
+    const data = form({ source, title: 'TeX', byline: 'A. Example', license: 'CC0' })
+    const id = await draft(pool, author, data)
+    const m = unpack(await required(pool, 'SELECT manifest,digest FROM drafts WHERE id=$1', id))
+    return { entry: await content(pool, m, 'entry'), html: await content(pool, m, 'reader') }
+  }
+  for (const tex of [
+    '$a*b*c$',
+    '$f_*(x) = g_*(y)$',
+    '\\(z_1 * z_2 * \\{x\\}\\)',
+    '$$\\sum_{i<n} a_i*b_i*c_i$$',
+    '$$\na*b*c\n- d\n= e\n$$',
+    '\\[\nx_*y_*\n\n+ z\n\\]',
+  ]) {
+    const { entry, html } = await save(
+      'Before ' + (tex.includes('\n') ? '\n\n' : '') + tex + '\n\nAfter *it*.',
+    )
+    assert(entry.includes(tex), JSON.stringify([tex, entry]))
+    assert.doesNotMatch(html, /<(ul|h[12])>/)
+    assert.match(html, /<em>/)
+  }
+  const { html } = await save('It costs $5 or *about* $10, or $2*3* in all. Then \\*stars\\*.')
+  assert.match(html, /<em>.*about.*<\/em>/)
+  assert.match(html, /<em>.*3.*<\/em>/)
+  assert.match(html, /[^\\]\*stars\*/)
+  const started = performance.now()
+  await save('$a \\( $$ x '.repeat(30000))
+  assert(performance.now() - started < 5000)
+})
+
+test('one next-edition draft at a time, notes that retry once, replies that stay in view', async () => {
+  const handle = prefix + 'again',
+    member = await signup(handle)
+  const made = await member(
+    '/new',
+    form({ source: '# Again\n\nText.', byline: 'A. Example', license: 'CC0', tags: 'Physics' }),
+  )
+  const page = dir(made)
+  const { digest } = await required(
+    pool,
+    'SELECT digest FROM drafts WHERE id=$1',
+    page.split('/').at(-1),
+  )
+  const paper = dir(await member(page + '/publish', form({ approve: 'yes', digest })))
+  const drafts = await Promise.all(
+    [1, 2].map(async () => dir(await member(paper + '/revise', form({})))),
+  )
+  assert.equal(drafts[0], drafts[1])
+
+  const note = form({ body: 'Twice', digest, nonce: nonce(8) })
+  const notes = [dir(await member(paper + '/notes', note)), dir(await member(paper + '/notes', note))]
+  assert.equal(notes[0], notes[1])
+  const other = form({ body: 'Different', digest, nonce: note.get('nonce') as string })
+  assert.equal((await member(paper + '/notes', other)).status, 409)
+  const read = await (await req('/api' + paper)).json()
+  assert.equal(read.notes.filter((n: { body: string }) => n.body === 'Twice').length, 1)
+
+  const tagged = await (await req('/api/papers?tag=physics')).json()
+  assert(tagged.papers.some((p: { paper: string }) => paper.includes(p.paper)))
+
+  const thread = '/posts/' + read.board_id
+  for (const body of ['One', 'Two']) await member(thread + '/reply', form({ body }))
+  const after = await (
+    await member(dir(await member(thread + '/reply', form({ body: 'Three' }))))
+  ).text()
+  for (const body of ['Twice', 'One', 'Two', 'Three']) assert(after.includes('>' + body + '</p>'), body)
+  assert.doesNotMatch(after, /First replies/)
 })

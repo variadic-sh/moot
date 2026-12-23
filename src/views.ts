@@ -4,7 +4,7 @@ import nunjucks from 'nunjucks'
 import type { Context } from 'hono'
 import type { Member } from './board.ts'
 import { nonce } from './db.ts'
-import { labels, link } from './paper.ts'
+import { isPdf, labels, link, pdfjs } from './paper.ts'
 
 export type Env = { Variables: { member: Member | undefined } }
 export type Ctx = Context<Env>
@@ -28,11 +28,18 @@ engine.addFilter('age', (date: Date) => {
           ? Math.floor(seconds / 86400) + 'd'
           : new Date(date).toISOString().slice(0, 10)
 })
+engine.addFilter(
+  'utc',
+  (date: Date) => new Date(date).toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
+)
 engine.addFilter('day', (date: Date) => new Date(date).toISOString().slice(0, 10))
-engine.addFilter('filesizeformat', (n: number) => (n < 1024 ? n + ' B' : (n / 1024).toFixed(1) + ' KiB'))
+engine.addFilter('filesizeformat', (n: number) =>
+  n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KiB' : (n / 1048576).toFixed(1) + ' MiB',
+)
 engine.addFilter('signed', (n: number) => (n > 0 ? '+' : '') + n)
-export const demo =
-  process.env.OPENKEN_DEMO === '1' && /^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.BETTER_AUTH_URL ?? '')
+// The version is in the path, so one page never mixes files from two releases.
+const pdfjsPath =
+  '/static/pdfjs/' + JSON.parse(readFileSync(new URL('package.json', pdfjs), 'utf8')).version + '/'
 export function url(path: string, args: Record<string, unknown>) {
   const q = new URLSearchParams()
   for (const [key, value] of Object.entries(args))
@@ -44,7 +51,6 @@ function urlFor(name: string, args: Record<string, string> = {}) {
   const paths: Record<string, string> = {
     index: '/board',
     auth: '/account',
-    enter_demo: '/demo',
     notes_index: '/notes',
   }
   return url(paths[name], args)
@@ -57,7 +63,8 @@ export function view(c: Ctx, name: string, fields: Record<string, unknown> = {})
       copy,
       link,
       labels,
-      config: { DEMO: demo },
+      isPdf,
+      pdfjs: pdfjsPath,
       g: { user: member },
       uid: member?.id,
       request: { path: c.req.path, args, endpoint: name },

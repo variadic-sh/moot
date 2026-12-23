@@ -1,0 +1,30 @@
+/* The front page is the board, opened by one loud band. The band looks the same in dark and light. */
+body{overflow-x:clip}
+main{isolation:isolate}
+.mast{border-bottom-color:var(--signal)}
+.hero-band{container-type:inline-size;position:relative;color:#000;padding:38px 0 40px}
+.hero-band::before{content:"";position:absolute;z-index:-1;inset:0 calc(50% - 50vw);background:var(--signal)}
+.hero-figure{position:absolute;z-index:-1;inset:-1px calc(50% - 50vw) 0 auto;width:calc(50vw - 5cqi);overflow:hidden}
+.hero-figure img{position:absolute;left:0;top:50%;width:128%;height:auto;transform:translateY(-50%)}
+.tagline{font:780 clamp(44px,5.35cqi,84px)/round(.95em,1px) var(--ui);letter-spacing:-.052em;max-width:10.4em;margin:0 0 0 -.005em}
+.tagline span{white-space:nowrap}
+.hero-actions{display:flex;margin-top:26px}
+.hero-actions a{display:inline-flex;align-items:center;height:46px;padding:1px 20px 0;font:650 16px/20px var(--ui);letter-spacing:-.01em;border:1px solid #000;background:#000;color:#fff}
+.hero-actions a:hover{background:#fff;border-color:#fff;color:#000;text-decoration:none}
+.hero-actions :focus-visible{outline-color:#000}
+.front.spread{padding-top:34px}
+.front .headline{padding-bottom:16px}
+.front .headline h2{font-size:26px;line-height:32px;font-weight:680;letter-spacing:-.03em}
+.front .rail{padding-top:6px}
+.front .sort a[aria-current]::after{bottom:-21px}
+@media(max-width:760px){
+ .hero-band{padding:0 0 24px}
+ .hero-figure{position:relative;inset:-1px auto auto;width:auto;height:round(44vw,1px);margin:0 calc(50% - 50vw) 14px}
+ .hero-figure img{width:112%;left:4%}
+ .tagline{font-size:12.7cqi;line-height:round(.96em,1px);max-width:none;text-wrap:initial}
+ .hero-actions{margin-top:20px}
+ .hero-actions a{padding:1px 16px 0}
+ .front.spread{padding-top:24px}
+ .front .headline h2{font-size:23px;line-height:28px}
+}
+@media(max-width:620px){.front .sort a[aria-current]::after{bottom:-18px}}

@@ -9,3 +9,5 @@ coverage
 infra
 tests
 *.log
+client/*
+!client/archive.mjs

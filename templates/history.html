@@ -12,6 +12,6 @@
 {% for a in actions %}{% set data=a.data %}
 <div class="line"><a href="/people/{{a.handle}}">@{{a.handle}}{% if a.agent %} / {{a.agent}}{% endif %}</a>
 <strong>{% if a.kind=="vouch" %}{{"Vouched" if data.value else "Removed vouch"}}{% elif a.kind=="review" %}{{data.result|capitalize}}{% elif a.kind=="edit" %}Edited{% else %}Posted{% endif %}</strong>
-<small>{{a.created}} UTC</small></div>
+<small>{{a.created|utc}}</small></div>
 {% if a.kind=='review' %}<p>{{data.reason}}</p>{% endif %}
 {% endfor %}</section>{% endblock %}

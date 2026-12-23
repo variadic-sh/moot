@@ -1,6 +1,7 @@
 {
   "name": "openken",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=24.6"
@@ -11,11 +12,14 @@
     "import-demo": "node --import reylo/register scripts/import.ts",
     "check": "tsc --noEmit --runExternalCode",
     "test": "node --import reylo/register --test --test-concurrency=1 tests/*.test.ts",
+    "test:client": "node --import reylo/register --test client/test/*.test.mjs",
     "build": "node scripts/build.ts",
     "verify": "node scripts/verify.ts",
     "catalog": "node --import reylo/register scripts/catalog.ts"
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/newsreader": "^5.3.1",
     "@hono/node-server": "^2.1.11",
     "better-auth": "^1.7.30",
     "cheerio": "^1.2.0",

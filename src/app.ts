@@ -1,10 +1,12 @@
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { bodyLimit } from 'hono/body-limit'
+import { compress } from 'hono/compress'
 import { readFile } from 'node:fs/promises'
-import { accounts } from './accounts.ts'
+import { accounts, resume } from './accounts.ts'
 import { archive } from './archive.ts'
 import { forum, isApi } from './forum.ts'
+import { pdfjs } from './paper.ts'
 import { base, view, type Env } from './views.ts'
 import { database, check } from './db.ts'
 
@@ -29,14 +31,52 @@ export function createApp(pool = database()) {
       return c.json({ ok: false }, 503)
     }
   })
-  app.get('/static/:name', async (c) => {
-    const name = c.req.param('name')
-    check(/^[a-z-]+\.(css|js)$/.test(name), 'Not found.', 404)
-    const data = await readFile(new URL('static/' + name, base)).catch(() => null)
+  app.use('/static/*', compress())
+  for (const [name, file] of Object.entries({
+    archivo: 'archivo/files/archivo-latin-wdth-normal',
+    'newsreader-normal': 'newsreader/files/newsreader-latin-standard-normal',
+    'newsreader-italic': 'newsreader/files/newsreader-latin-standard-italic',
+  })) {
+    const font = import.meta.resolve('@fontsource-variable/' + file + '.woff2')
+    app.get('/static/' + name + '.woff2', async (c) => {
+      c.header('Content-Type', 'font/woff2')
+      c.header('Cache-Control', 'public, max-age=86400')
+      return c.body(new Uint8Array(await readFile(new URL(font))))
+    })
+  }
+  app.get('/static/pdfjs/:version/:dir{build|cmaps|standard_fonts|wasm|iccs}/:file', async (c) => {
+    const { dir, file } = c.req.param()
+    check(/^\w[\w.-]*$/.test(file), 'Not found.', 404)
+    const path = (dir === 'build' ? 'legacy/build/' : dir + '/') + file
+    const data = await readFile(new URL(path, pdfjs)).catch(() => null)
     check(data, 'Not found.', 404)
-    c.header('Content-Type', name.endsWith('.js') ? 'text/javascript' : 'text/css')
+    c.header(
+      'Content-Type',
+      /\.m?js$/.test(file)
+        ? 'text/javascript'
+        : file.endsWith('.wasm')
+          ? 'application/wasm'
+          : 'application/octet-stream',
+    )
+    c.header('Cache-Control', 'public, max-age=31536000, immutable')
+    // A worker runs under its own policy. This one decodes images with WebAssembly.
+    if (file === 'pdf.worker.min.mjs')
+      c.header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'")
     return c.body(new Uint8Array(data))
   })
+  app.get('/static/:name', async (c) => {
+    const name = c.req.param('name')
+    const type = /^[a-z-]+\.(css|js|svg)$/.exec(name)?.[1]
+    check(type, 'Not found.', 404)
+    const data = await readFile(new URL('static/' + name, base)).catch(() => null)
+    check(data, 'Not found.', 404)
+    c.header('Content-Type', { css: 'text/css', js: 'text/javascript', svg: 'image/svg+xml' }[type])
+    return c.body(new Uint8Array(data))
+  })
+  // What `curl … | sh` and `irm … | iex` read to install the command.
+  app.get('/:script{install\\.(?:sh|ps1)}', async (c) =>
+    c.text(await readFile(new URL('static/' + c.req.param('script'), base), 'utf8')),
+  )
   app.onError((e, c) => {
     const conflict = 'code' in e && e.code === '23505'
     const status = e instanceof HTTPException ? e.status : conflict ? 409 : 500
@@ -56,9 +96,14 @@ export function createApp(pool = database()) {
           ? 'This record already exists.'
           : 'Could not complete the request.'
     if (isApi(c)) return c.json({ error: description }, status)
-    if (status === 401) return c.redirect('/account?next=' + encodeURIComponent(c.req.path), 303)
+    if (status === 401) return c.redirect('/account?next=' + encodeURIComponent(resume(c)), 303)
     c.status(status)
-    return view(c, 'error', { error: { name: 'Request error', description } })
+    return view(c, 'error', {
+      error: { name: status === 404 ? 'Not found' : 'Request error', description },
+    })
+  })
+  app.notFound(() => {
+    throw new HTTPException(404, { message: 'Nothing is at this address.' })
   })
   accounts(app, pool)
   forum(app, pool)

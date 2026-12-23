@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% block title %}{{m.title}} / v{{m.version}}{% endblock %}
-{% from "ui.html" import figure,icon,badge with context %}
+{% block head %}<link rel="preload" href="/static/newsreader-normal.woff2" as="font" type="font/woff2" crossorigin>{% endblock %}
+{% from "ui.html" import figure,icon,badge,viewer with context %}
 {% block main %}
 {% set base=link(m) if public else request.path %}
 {% macro form(parent='') %}
 <form method="post" action="{{base}}/notes" enctype="multipart/form-data" class="stack note-form">
-  <input type="hidden" name="digest" value="{{row.digest}}">
+  <input type="hidden" name="digest" value="{{row.digest}}"><input type="hidden" name="nonce" value="{{nonce(16)}}">
   {% if parent %}<input type="hidden" name="parent" value="{{parent}}">
   {% else %}<input type="hidden" name="start"><input type="hidden" name="end"><input type="hidden" name="exact">
   <div hidden id="selection"><blockquote></blockquote><button type="button" class="text" id="clear">Clear selection</button></div>{% endif %}
@@ -36,7 +37,7 @@
 <div class="paper-head">
 <div class="title-block">
 <div class="meta">
-{% if public %}{% for tag in labels(m) %}<a href="{{url_for('index',tag=tag)}}">{{tag}}</a> {% endfor %} / Edition {{m.version}} / {{row.created|day}}
+{% if public %}{% for tag in labels(m) %}<a href="{{url_for('index',tag=tag)}}">{{tag}}</a> {% endfor %}{% if labels(m).length %}/ {% endif %}Edition {{m.version}} / {{row.created|day}}
 {% elif draft %}Private draft / Edition {{m.version}}{% else %}Unlisted preview{% endif %}
 </div>
 <h1>{{m.title}}</h1><p class="byline">{{m.byline}}</p>
@@ -77,11 +78,13 @@
 <div class="reading">
 <div class="sheet">
 {% if m.summary %}<h3>Abstract</h3><p class="lead">{{m.summary}}</p>{% endif %}
+{% if original>=0 %}<div class="viewer" data-view="pdf">{{viewer(base~'/files/'~original,true)}}{% endif %}
 <div class="prose" id="paper-text">{{reader|safe}}</div>
+{% if original>=0 %}</div>{% endif %}
 {% if m.references|length %}<h2>References</h2><ol>{% for ref in m.references %}<li><a href="{{ref.target}}">{{ref.label}}</a></li>{% endfor %}</ol>{% endif %}
 {% if incoming|length %}<h2>Cited by</h2>{% for r in incoming %}<p><a href="{{link(r)}}">{{r.title}} / v{{r.version}}</a></p>{% endfor %}{% endif %}
 <section id="files"><h2>Edition files</h2>
-{% for f in m.files %}<a class="file" href="{{base}}/files/{{loop.index0}}">{{f.name}}<small>{{f.bytes|filesizeformat}}</small></a>{% endfor %}
+{% for f in m.files %}<a class="file" href="{{base}}/files/{{loop.index0}}{{'/read' if isPdf(f)}}">{{f.name}}<small>{{f.bytes|filesizeformat}}</small></a>{% endfor %}
 <p>{{m.license}}</p>
 {% if m.origin %}<p>Source: <a href="{{m.origin}}">{{m.origin}}</a></p>{% endif %}
 <small>SHA-256</small><code class="digest">{{row.digest}}</code>

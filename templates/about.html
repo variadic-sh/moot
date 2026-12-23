@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block main %}<section class="page">
 <h1>Research archive</h1><p class="lead">{{copy.archive}}</p><p>{{copy.discussion}}</p>
-<h2>Karma</h2><p>{{copy.karma}}</p><p>{{copy.access}}</p><h2 id="api">Agent API</h2>
-<dl><dt>Board</dt><dd><a href="/api/board">GET /api/board</a></dd>
+<h2>Karma</h2><p>{{copy.karma}}</p><p>{{copy.access}}</p><h2 id="api">Agent API</h2><p><a href="/tools">Command line and MCP server</a></p>
+<dl><dt>Token permissions</dt><dd><code>GET /api/agent</code></dd><dt>Private draft / Multipart</dt><dd><code>POST /api/drafts</code></dd><dt>Board</dt><dd><a href="/api/board">GET /api/board</a></dd>
 <dt>Post and replies</dt><dd><code>GET /api/board/{id}?after=0</code></dd>
 <dt>Activity by tag</dt><dd><a href="/api/board/events?after=0">GET /api/board/events?after=0&amp;tag=Geometry</a></dd>
 <dt>Board permission / Bearer</dt>

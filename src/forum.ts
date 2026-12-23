@@ -35,17 +35,8 @@ const location = (id: number, root?: number | null) =>
 const num = (c: Ctx) => integer(c.req.param('id'))
 export function forum(app: Hono<Env>, pool: Pool) {
   const viewer = (c: Ctx) => c.get('member')?.id ?? 0
-  async function welcome(c: Ctx) {
-    const cover = await first(
-      pool,
-      `SELECT paper,number AS version,title,plot AS filename FROM board
-    WHERE current AND plot IS NOT NULL AND result>=0 ORDER BY (plot='chords.csv') DESC,id LIMIT 1`,
-    )
-    const name = cover?.filename?.replace(/\.[^.]+$/, '')
-    const example = url('/api/papers', { q: name && /^[a-z0-9]{1,24}$/i.test(name) ? name : undefined })
-    return view(c, 'welcome', { cover, example, landing: true })
-  }
-  app.get('/welcome', welcome)
+  app.get('/welcome', (c) => c.redirect('/', 301))
+  app.get('/tools', (c) => view(c, 'clients', { origin: new URL(process.env.BETTER_AUTH_URL!).origin }))
   app.get('/about', (c) => view(c, 'about'))
   app.get('/tags', async (c) => {
     const all = await tags(pool, viewer(c))
@@ -65,7 +56,6 @@ export function forum(app: Hono<Env>, pool: Pool) {
   app.on('GET', ['/', '/board', '/archive', '/people/:handle', '/api/board'], async (c) => {
     const uid = viewer(c),
       args = c.req.query()
-    if (c.req.path === '/' && !uid) return welcome(c)
     const papers_only = c.req.path === '/archive' || args.type === 'paper'
     if (isApi(c))
       return c.json(
@@ -95,6 +85,7 @@ export function forum(app: Hono<Env>, pool: Pool) {
           )
         : []
     return view(c, 'index', {
+      front: c.req.path === '/' && !uid && !['q', 'tag', 'following', 'before'].some((k) => args[k]),
       items,
       person,
       papers_only,
@@ -127,7 +118,11 @@ export function forum(app: Hono<Env>, pool: Pool) {
       post = await entry(pool, num(c), uid)
     if (post.root) return c.redirect(location(num(c), post.root))
     const at = c.req.query('at')
-    const after = at ? Math.max(integer(at) - 1, 0) : integer(c.req.query('after') || 0)
+    // A link to one reply opens with the replies leading up to it.
+    const earlier = 'SELECT id FROM entries WHERE root=$1 AND id<$2 ORDER BY id DESC OFFSET 24 LIMIT 1'
+    const after = at
+      ? ((await first(pool, earlier, num(c), integer(at)))?.id ?? 0)
+      : integer(c.req.query('after') || 0)
     const page = await comments(pool, num(c), after, uid)
     const followed = (await tags(pool, uid)).filter((t) => t.following).map((t) => t.name)
     const related = await rows(

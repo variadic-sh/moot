@@ -1,10 +1,11 @@
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import MarkdownIt from 'markdown-it'
 import { load } from 'cheerio'
-import { zipSync } from 'fflate'
+import { zip, type AsyncZipOptions } from 'fflate'
 import type { Pool, PoolClient } from 'pg'
 import type { Fields, Member } from './board.ts'
-import { approved, insertEntry } from './board.ts'
+import { approved, insertEntry, once } from './board.ts'
 import { bucketEnabled, getBlob, putBlob } from './blobs.ts'
 import { check, clean, first, hash, integer, nonce, required, tx, type DB } from './db.ts'
 import getEdition from './queries/edition.sql'
@@ -39,6 +40,7 @@ export type Manifest = {
 export type RecordRow = { manifest: string; digest: string }
 export const link = (m: Manifest) => '/papers/' + m.paper + '/v' + m.version
 export const labels = (m: Manifest) => m.tags ?? (m.topic ? [m.topic] : [])
+export const isPdf = (file: { name: string }) => /\.pdf$/i.test(file.name)
 export function unpack(row: { manifest?: string; digest?: string }) {
   check(row.manifest && row.digest, 'Missing edition.', 409)
   check(hash(row.manifest) === row.digest, 'Manifest verification failed.', 409)
@@ -98,17 +100,64 @@ export async function content(db: DB, m: Manifest, role: string) {
   ).toString()
   return role === 'reader' ? text.split('<main>')[1].split('</main>')[0] : text
 }
-export async function bundle(db: DB, row: RecordRow & { created: Date | string }) {
+const compress = promisify<Record<string, Uint8Array>, AsyncZipOptions, Uint8Array>(zip)
+let turn: Promise<unknown> = Promise.resolve()
+// Off the main thread, and one at a time, so a large edition holds up no other page.
+export function bundle(db: DB, row: RecordRow & { created: Date | string }) {
+  const zipped = turn.then(() => pack(db, row))
+  turn = zipped.catch(() => {})
+  return zipped
+}
+async function pack(db: DB, row: RecordRow & { created: Date | string }) {
   const m = unpack(row)
   const files: Record<string, Uint8Array> = { 'manifest.json': Buffer.from(row.manifest) }
   for (const file of m.files) files[file.name] = await read(db, file)
   const stamp = new Date(row.created)
-  return zipSync(files, {
+  return compress(files, {
     mtime: new Date(stamp.getTime() + stamp.getTimezoneOffset() * 60000),
     level: 1,
   })
 }
 const markdown = new MarkdownIt('commonmark', { html: false }).enable('table').disable('image')
+// TeX is kept as written, so the text that is cited and fingerprinted is the author's own.
+function tex(text: string) {
+  const open = /^(?:\$\$|\\\(|\\\[|\$(?=[^\s$]))/.exec(text)?.[0]
+  if (!open) return ''
+  if (open === '$') return /^\$(?:\\.|[^\\$]){0,2000}?(?<!\s)\$(?!\d)/s.exec(text)?.[0] ?? ''
+  const close = open === '$$' ? open : open === '\\(' ? '\\)' : '\\]'
+  const end = text.slice(0, 8000).indexOf(close, open.length)
+  return end < 0 ? '' : text.slice(0, end + close.length)
+}
+markdown.inline.ruler.before('escape', 'tex', (state, silent) => {
+  const found = tex(state.src.slice(state.pos, Math.min(state.pos + 8000, state.posMax)))
+  if (!found) return false
+  if (!silent) state.push('text', '', 0).content = found
+  state.pos += found.length
+  return true
+})
+markdown.block.ruler.before('fence', 'tex', (state, line, last, silent) => {
+  const start = state.bMarks[line] + state.tShift[line]
+  if (
+    state.sCount[line] - state.blkIndent >= 4 ||
+    !/^(?:\$\$|\\\[)/.test(state.src.slice(start, start + 2))
+  )
+    return false
+  const found = tex(state.src.slice(start, start + 8000))
+  let next = line
+  while (next < last && state.eMarks[next] < start + found.length) next++
+  // Something after the formula makes it part of an ordinary paragraph.
+  if (!found || next >= last || state.src.slice(start + found.length, state.eMarks[next]).trim())
+    return false
+  if (silent) return true
+  state.line = next + 1
+  state.push('paragraph_open', 'p', 1).map = [line, next + 1]
+  const token = state.push('inline', '', 0)
+  token.content = found
+  token.map = [line, next + 1]
+  token.children = []
+  state.push('paragraph_close', 'p', -1)
+  return true
+})
 function render(source: string) {
   const $ = load(markdown.render(source), {}, false)
   $('a').each((_, el) => {
@@ -131,15 +180,19 @@ function render(source: string) {
   check(entry.trim(), 'Empty reading copy.')
   return { entry, html: $.html() }
 }
+// pdf.js reads PDFs here and, served under /static/pdfjs, in the page.
+export const pdfjs = new URL('../../', import.meta.resolve('pdfjs-dist/legacy/build/pdf.mjs'))
 async function extract(data: Buffer) {
   try {
     if (data.subarray(0, 5).toString() !== '%PDF-')
       return new TextDecoder('utf-8', { fatal: true }).decode(data)
     const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
-    const standardFontDataUrl = fileURLToPath(
-      new URL('../../standard_fonts/', import.meta.resolve('pdfjs-dist/legacy/build/pdf.mjs')),
-    )
-    const task = getDocument({ data: Uint8Array.from(data), useSystemFonts: false, standardFontDataUrl })
+    const task = getDocument({
+      data: Uint8Array.from(data),
+      useSystemFonts: false,
+      standardFontDataUrl: fileURLToPath(new URL('standard_fonts/', pdfjs)),
+      cMapUrl: fileURLToPath(new URL('cmaps/', pdfjs)),
+    })
     try {
       const doc = await task.promise
       check(doc.numPages <= 600, 'Too many pages.')
@@ -453,6 +506,7 @@ export async function note(
   row: Awaited<ReturnType<typeof edition>>,
   fields: Fields,
   evidence?: File,
+  key?: unknown,
 ) {
   check(row.digest === fields.digest, 'Edition changed.', 409)
   const kind = fields.kind ?? 'Comment',
@@ -498,23 +552,20 @@ export async function note(
           'attachment',
         )
       : null
-    const { id } = await required(
-      db,
-      `INSERT INTO notes(edition,author,agent,parent,kind,body,start,stop,quote,evidence)
+    const values = [row.id, user.id, user.agent, parent, kind, body, start, stop, quote, evidenceFile]
+    const made = await once(db, user, key, values, async () => {
+      const { id } = await required(
+        db,
+        `INSERT INTO notes(edition,author,agent,parent,kind,body,start,stop,quote,evidence)
    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-      row.id,
-      user.id,
-      user.agent,
-      parent,
-      kind,
-      body,
-      start,
-      stop,
-      quote,
-      evidenceFile,
-    )
-    await insertEntry(db, user, { title: '', body, note: id, parent: target.id })
-    await db.query('INSERT INTO events(edition,note) VALUES($1,$2)', [row.id, id])
-    return id
+        ...values,
+      )
+      const entry = await insertEntry(db, user, { title: '', body, note: id, parent: target.id })
+      await db.query('INSERT INTO events(edition,note) VALUES($1,$2)', [row.id, id])
+      return entry
+    })
+    const { note } = await required(db, 'SELECT note FROM entries WHERE id=$1', made)
+    check(note, 'Key already used for a different request.', 409)
+    return note as number
   })
 }
