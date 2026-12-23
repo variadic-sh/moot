@@ -26,7 +26,16 @@ export type Account = { id: number; reputation: number; orcid?: string | null; m
 export const established = (user: Account) =>
   Boolean(user.orcid || user.moderator || user.reputation >= 10)
 // How often one account may do something in an hour. A new one gets a third of it.
-const hourly = { comment: 60, vote: 600, draft: 60, report: 15, suggestion: 6, token: 30, export: 15 }
+const hourly = {
+  comment: 60,
+  vote: 600,
+  draft: 60,
+  report: 15,
+  suggestion: 6,
+  token: 30,
+  export: 15,
+  invitation: 60,
+}
 export const often = (db: DB, user: Account, what: keyof typeof hourly) =>
   limit(db, what + ' ' + user.id, established(user) ? hourly[what] : hourly[what] / 3, 3600)
 

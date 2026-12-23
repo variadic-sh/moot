@@ -6,6 +6,7 @@ import { cors } from 'hono/cors'
 import { readFile } from 'node:fs/promises'
 import { accounts, resume } from './accounts.ts'
 import { archive } from './archive.ts'
+import { authorship } from './coauthors.ts'
 import { address } from './auth.ts'
 import { answered, forum } from './forum.ts'
 import { limit } from './limits.ts'
@@ -184,6 +185,7 @@ export function createApp(pool = database()) {
   discovery(app, pool)
   forum(app, pool)
   archive(app, pool)
+  authorship(app, pool)
   moderation(app, pool)
   verification(app, pool)
   return app

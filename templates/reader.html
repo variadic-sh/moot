@@ -7,7 +7,7 @@
 <meta name="citation_publication_date" content="{{cite.when|replace('-','/')}}"><meta name="citation_technical_report_institution" content="OpenKen"><meta name="citation_abstract_html_url" content="{{cite.url}}">{% if original>=0 %}<meta name="citation_pdf_url" content="{{cite.url}}/files/{{original}}">{% endif %}
 {% else %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
 {% block head %}<link rel="preload" href="/static/newsreader-normal.woff2" as="font" type="font/woff2" crossorigin>{% endblock %}
-{% from "ui.html" import figure,icon,badge,viewer,vote,remark with context %}
+{% from "ui.html" import figure,icon,badge,viewer,vote,remark,invitation with context %}
 {% block main %}
 {% set base=link(m) if public else request.path %}
 <div class="paper-head">
@@ -17,15 +17,17 @@
 {% else %}<span>{{'Private draft' if draft else 'Draft shared by link'}}</span>{% for name in labels(m) %}<span>{{name}}</span>{% endfor %}{% endif %}
 </div>
 <h1>{{m.title|tex}}</h1><p class="byline">{{m.byline}}</p>
-{% if public %}<p class="publisher">Published by {% if publisher.name and publisher.name not in m.byline %}{{publisher.name}}, {% endif %}<a href="/people/{{publisher.handle}}">@{{publisher.handle}}</a>{% if publisher.orcid %}, <a href="https://orcid.org/{{publisher.orcid}}">ORCID {{publisher.orcid}}</a>{% endif %}{% if discussion.agent %}, with {{discussion.agent}}{% endif %}</p>{% endif %}
+{% if public %}<p class="publisher">Published by {% if publisher.name and publisher.name not in m.byline %}{{publisher.name}}, {% endif %}<a href="/people/{{publisher.handle}}">@{{publisher.handle}}</a>{% if publisher.orcid %}, <a href="https://orcid.org/{{publisher.orcid}}">ORCID {{publisher.orcid}}</a>{% endif %}{% if discussion.agent %}, with {{discussion.agent}}{% endif %}</p>
+{% if others|length %}<p class="publisher">Co-author{{'s' if others|length>1}}: {% for p in others %}<a href="/people/{{p.handle}}">@{{p.handle}}</a>{{', ' if not loop.last}}{% endfor %}</p>{% endif %}{% endif %}
 </div>
 {% if public %}{{figure(discussion,true)}}{% endif %}
 {% if public %}
+{% if invitation_open %}<div class="problem"><p>@{{discussion.handle}} invited you to be a co-author. You would be named here, and could publish the next edition.</p>{{invitation(m.paper)}}</div>{% endif %}
 <div class="row">
 {{vote(discussion)}}
 <a href="{{base}}/archive.zip" class="button">Download</a>
 <button class="quiet copy" data-link="">Copy link</button>
-{% if uid and uid!=discussion.author and not discussion.result and versions[0].number==m.version %}<form method="post" action="{{base}}/vouch" data-entry="{{discussion.id}}" class="back"><button class="quiet" name="value" value="{{0 if discussion.vouched else 1}}" aria-pressed="{{'true' if discussion.vouched else 'false'}}">{{icon('vouch')}}<span>{{'Vouched' if discussion.vouched else 'Vouch'}}</span></button></form>{% endif %}
+{% if uid and not discussion.mine and not discussion.result and versions[0].number==m.version %}<form method="post" action="{{base}}/vouch" data-entry="{{discussion.id}}" class="back"><button class="quiet" name="value" value="{{0 if discussion.vouched else 1}}" aria-pressed="{{'true' if discussion.vouched else 'false'}}">{{icon('vouch')}}<span>{{'Vouched' if discussion.vouched else 'Vouch'}}</span></button></form>{% endif %}
 <a class="vouch-total" href="{{base}}/history"{% if not discussion.backers %} hidden{% endif %}>{{discussion.backers}} {{'vouch' if discussion.backers==1 else 'vouches'}}</a>
 <a href="#discussion">{{discussion.replies}} {{'comment' if discussion.replies==1 else 'comments'}}</a>
 </div>
@@ -67,8 +69,13 @@
 {% if incoming|length %}<section><h3>Cited by</h3>{% for r in incoming %}<p><a href="{{link(r)}}">{{r.title|tex}}</a></p>{% endfor %}</section>{% endif %}
 <section><h3>Cite</h3><p class="cite">{{cite.authors|join(', ')}} ({{cite.when.slice(0,4)}}). {{m.title}}{{'' if m.title|last in ['.','?','!'] else '.'}} OpenKen, edition {{m.version}}. {{cite.url}}</p><p><a href="{{base}}.bib">BibTeX</a></p></section>
 <section><h3>Fingerprint</h3><code class="digest">{{row.digest}}</code><p><a href="/api{{base}}">This edition as JSON</a></p></section>
-{% if uid!=row.owner %}<p class="report-link"><a href="/papers/{{m.paper}}/report">Report this paper</a></p>{% endif %}
-{% if g.user and g.user.id==row.owner and versions[0].number==m.version %}
+{% if not discussion.mine %}<p class="report-link"><a href="/papers/{{m.paper}}/report">Report this paper</a></p>{% endif %}
+{% if discussion.mine %}<section id="authors"><h3>Co-authors</h3>
+{% for p in invited %}{% if first or p.id==uid %}<div class="fellow"><a href="/people/{{p.handle}}">@{{p.handle}}</a><small>{{'Joined' if p.joined else ('Declined' if p.declined else 'Invited')}}</small>
+{% if not p.declined %}<form method="post" action="/papers/{{m.paper}}/authors/remove"><button class="text" name="member" value="{{p.id}}">{{'Leave' if p.id==uid else 'Remove'}}</button></form>{% endif %}</div>{% endif %}{% endfor %}
+{% if first %}<form method="post" action="/papers/{{m.paper}}/authors" class="inline"><input name="handle" aria-label="A co-author’s handle" placeholder="@handle" required maxlength="41" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="quiet">Invite</button></form>
+<p class="caption">Once they accept, they can publish the next edition.</p>{% endif %}</section>{% endif %}
+{% if discussion.mine and versions[0].number==m.version %}
 <form method="post" action="{{base}}/revise"><button class="quiet">New edition</button></form>
 {% if not discussion.withdrawn %}<details class="review"><summary>Withdraw</summary><form method="post" action="{{base}}/withdraw" class="stack">
 <label>Reason <small>Everyone sees it</small><textarea name="reason" required rows="3" maxlength="1000"></textarea></label>

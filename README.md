@@ -115,6 +115,7 @@ gh attestation verify openken-darwin-arm64.tar.gz --repo variadic-sh/openken
 A paper is the only thing anyone publishes. It keeps one discussion through all of its editions.
 
 - Boards: each is a field of research, and a paper goes on one to five. Anyone signed in can suggest one. It opens when three more people back it than oppose it, or when a moderator opens it. Backing one takes some reputation.
+- Co-authors: the account that first published a paper invites them by handle. Once they accept, they can publish its next edition and withdraw one. Only the first account earns reputation from it.
 - Votes: they carry over to a new edition. Votes on one paper or comment change its author's reputation by at most 3 either way. Only a voter with an ORCID iD or 10 reputation changes it, and only for five works by the same author.
 - Vouches: they are for one edition, and gain or lose 2 when a moderator reviews it.
 - Reviews: a paper that is supported earns 12, and one that is overturned loses 24 and whatever its votes earned. For a comment it is 4 either way.

@@ -32,6 +32,8 @@ const exported = `SELECT jsonb_build_object(
   'reputation',m.reputation) FROM members m LEFT JOIN "user" u ON u.id=m.auth_id WHERE m.id=$1),
  'papers',(SELECT coalesce(jsonb_agg(jsonb_build_object('url','/papers/'||paper||'/v'||number,'title',manifest::jsonb->'title',
   'published',created,'digest',digest) ORDER BY id),'[]') FROM editions WHERE owner=$1),
+ 'coauthored',(SELECT coalesce(jsonb_agg(jsonb_build_object('url','/papers/'||e.paper,'invited',c.invited,'joined',c.joined,
+  'declined',c.declined) ORDER BY c.invited),'[]') FROM coauthors c JOIN entries e ON e.id=c.entry WHERE c.member=$1),
  'drafts',(SELECT coalesce(jsonb_agg(jsonb_build_object('url','/drafts/'||id,'title',manifest::jsonb->'title','saved',updated)
   ORDER BY updated),'[]') FROM drafts WHERE owner=$1),
  'comments',(SELECT coalesce(jsonb_agg(jsonb_build_object('url','/comments/'||f.id,'kind',f.kind,'quote',f.quote,'body',f.body,
@@ -58,6 +60,7 @@ export async function close(pool: Pool, id: number) {
     await db.query('UPDATE tokens SET revoked=now() WHERE account=$1 AND revoked IS NULL', [id])
     await db.query('DELETE FROM subscriptions WHERE account=$1', [id])
     await db.query('DELETE FROM logins WHERE account=$1', [id])
+    await db.query('DELETE FROM coauthors WHERE member=$1 AND joined IS NULL', [id])
     await db.query(
       "UPDATE members SET auth_id=NULL,handle='closed-'||id,name=NULL,orcid=NULL,moderator=false WHERE id=$1",
       [id],
@@ -415,7 +418,7 @@ export function accounts(app: Hono<Env>, pool: Pool) {
         id: n.id,
         kind: n.kind === 'comment' && n.answer ? 'answer' : n.kind,
         paper: n.paper,
-        version: n.number,
+        version: n.kind === 'paper' ? n.rev : n.number,
         title: n.title,
         comment: n.root ? n.entry : null,
         body: n.kind === 'comment' ? n.body : null,

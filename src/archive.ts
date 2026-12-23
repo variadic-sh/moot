@@ -4,6 +4,7 @@ import { member } from './accounts.ts'
 import { agent } from './tokens.ts'
 import { check, clean, first, integer, nonce, required, rows, tx } from './db.ts'
 import { boards, grouped } from './boards.ts'
+import { coauthors } from './coauthors.ts'
 import { compare, words } from './compare.ts'
 import { activity, comments, feed, gone, paperEntry, review, vote, vouch } from './entries.ts'
 import { answered, choice, fields, history, isApi } from './forum.ts'
@@ -252,9 +253,12 @@ export function archive(app: Hono<Env>, pool: Pool) {
       'SELECT number,created,digest FROM editions WHERE paper=$1 ORDER BY number DESC',
       m.paper,
     )
+    const invited = await coauthors(pool, discussion.id),
+      joined = invited.filter((p) => p.joined)
     if (isApi(c))
       return c.json({
         ...described(m, row, discussion),
+        coauthors: joined.map(({ handle, name, orcid }) => ({ handle, name, orcid })),
         editions: versions.map((v) => ({ version: v.number, published: v.created, digest: v.digest })),
         text: await content(pool, m, 'entry'),
       })
@@ -267,7 +271,7 @@ export function archive(app: Hono<Env>, pool: Pool) {
     const page = await comments(pool, discussion.id, integer(c.req.query('after') || 0), uid)
     const publisher = await required(
       pool,
-      'SELECT handle,name,orcid FROM members WHERE id=$1',
+      'SELECT id,handle,name,orcid FROM members WHERE id=$1',
       row.owner,
     )
     return view(c, 'reader', {
@@ -281,6 +285,13 @@ export function archive(app: Hono<Env>, pool: Pool) {
       after: c.req.query('after'),
       versions,
       publisher,
+      first: discussion.author === uid,
+      invited,
+      // The account that first published it, unless this edition is theirs too, and everyone who joined.
+      others: [{ id: discussion.author, handle: discussion.handle }, ...joined].filter(
+        (p) => p.id !== publisher.id,
+      ),
+      invitation_open: invited.some((p) => p.id === uid && !p.joined && !p.declined),
       incoming: incoming.map(unpack),
       original: original(m),
       reader: await reading(pool, m, link(m)),
@@ -331,7 +342,7 @@ export function archive(app: Hono<Env>, pool: Pool) {
     const user = member(c),
       row = await record(c),
       reason = clean((await fields(c)).reason, 1000)
-    check(row.owner === user.id, 'Not the author.', 403)
+    check((await paperEntry(pool, row.paper!, user.id)).mine, 'Not the author.', 403)
     await tx(pool, async (db) => {
       const post = await required(db, 'SELECT id,rev FROM entries WHERE paper=$1 FOR UPDATE', row.paper)
       check(post.rev === row.number, 'Choose the latest edition.', 409)
@@ -350,7 +361,7 @@ export function archive(app: Hono<Env>, pool: Pool) {
         ? await edition(pool, c.req.param('pid')!, await latest(pool, c.req.param('pid')!))
         : await record(c),
       m = unpack(row)
-    check(row.owner === user.id, 'Not the author.', 403)
+    check((await paperEntry(pool, row.paper!, user.id)).mine, 'Not the author.', 403)
     check(
       await first(pool, 'SELECT FROM entries WHERE edition=$1 AND root IS NULL', row.id),
       'Choose the latest edition.',

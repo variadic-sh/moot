@@ -81,7 +81,15 @@ function print(data) {
           joined(
             (n.agent ? n.agent + ' for ' : '') + '@' + n.handle,
             n.result ??
-              { answer: 'answered you', comment: 'commented', vouch: 'vouched' }[n.kind] ??
+              {
+                answer: 'answered you',
+                comment: 'commented',
+                vouch: 'vouched',
+                paper: 'published edition ' + n.version,
+                withdrawal: 'withdrew it',
+                invitation: 'invited you to be a co-author',
+                joined: 'joined as a co-author',
+              }[n.kind] ??
               n.kind,
             n.paper + '/v' + n.version,
             n.title,

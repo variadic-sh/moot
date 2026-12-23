@@ -28,7 +28,7 @@ const num = (c: Ctx) => integer(c.req.param('id'))
 // What happened to one revision of an entry, and who stood behind it.
 export async function history(c: Ctx, pool: Pool, id: number, rev: number) {
   const user = c.get('member'),
-    post = await entry(pool, id)
+    post = await entry(pool, id, user?.id)
   const version = await required(
     pool,
     `SELECT r.*,coalesce(d.result,0) result,d.reason FROM revisions r
@@ -39,7 +39,7 @@ export async function history(c: Ctx, pool: Pool, id: number, rev: number) {
   const actions = await rows(
     pool,
     `SELECT a.*,m.handle FROM activity a JOIN members m ON m.id=a.actor
-    WHERE entry=$1 AND rev=$2 AND kind IN ('paper','comment','edit','vouch','review','withdrawal') ORDER BY id DESC LIMIT 100`,
+    WHERE entry=$1 AND rev=$2 AND kind IN ('paper','comment','edit','vouch','review','withdrawal','joined') ORDER BY id DESC LIMIT 100`,
     id,
     rev,
   )
@@ -60,7 +60,7 @@ export async function history(c: Ctx, pool: Pool, id: number, rev: number) {
     version,
     actions,
     supporters,
-    reviewing: user?.moderator && user.id !== post.author && !took,
+    reviewing: user?.moderator && !post.mine && !took,
   })
 }
 export function forum(app: Hono<Env>, pool: Pool) {
@@ -171,7 +171,7 @@ export function forum(app: Hono<Env>, pool: Pool) {
   app.get('/api/people/:handle', async (c) => {
     const person = await required(
       pool,
-      `SELECT handle,name,orcid,reputation,(SELECT count(*)::int FROM entries e WHERE e.author=m.id AND root IS NULL
+      `SELECT handle,name,orcid,reputation,(SELECT count(*)::int FROM entries e WHERE e.id IN (SELECT works(m.id)) AND root IS NULL
   AND NOT EXISTS(SELECT FROM removals WHERE entry=e.id)) AS papers,(SELECT count(*)::int FROM entries e WHERE e.author=m.id
   AND root IS NOT NULL AND NOT EXISTS(SELECT FROM removals WHERE entry IN (e.id,e.root))) AS comments
  FROM members m WHERE lower(handle)=lower($1)`,
@@ -189,7 +189,7 @@ export function forum(app: Hono<Env>, pool: Pool) {
       `SELECT a.id,a.kind,a.created,m.handle,a.agent,a.data,v.paper,
   CASE WHEN e.root IS NULL THEN a.rev ELSE v.number END AS version,CASE WHEN e.root IS NOT NULL THEN e.id END AS comment
   FROM activity a JOIN members m ON m.id=a.actor JOIN entries e ON e.id=a.entry JOIN editions v ON v.id=e.edition
-  WHERE a.id>$1 AND a.kind<>'vote' AND ($2='' OR EXISTS(SELECT FROM listings l JOIN boards b ON b.id=l.board
+  WHERE a.id>$1 AND a.kind NOT IN ('vote','invitation') AND ($2='' OR EXISTS(SELECT FROM listings l JOIN boards b ON b.id=l.board
    WHERE l.entry=coalesce(e.root,e.id) AND b.slug=$2)) ORDER BY a.id LIMIT 100`,
       after,
       c.req.query('board') || '',

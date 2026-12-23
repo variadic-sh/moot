@@ -124,8 +124,8 @@ async function restore(db: PoolClient, by: Member, id: number) {
   return true
 }
 export async function report(db: DB, user: Member, id: number, input: Fields) {
-  const post = await entry(db, id)
-  check(post.author !== user.id, 'This is yours. You can edit or delete it instead.')
+  const post = await entry(db, id, user.id)
+  check(!post.mine, 'This is yours. You can edit or delete it instead.')
   await db.query(
     `INSERT INTO reports(entry,reporter,reason,detail) VALUES($1,$2,$3,$4)
  ON CONFLICT(entry,reporter) WHERE closed IS NULL DO UPDATE SET reason=excluded.reason,detail=excluded.detail`,

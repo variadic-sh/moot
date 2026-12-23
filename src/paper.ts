@@ -4,7 +4,7 @@ import { promisify } from 'node:util'
 import { unzip, zip, type AsyncUnzipOptions, type AsyncZipOptions, type Unzipped } from 'fflate'
 import type { Pool, PoolClient } from 'pg'
 import type { Fields, Member } from './entries.ts'
-import { here, insertEntry, list, once, revise } from './entries.ts'
+import { here, insertEntry, list, once, revise, wrote } from './entries.ts'
 import { opened } from './boards.ts'
 import { bucketEnabled, deleteFiles, edge, getBlob, putBlob } from './blobs.ts'
 import { allowance, room } from './limits.ts'
@@ -558,10 +558,12 @@ export async function publish(pool: Pool, user: Member, id: string, digest: unkn
       'SELECT * FROM editions WHERE paper=$1 ORDER BY number DESC LIMIT 1',
       m.paper,
     )
+    const thread =
+      previous && (await required(db, 'SELECT id,rev FROM entries WHERE paper=$1 FOR UPDATE', m.paper))
     if (previous) await edition(db, m.paper, previous.number)
     check(
       previous
-        ? previous.owner === user.id &&
+        ? (await wrote(db, thread!.id, user.id)) &&
             m.version === previous.number + 1 &&
             m.previous === previous.digest
         : m.version === 1 && !m.previous,
@@ -601,11 +603,8 @@ export async function publish(pool: Pool, user: Member, id: string, digest: unkn
       title: m.title,
       body: m.summary || opening(await content(db, m, 'source'), m.title),
     }
-    const thread = previous
-      ? await required(db, 'SELECT id,rev FROM entries WHERE paper=$1 FOR UPDATE', m.paper)
-      : { id: await insertEntry(db, user, { ...shown, paper: m.paper }), rev: 0 }
-    if (previous) await revise(db, user, { id: thread.id, rev: thread.rev }, shown)
-    await list(db, thread.id, boards)
+    if (thread) await revise(db, user, { id: thread.id, rev: thread.rev }, shown)
+    await list(db, thread?.id ?? (await insertEntry(db, user, { ...shown, paper: m.paper })), boards)
     await db.query('DELETE FROM drafts WHERE id=$1', [id])
     return link(m)
   })

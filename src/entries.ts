@@ -45,6 +45,9 @@ export async function entry(db: DB, id: number, uid = 0) {
   here(post.removed, post.hidden)
   return post
 }
+// Whether someone is behind a paper or a comment: its author, or a co-author who joined.
+export const wrote = async (db: DB, id: number, person: number) =>
+  Boolean((await required(db, 'SELECT wrote($1,$2) AS yes', id, person)).yes)
 export async function paperEntry(db: DB, paper: string, uid = 0) {
   return entry(db, (await required(db, 'SELECT id FROM entries WHERE paper=$1', paper)).id, uid)
 }
@@ -127,7 +130,17 @@ export async function activity(
   id: number,
   rev: number,
   user: Member,
-  kind: 'paper' | 'comment' | 'edit' | 'vote' | 'vouch' | 'review' | 'removal' | 'withdrawal',
+  kind:
+    | 'paper'
+    | 'comment'
+    | 'edit'
+    | 'vote'
+    | 'vouch'
+    | 'review'
+    | 'removal'
+    | 'withdrawal'
+    | 'invitation'
+    | 'joined',
   data: Fields = {},
 ) {
   await db.query('SELECT pg_advisory_xact_lock(74123)')
@@ -292,7 +305,7 @@ async function react(
   return tx(pool, async (db) => {
     const post = await open(db, id)
     check(rev === undefined || rev === post.rev, 'There is a newer edition.', 409)
-    check(user.id !== post.author, 'You cannot vote for your own work.', 403)
+    check(!(await wrote(db, id, user.id)), 'You cannot vote for your own work.', 403)
     check(kind === 'vote' || post.paper, 'Only a paper can be vouched for.')
     const old = await first(
       db,
@@ -337,7 +350,7 @@ export async function review(pool: Pool, user: Member, id: number, rev: number, 
     const post = await required(db, 'SELECT * FROM entries WHERE id=$1 FOR UPDATE', id)
     check(rev > 0 && rev <= post.rev, 'Wrong revision.', 409)
     check(
-      post.author !== user.id &&
+      !(await wrote(db, id, user.id)) &&
         !(await first(
           db,
           'SELECT FROM reactions WHERE entry=$1 AND rev=$2 AND actor=$3 AND (vote<>0 OR vouch<>0)',
