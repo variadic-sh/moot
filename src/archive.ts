@@ -5,6 +5,7 @@ import { member, agent } from './accounts.ts'
 import { check, first, integer, nonce, required, rows, tx } from './db.ts'
 import { entry, react, tags } from './board.ts'
 import { fields, isApi } from './forum.ts'
+import { picture } from './reading.ts'
 import { view, type Env, type Ctx } from './views.ts'
 import {
   bundle,
@@ -20,6 +21,7 @@ import {
   note,
   publish,
   read,
+  reading,
   save,
   unpack,
   type Manifest,
@@ -50,12 +52,35 @@ function download(c: Ctx, name: string, data: Uint8Array, type = 'application/oc
   c.header('Content-Type', type)
   return c.body(Uint8Array.from(data))
 }
+// Shown in a page, never as one: an SVG opened by itself could otherwise act for the site.
+function image(c: Ctx, data: Buffer, published: boolean) {
+  const found = picture(data)
+  check(found, 'File not found.', 404)
+  c.header('Content-Type', found.type)
+  c.header(
+    'Content-Security-Policy',
+    "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
+  )
+  if (published) c.header('Cache-Control', 'public, max-age=31536000, immutable')
+  return c.body(Uint8Array.from(data))
+}
 export function archive(app: Hono<Env>, pool: Pool) {
   const paper = '/papers/:pid/:version{v[0-9]+}'
   const record = (c: Ctx) =>
     edition(pool, c.req.param('pid')!, integer(c.req.param('version')?.slice(1)))
   const owned = (c: Ctx) =>
     required(pool, 'SELECT * FROM drafts WHERE id=$1 AND owner=$2', c.req.param('id'), member(c).id)
+  // The edition, draft or preview an address names.
+  const shown = async (c: Ctx) => {
+    const key = c.req.param('key')
+    return unpack(
+      c.req.param('pid')
+        ? await record(c)
+        : key
+          ? await required(pool, 'SELECT * FROM drafts WHERE share=$1', key)
+          : await owned(c),
+    )
+  }
   app.on('GET', ['/new', '/drafts/:id/edit'], async (c) => {
     member(c)
     const row = c.req.param('id') ? await owned(c) : null,
@@ -94,7 +119,7 @@ export function archive(app: Hono<Env>, pool: Pool) {
         row,
         draft: !key,
         original: original(m),
-        reader: await content(pool, m, 'reader'),
+        reader: await reading(pool, m, c.req.path),
       })
     },
   )
@@ -102,18 +127,19 @@ export function archive(app: Hono<Env>, pool: Pool) {
     'GET',
     ['/drafts/:id/files/:idx/read', '/preview/:key/files/:idx/read', paper + '/files/:idx/read'],
     async (c) => {
-      const key = c.req.param('key')
-      const m = unpack(
-        c.req.param('pid')
-          ? await record(c)
-          : key
-            ? await required(pool, 'SELECT * FROM drafts WHERE share=$1', key)
-            : await owned(c),
-      )
+      const m = await shown(c)
       const file = m.files[integer(c.req.param('idx'))]
       check(file && isPdf(file), 'File not found.', 404)
       const src = c.req.path.slice(0, -'/read'.length)
       return view(c, 'pdf', { m, file, src, back: src.replace(/\/files\/\d+$/, '') })
+    },
+  )
+  app.on(
+    'GET',
+    ['/drafts/:id/files/:idx/image', '/preview/:key/files/:idx/image', paper + '/files/:idx/image'],
+    async (c) => {
+      const file = (await shown(c)).files[integer(c.req.param('idx'))]
+      return image(c, await read(pool, file), !!c.req.param('pid'))
     },
   )
   app.post('/drafts/:id/share', async (c) => {
@@ -197,7 +223,7 @@ export function archive(app: Hono<Env>, pool: Pool) {
       incoming: incoming.map(unpack),
       kinds,
       original: original(m),
-      reader: await content(pool, m, 'reader'),
+      reader: await reading(pool, m, link(m)),
     })
   })
   app.post(paper + '/revise', async (c) => {
@@ -293,6 +319,14 @@ export function archive(app: Hono<Env>, pool: Pool) {
     )
     const data = await read(pool, evidence)
     return download(c, evidence.name, data)
+  })
+  app.get('/notes/:id/evidence/image', async (c) => {
+    const { evidence } = await required(
+      pool,
+      'SELECT evidence FROM notes WHERE id=$1',
+      integer(c.req.param('id')),
+    )
+    return image(c, await read(pool, evidence), true)
   })
   app.post('/notes/:id/helpful', async (c) => {
     const user = member(c),

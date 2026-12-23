@@ -1,12 +1,13 @@
+import { posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import MarkdownIt from 'markdown-it'
-import { load } from 'cheerio'
 import { zip, type AsyncZipOptions } from 'fflate'
 import type { Pool, PoolClient } from 'pg'
 import type { Fields, Member } from './board.ts'
 import { approved, insertEntry, once } from './board.ts'
 import { bucketEnabled, getBlob, putBlob } from './blobs.ts'
+import { picture, render, type Picture } from './reading.ts'
+import { escape } from './tex.ts'
 import { check, clean, first, hash, integer, nonce, required, tx, type DB } from './db.ts'
 import getEdition from './queries/edition.sql'
 
@@ -41,6 +42,7 @@ export type RecordRow = { manifest: string; digest: string }
 export const link = (m: Manifest) => '/papers/' + m.paper + '/v' + m.version
 export const labels = (m: Manifest) => m.tags ?? (m.topic ? [m.topic] : [])
 export const isPdf = (file: { name: string }) => /\.pdf$/i.test(file.name)
+export const isImage = (file: { name: string }) => /\.(?:png|jpe?g|gif|webp|avif|svg)$/i.test(file.name)
 export function unpack(row: { manifest?: string; digest?: string }) {
   check(row.manifest && row.digest, 'Missing edition.', 409)
   check(hash(row.manifest) === row.digest, 'Manifest verification failed.', 409)
@@ -100,6 +102,14 @@ export async function content(db: DB, m: Manifest, role: string) {
   ).toString()
   return role === 'reader' ? text.split('<main>')[1].split('</main>')[0] : text
 }
+// The reading copy names its figures by file, so that a downloaded edition shows them too. Here
+// they come from the page's own address.
+export async function reading(db: DB, m: Manifest, base: string) {
+  const places = new Map(m.files.map((f, i) => [f.name.split('/').map(encodeURIComponent).join('/'), i]))
+  return (await content(db, m, 'reader')).replace(/<img src="([^"]*)"/g, (all, name) =>
+    places.has(name) ? `<img src="${base}/files/${places.get(name)}/image"` : all,
+  )
+}
 const compress = promisify<Record<string, Uint8Array>, AsyncZipOptions, Uint8Array>(zip)
 let turn: Promise<unknown> = Promise.resolve()
 // Off the main thread, and one at a time, so a large edition holds up no other page.
@@ -117,68 +127,6 @@ async function pack(db: DB, row: RecordRow & { created: Date | string }) {
     mtime: new Date(stamp.getTime() + stamp.getTimezoneOffset() * 60000),
     level: 1,
   })
-}
-const markdown = new MarkdownIt('commonmark', { html: false }).enable('table').disable('image')
-// TeX is kept as written, so the text that is cited and fingerprinted is the author's own.
-function tex(text: string) {
-  const open = /^(?:\$\$|\\\(|\\\[|\$(?=[^\s$]))/.exec(text)?.[0]
-  if (!open) return ''
-  if (open === '$') return /^\$(?:\\.|[^\\$]){0,2000}?(?<!\s)\$(?!\d)/s.exec(text)?.[0] ?? ''
-  const close = open === '$$' ? open : open === '\\(' ? '\\)' : '\\]'
-  const end = text.slice(0, 8000).indexOf(close, open.length)
-  return end < 0 ? '' : text.slice(0, end + close.length)
-}
-markdown.inline.ruler.before('escape', 'tex', (state, silent) => {
-  const found = tex(state.src.slice(state.pos, Math.min(state.pos + 8000, state.posMax)))
-  if (!found) return false
-  if (!silent) state.push('text', '', 0).content = found
-  state.pos += found.length
-  return true
-})
-markdown.block.ruler.before('fence', 'tex', (state, line, last, silent) => {
-  const start = state.bMarks[line] + state.tShift[line]
-  if (
-    state.sCount[line] - state.blkIndent >= 4 ||
-    !/^(?:\$\$|\\\[)/.test(state.src.slice(start, start + 2))
-  )
-    return false
-  const found = tex(state.src.slice(start, start + 8000))
-  let next = line
-  while (next < last && state.eMarks[next] < start + found.length) next++
-  // Something after the formula makes it part of an ordinary paragraph.
-  if (!found || next >= last || state.src.slice(start + found.length, state.eMarks[next]).trim())
-    return false
-  if (silent) return true
-  state.line = next + 1
-  state.push('paragraph_open', 'p', 1).map = [line, next + 1]
-  const token = state.push('inline', '', 0)
-  token.content = found
-  token.map = [line, next + 1]
-  token.children = []
-  state.push('paragraph_close', 'p', -1)
-  return true
-})
-function render(source: string) {
-  const $ = load(markdown.render(source), {}, false)
-  $('a').each((_, el) => {
-    if (!/^https?:\/\//i.test($(el).attr('href') ?? '')) $(el).replaceWith($(el).contents())
-    else $(el).attr('rel', 'noopener noreferrer')
-  })
-  let entry = '',
-    offset = 0
-  function walk(children: ReturnType<ReturnType<typeof $.root>['contents']>) {
-    children.each((_, child) => {
-      if (child.type === 'text') {
-        const text = child.data
-        if (text.trim()) $(child).wrap('<span data-at="' + offset + '"></span>')
-        entry += text
-        offset += [...text].length
-      } else if (child.type === 'tag') walk($(child).contents())
-    })
-  }
-  walk($.root().contents())
-  check(entry.trim(), 'Empty reading copy.')
-  return { entry, html: $.html() }
 }
 // pdf.js reads PDFs here and, served under /static/pdfjs, in the page.
 export const pdfjs = new URL('../../', import.meta.resolve('pdfjs-dist/legacy/build/pdf.mjs'))
@@ -342,7 +290,25 @@ export async function draft(
   const bytes = original ? Buffer.from(await original.arrayBuffer()) : undefined
   const raw = data.get('source') || ''
   const source = clean(bytes && (!raw || data.has('extract')) ? await extract(bytes) : raw, 500000)
-  const { entry, html } = render(source)
+  const pictures = new Map<string, Picture>()
+  // Only what the reading copy names is opened.
+  const named = (name: string) =>
+    source.includes(posix.basename(name)) || source.includes(encodeURI(posix.basename(name)))
+  for (const f of attached)
+    if (named(f.name)) {
+      const found = picture(Buffer.from(await f.arrayBuffer()))
+      if (found) pictures.set('files/' + f.name, found)
+    }
+  for (const f of keep)
+    if (f.role === 'attachment' && named(f.name)) {
+      const found = picture(await read(pool, f))
+      if (found) pictures.set(f.name, found)
+    }
+  const home = (original?.name ?? keep.find((f) => f.role === 'original')?.name.slice(9) ?? '').replace(
+    /[^/]*$/,
+    '',
+  )
+  const { entry, html } = render(source, pictures, home)
   const title = clean(
     data.get('title') ||
       source
@@ -353,7 +319,6 @@ export async function draft(
   )
   const byline = clean(data.get('byline'), 300),
     summary = clean(data.get('summary') || '', 1200, true)
-  const escape = markdown.utils.escapeHtml
   return tx(pool, async (db) => {
     const m: Manifest = {
       schema: 2,
@@ -375,7 +340,7 @@ export async function draft(
     const reader =
       '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' +
       escape(title) +
-      '</title><style>body{max-width:38em;margin:5% auto;padding:0 6%;font:20px/1.55 Georgia,serif;overflow-wrap:anywhere}pre,table{display:block;overflow:auto}</style><body><header><h1>' +
+      '</title><style>body{max-width:38em;margin:5% auto;padding:0 6%;font:20px/1.55 Georgia,serif;overflow-wrap:anywhere}pre,table,.wide{display:block;overflow:auto}figure{margin:1.5em 0}img{max-width:100%;height:auto}mtable{display:inline-table}</style><body><header><h1>' +
       escape(title) +
       '</h1><p>' +
       escape(byline) +

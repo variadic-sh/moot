@@ -26,28 +26,40 @@ if (viewer) {
   pdf.addEventListener('failed', () => turnTo('text'))
 }
 if (byId('picker')) {
-  const spans = [...byId('paper-text').querySelectorAll('[data-at]')]
-  const walker = document.createTreeWalker(byId('paper-text'), NodeFilter.SHOW_TEXT)
-  let full = ''
-  while (walker.nextNode()) full += walker.currentNode.data
-  const text = [...full]
+  // The paper as pieces of text, in order. A formula or a figure is one piece, standing for its
+  // source, and can only be picked whole.
+  const pieces = [], text = []
+  function collect(node) {
+    const atom = node.dataset?.text
+    if (atom === undefined && node.nodeType !== Node.TEXT_NODE) return node.childNodes.forEach(collect)
+    const chars = [...(atom ?? node.data)]
+    pieces.push({node, atom: atom !== undefined, at: text.length, end: text.length + chars.length})
+    for (const char of chars) text.push(char)
+  }
+  collect(byId('paper-text'))
   const form = byId('compose')?.querySelector('form')
   const box = byId('location').closest('.pick') // hidden with its buttons, unless there is something to say
   let target
-  function offset(node, index) {
-    const partial = document.createRange()
-    partial.setStart(byId('paper-text'), 0)
-    partial.setEnd(node, index)
-    return [...partial.toString()].length
+  function offset(node, index, end) {
+    const atom = (node.closest ? node : node.parentElement).closest('[data-text]')
+    const own = pieces.find(piece => piece.node === (atom ?? node))
+    if (atom) return end ? own.end : own.at
+    if (own) return own.at + [...node.data.slice(0,index)].length
+    const place = new Range()
+    place.setStart(node, index)
+    return pieces.find(piece => place.comparePoint(piece.node, 0) >= 0)?.at ?? text.length
   }
-  function point(i, end) {
-    const s = spans.find(el => {
-      const a = Number(el.dataset.at)
-      const b = a + [...el.textContent].length
-      return end ? a < i && i <= b : a <= i && i < b
-    })
-    if (!s) return null
-    return [s.firstChild, [...s.textContent].slice(0,i-Number(s.dataset.at)).join('').length]
+  function mark(a, b) {
+    const first = pieces.find(piece => piece.at <= a && a < piece.end)
+    const last = pieces.find(piece => piece.at < b && b <= piece.end)
+    if (!first || !last) return null
+    const range = new Range(), within = (piece, i) => text.slice(piece.at, i).join('').length
+    if (first.atom) range.setStartBefore(first.node)
+    else range.setStart(first.node, within(first, a))
+    if (last.atom) range.setEndAfter(last.node)
+    else range.setEnd(last.node, within(last, b))
+    for (const {node, atom, at, end} of pieces) if (atom) node.classList.toggle('picked', at < b && a < end)
+    return {range, el: first.atom ? first.node : first.node.parentElement}
   }
   // Spaces and line breaks fall differently in the PDF, so its text is matched without them.
   const squeeze = text => text.replace(/[\s\u00ad]+/g, '')
@@ -69,11 +81,9 @@ if (byId('picker')) {
   }
   function select(a,b,focus) {
     if (a<0 || a>=b || b>text.length || b-a>4000) return
-    const x = point(a,false), y = point(b,true)
-    if (!x || !y) return
-    const range = new Range()
-    range.setStart(...x)
-    range.setEnd(...y)
+    const found = mark(a,b)
+    if (!found) return
+    const {range, el} = found
     target = {start:a,end:b,exact:text.slice(a,b).join('')}
     if (window.Highlight) CSS.highlights.set('passage', new Highlight(range))
     byId('picker').hidden = false
@@ -82,9 +92,9 @@ if (byId('picker')) {
     byId('location').textContent = 'Line ' + (before.filter(c=>c==='\n').length+1) +
       ', column ' + (a-before.lastIndexOf('\n')) + ' / ' + (b-a) + ' characters'
     if (viewer?.dataset.view === 'pdf') {
-      pdf.passage = {exact:target.exact, at:a/text.length, focus, el:x[0].parentElement}
+      pdf.passage = {exact:target.exact, at:a/text.length, focus, el}
       pdf.dispatchEvent(new Event('passage'))
-    } else if (focus) x[0].parentElement.scrollIntoView({block:'center'})
+    } else if (focus) el.scrollIntoView({block:'center'})
   }
   pdf?.addEventListener('missing', () => {
     if (!pdf.passage.focus) return
@@ -127,7 +137,7 @@ if (byId('picker')) {
     const r=selected.getRangeAt(0)
     if (pdf?.contains(r.commonAncestorContainer)) return selectFromPdf(r)
     if (!byId('paper-text').contains(r.commonAncestorContainer)) return
-    let a = offset(r.startContainer,r.startOffset), b = offset(r.endContainer,r.endOffset)
+    let a = offset(r.startContainer,r.startOffset,false), b = offset(r.endContainer,r.endOffset,true)
     while (a<b && /\s/.test(text[a])) a++
     while (a<b && /\s/.test(text[b-1])) b--
     if (b-a>4000) {
@@ -139,11 +149,19 @@ if (byId('picker')) {
     select(a,b,false)
   }
   document.addEventListener('selectionchange',readSelection)
+  // A copied formula is its source, which can be pasted anywhere.
+  byId('paper-text').addEventListener('copy', e => {
+    const r = getSelection().getRangeAt(0)
+    if (!r.cloneContents().querySelector('[data-text]')) return
+    e.clipboardData.setData('text/plain', text.slice(offset(r.startContainer,r.startOffset,false),offset(r.endContainer,r.endOffset,true)).join(''))
+    e.preventDefault()
+  })
   byId('cite').onclick = e=> copyLink(e.currentTarget,'#range-'+target.start+'-'+target.end)
   byId('dismiss').onclick = () => {
     byId('picker').hidden=true
     byId('location').textContent='Select text in the paper.'
     getSelection().removeAllRanges()
+    for (const el of byId('paper-text').querySelectorAll('.picked')) el.classList.remove('picked')
     if (window.Highlight) for (const key of ['passage','pdf-passage']) CSS.highlights.delete(key)
   }
   if (form) {

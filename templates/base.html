@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}OpenKen{% endblock %}</title>
 <link rel="preload" href="/static/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/static/archive.css"><link rel="stylesheet" href="/static/board.css"><link rel="stylesheet" href="/static/tags.css"><link rel="stylesheet" href="/static/site.css"><script defer src="/static/reader.js"></script><script defer src="/static/board.js"></script>
+<link rel="stylesheet" href="/static/temml.css"><link rel="stylesheet" href="/static/archive.css"><link rel="stylesheet" href="/static/board.css"><link rel="stylesheet" href="/static/tags.css"><link rel="stylesheet" href="/static/site.css"><script defer src="/static/reader.js"></script><script defer src="/static/board.js"></script>
 {% block head %}{% endblock %}
 </head>
 <body>
@@ -13,9 +13,9 @@
 <article class="item">
   <div class="stamp"><div>{{m.posted}}</div><span>Edition {{m.version}}</span></div>
   <div>{% for tag in labels(m) %}<a class="subject" href="{{url_for('index',tag=tag)}}">{{tag}}</a> {% endfor %}
-  <h2><a href="{{link(m)}}">{{m.title}}</a></h2>
+  <h2><a href="{{link(m)}}">{{m.title|tex}}</a></h2>
   <div class="byline">{{m.byline}}</div>
-  {% if m.summary %}<p class="summary">{{m.summary}}</p>{% endif %}</div>
+  {% if m.summary %}<p class="summary">{{m.summary|tex}}</p>{% endif %}</div>
   <a class="end" href="{{link(m)}}#files">{{m.files|length}} files</a>
 </article>
 {% endfor %}

@@ -4,7 +4,8 @@ import nunjucks from 'nunjucks'
 import type { Context } from 'hono'
 import type { Member } from './board.ts'
 import { nonce } from './db.ts'
-import { isPdf, labels, link, pdfjs } from './paper.ts'
+import { prose } from './tex.ts'
+import { isImage, isPdf, labels, link, pdfjs } from './paper.ts'
 
 export type Env = { Variables: { member: Member | undefined } }
 export type Ctx = Context<Env>
@@ -36,6 +37,7 @@ engine.addFilter('day', (date: Date) => new Date(date).toISOString().slice(0, 10
 engine.addFilter('filesizeformat', (n: number) =>
   n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KiB' : (n / 1048576).toFixed(1) + ' MiB',
 )
+engine.addFilter('tex', (text: unknown) => new nunjucks.runtime.SafeString(prose(String(text ?? ''))))
 engine.addFilter('signed', (n: number) => (n > 0 ? '+' : '') + n)
 // The version is in the path, so one page never mixes files from two releases.
 const pdfjsPath =
@@ -63,6 +65,7 @@ export function view(c: Ctx, name: string, fields: Record<string, unknown> = {})
       copy,
       link,
       labels,
+      isImage,
       isPdf,
       pdfjs: pdfjsPath,
       g: { user: member },

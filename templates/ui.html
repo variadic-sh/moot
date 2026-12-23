@@ -89,8 +89,8 @@
 <div class="column">
 {{figure(p)}}
 <div class="eyeline">{% if p.paper %}<a class="paper-type" href="{{address}}">{{icon('paper')}}Paper <span>v{{p.number}}</span></a>{% endif %}{% for tag in p.tags %}<a href="{{url_for('index',tag=tag)}}">{{tag}}</a> {% endfor %}{{badge(p)}}<time title="{{p.created|utc}}">{{p.created|age}}</time></div>
-<h2><a {{'data-paper' if p.paper else 'data-thread'}} href="{{address}}">{{p.title}}</a></h2>
-{% if p.body %}<p class="blurb">{{p.body}}</p>{% endif %}
+<h2><a {{'data-paper' if p.paper else 'data-thread'}} href="{{address}}">{{p.title|tex}}</a></h2>
+{% if p.body %}<p class="blurb">{{p.body|tex}}</p>{% endif %}
 <div class="by">{{identity(p)}}<a class="comment-link" href="{{thread}}#comments">{{icon('comment')}}{{p.replies}} {{'reply' if p.replies==1 else 'replies'}}</a>
 {% if p.backers %}<a href="{{thread}}/history">{{icon('vouch')}}{{p.backers}} {{'vouch' if p.backers==1 else 'vouches'}}</a>{% endif %}</div>
 </div>
@@ -98,7 +98,7 @@
 {% endmacro %}
 {% macro recent(p) %}
 <article class="latest-note"><div class="by">{{identity(p)}}{{badge(p)}}<time>{{p.created|age}}</time></div>
-<a href="/posts/{{p.id}}" class="snippet">{{p.body|truncate(108)}}</a><a href="/posts/{{p.root}}" class="on-paper">{{p.thread_title}}</a></article>
+<a href="/posts/{{p.id}}" class="snippet">{{p.body|truncate(108)|tex}}</a><a href="/posts/{{p.root}}" class="on-paper">{{p.thread_title|tex}}</a></article>
 {% endmacro %}
 {% macro viewer(src,text=false) %}
 <div class="viewer-bar">

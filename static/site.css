@@ -192,3 +192,18 @@ footer a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:
  .paper-head .plate{height:auto}
  .paper-head .row :is(.button,button){padding:10px 12px 9px;font-size:14px}
 }
+.tex.picked,.image.picked{background:var(--mark)}
+.figure.picked{outline:2px solid var(--accent);outline-offset:6px}
+.wide{display:block;overflow-x:auto;overflow-y:hidden;padding-block:.15em}
+.tex a{color:inherit}
+/* A formula can ask for negative space. It never leaves the text it is written in. */
+.prose,.lead,.message,.note p{overflow:clip;overflow-clip-margin:6px}
+.prose .figure{margin-block:1.9em}
+.prose img,.evidence img{display:block;max-width:100%;height:auto}
+.prose .image img{display:inline;vertical-align:middle}
+.prose .figure img{margin-inline:auto;background:#fff}
+.evidence{display:block;margin:12px 0}
+figcaption{font:15px/1.5 var(--ui);letter-spacing:0;text-transform:none;color:var(--fg)}
+.figure figcaption{margin-top:12px}
+.wide mtd:last-child:has(.tml-tag){text-align:right;text-align:-webkit-right}
+.hint{display:block;margin-top:6px;font-weight:400;font-size:14px;line-height:22px;color:var(--fg)}

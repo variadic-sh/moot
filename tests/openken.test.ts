@@ -460,6 +460,91 @@ test('TeX is saved exactly as written and money is not mistaken for it', async (
   assert(performance.now() - started < 5000)
 })
 
+test('formulas and figures are drawn, and each is cited as the source it came from', async () => {
+  const author = await signup(prefix + 'figures')
+  const png = Buffer.alloc(33)
+  png.write('\x89PNG\r\n\x1a\n\0\0\0\rIHDR', 'latin1')
+  png.writeUInt32BE(640, 16)
+  png.writeUInt32BE(400, 20)
+  const source = `# Heat $\\kappa$
+
+\\newcommand is only text here, but $\\newcommand{\\E}[1]{\\mathbb{E}[#1]}\\E{x^2}$ is not. See \\eqref{main}.
+
+\\begin{equation}
+\\E{y} = \\int_0^1 y\\,dy \\label{main}
+\\end{equation}
+
+$\\unknowncommand{x}$ stays as written, 😀 and $a<b$ too.
+
+![A plot of $x$ & "y"](plots/heat%20map.png)
+
+Inline ![dot](dot.svg) and [![remote](https://example.com/a.png)](https://example.com).`
+  const send = (text: string) => {
+    const data = form({ source: text, title: 'Heat $\\kappa$', byline: 'A. Example', license: 'CC0' })
+    data.append('folder', new File(['x'], 'readme.md'))
+    data.append('folder', new File([png], 'heat map.png'))
+    data.append('folder', new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'], 'dot.svg'))
+    for (const path of ['readme.md', 'plots/heat map.png', 'dot.svg']) data.append('folder-path', path)
+    return author('/new', data)
+  }
+  const page = dir(await send(source))
+  const html = await (await author(page)).text()
+  const row = await required(pool, 'SELECT * FROM drafts WHERE id=$1', page.split('/').at(-1))
+  const m = unpack(row),
+    entry = [...(await content(pool, m, 'entry'))]
+  const plain = (text: string) =>
+    text
+      .replace(/<[^>]*>/g, '')
+      .replace(/&(amp|lt|gt|quot);/g, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"' })[e as 'lt'])
+  const prose = html.split('id="paper-text">')[1].split('id="files"')[0]
+  const atoms = [...prose.matchAll(/data-at="(\d+)" data-text="([^"]*)"/g)]
+  const words = [...prose.matchAll(/data-at="(\d+)">([^<]*)</g)]
+  assert.equal(atoms.length, 7)
+  for (const [, at, text] of [...atoms, ...words]) {
+    const wanted = [...plain(text)]
+    assert.equal(entry.slice(+at, +at + wanted.length).join(''), wanted.join(''))
+  }
+  assert.match(html, /<h1>Heat <span class="tex"[^>]*><math>/)
+  assert.match(prose, /<a href="#eq-main">\(1\)<\/a>/)
+  assert.match(prose, /<mtr id="eq-main"/)
+  assert.match(prose, />\$\\unknowncommand\{x\}\$ stays/)
+  assert.match(
+    prose,
+    /<figure [^>]*data-text="!\[A plot[^>]*\(files\/plots\/heat map.png\)"><img src="([^"]*)"[^>]* width="640" height="400"><figcaption>A plot of <math><mi>x<\/mi><\/math> &amp; &quot;y&quot;<\/figcaption>/,
+  )
+  assert.match(
+    prose,
+    /<a href="https:\/\/example.com" rel="noopener noreferrer"><span[^>]*>remote<\/span><\/a>/,
+  )
+  const shown = [...prose.matchAll(/<img src="([^"]*)"/g)].map(([, src]) => src)
+  const [plot, dot] = await Promise.all(shown.map((src) => author(src)))
+  assert.equal(plot.headers.get('Content-Type'), 'image/png')
+  assert.equal(dot.headers.get('Content-Type'), 'image/svg+xml')
+  assert.match(dot.headers.get('Content-Security-Policy')!, /default-src 'none'.*sandbox/)
+  assert.equal((await req(shown[0])).status, 303)
+  assert.equal((await author(page + '/files/3/image')).status, 404)
+  const missing = await send('# Heat\n\n![Gone](gone.png)')
+  assert.equal(missing.status, 400)
+  assert.match(await missing.text(), /Add the image gone.png to the files/)
+
+  const post = dir(
+    await author(
+      '/compose',
+      form({
+        title: 'On $\\pi$',
+        body: 'Is <b>$\\pi^2$</b> $5 or $6?',
+        tags: 'Physics',
+        nonce: nonce(8),
+      }),
+    ),
+  )
+  const thread = await (await req(post)).text()
+  assert.match(
+    thread,
+    /&lt;b&gt;<span class="tex" data-text="\$\\pi\^2\$"><math>.*?<\/math><\/span>&lt;\/b&gt; \$5 or \$6\?/,
+  )
+})
+
 test('one next-edition draft at a time, notes that retry once, replies that stay in view', async () => {
   const handle = prefix + 'again',
     member = await signup(handle)

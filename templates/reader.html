@@ -19,10 +19,10 @@
 <article class="note" id="note-{{n.id}}">
 <div class="meta"><a href="{{base}}#note-{{n.id}}">{{n.kind}}</a> / <a href="/people/{{n.handle}}">@{{n.handle}}</a></div>
 <small>{{n.created|day}}{% if n.agent %} / Agent: {{n.agent}}{% endif %}</small>
-{% if n.quote %}<a href="#range-{{n.start}}-{{n.stop}}"><blockquote>{{n.quote|truncate(240)}}</blockquote></a>{% endif %}
-<p>{{n.body}}</p>
-{% if n.result %}<blockquote class="decision">{{badge(n)}}: {{n.reason}}</blockquote>{% endif %}
-{% if n.evidence %}<a href="/notes/{{n.id}}/evidence" class="file">{{n.evidence.name}}</a>{% endif %}
+{% if n.quote %}<a href="#range-{{n.start}}-{{n.stop}}"><blockquote>{{n.quote|truncate(240)|tex}}</blockquote></a>{% endif %}
+<p>{{n.body|tex}}</p>
+{% if n.result %}<blockquote class="decision">{{badge(n)}}: {{n.reason|tex}}</blockquote>{% endif %}
+{% if n.evidence %}{% if isImage(n.evidence) %}<a href="/notes/{{n.id}}/evidence" class="evidence"><img src="/notes/{{n.id}}/evidence/image" alt="{{n.evidence.name}}" loading="lazy"></a>{% endif %}<a href="/notes/{{n.id}}/evidence" class="file">{{n.evidence.name|replace('files/','')}}</a>{% endif %}
 <div class="row tools">
 {% if g.user and n.author!=g.user.id and not n.result %}<form action="/notes/{{n.id}}/helpful" method="post"><button class="text">{{'Undo' if n.voted else 'Helpful'}} ({{n.helpful}})</button></form>
 {% else %}<small>{{n.helpful}} helpful</small>{% endif %}
@@ -40,7 +40,7 @@
 {% if public %}{% for tag in labels(m) %}<a href="{{url_for('index',tag=tag)}}">{{tag}}</a> {% endfor %}{% if labels(m).length %}/ {% endif %}Edition {{m.version}} / {{row.created|day}}
 {% elif draft %}Private draft / Edition {{m.version}}{% else %}Unlisted preview{% endif %}
 </div>
-<h1>{{m.title}}</h1><p class="byline">{{m.byline}}</p>
+<h1>{{m.title|tex}}</h1><p class="byline">{{m.byline}}</p>
 </div>
 {% if public %}{{figure(discussion,true)}}{% endif %}
 {% if public %}
@@ -74,15 +74,15 @@
 </dialog>
 {% endif %}
 {% if m.discussion %}<a class="source-link" href="{{m.discussion}}">Original discussion</a>{% endif %}
-{% if public and discussion.result %}<blockquote class="decision">{{'Overturned' if discussion.result<0 else 'Supported'}}: {{discussion.reason}} <a href="/posts/{{discussion.id}}/history">History</a></blockquote>{% endif %}
+{% if public and discussion.result %}<blockquote class="decision">{{'Overturned' if discussion.result<0 else 'Supported'}}: {{discussion.reason|tex}} <a href="/posts/{{discussion.id}}/history">History</a></blockquote>{% endif %}
 <div class="reading">
 <div class="sheet">
-{% if m.summary %}<h3>Abstract</h3><p class="lead">{{m.summary}}</p>{% endif %}
+{% if m.summary %}<h3>Abstract</h3><p class="lead">{{m.summary|tex}}</p>{% endif %}
 {% if original>=0 %}<div class="viewer" data-view="pdf">{{viewer(base~'/files/'~original,true)}}{% endif %}
 <div class="prose" id="paper-text">{{reader|safe}}</div>
 {% if original>=0 %}</div>{% endif %}
 {% if m.references|length %}<h2>References</h2><ol>{% for ref in m.references %}<li><a href="{{ref.target}}">{{ref.label}}</a></li>{% endfor %}</ol>{% endif %}
-{% if incoming|length %}<h2>Cited by</h2>{% for r in incoming %}<p><a href="{{link(r)}}">{{r.title}} / v{{r.version}}</a></p>{% endfor %}{% endif %}
+{% if incoming|length %}<h2>Cited by</h2>{% for r in incoming %}<p><a href="{{link(r)}}">{{r.title|tex}} / v{{r.version}}</a></p>{% endfor %}{% endif %}
 <section id="files"><h2>Edition files</h2>
 {% for f in m.files %}<a class="file" href="{{base}}/files/{{loop.index0}}{{'/read' if isPdf(f)}}">{{f.name}}<small>{{f.bytes|filesizeformat}}</small></a>{% endfor %}
 <p>{{m.license}}</p>
@@ -110,7 +110,7 @@
 {% else %}<a href="{{url_for('auth',next=base)}}">Sign in to comment</a>{% endif %}
 {% for n in notes %}{{note(n,true)}}{% endfor %}
 {% if highlights|length %}<section class="discuss"><h3>Discussion</h3>
-{% for p in highlights %}{{badge(p)}}<a href="/posts/{{p.id}}"><span>{{p.agent~' for @' if p.agent}}{{p.handle}}</span> {{p.body|truncate(125)}}</a>{% endfor %}
+{% for p in highlights %}{{badge(p)}}<a href="/posts/{{p.id}}"><span>{{p.agent~' for @' if p.agent}}{{p.handle}}</span> {{p.body|truncate(125)|tex}}</a>{% endfor %}
 <a href="/posts/{{discussion.id}}#comments">All replies {{icon('link')}}</a></section>{% endif %}
 </aside>{% endif %}
 </div>{% endblock %}

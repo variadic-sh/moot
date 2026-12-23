@@ -14,6 +14,7 @@
 {% include "picker.html" %}
 <label>Abstract <small>Optional</small><textarea name="summary" rows="3" maxlength="1200">{{m.summary if m}}</textarea></label>
 <label>Reading copy <small>Markdown or plain text / Leave blank to extract from file</small>
+<span class="hint">Formulas: <code>$x^2$</code> or <code>$$\int f$$</code>. Figures: <code>![Caption](plot.png)</code>, with the image in the supporting files.</span>
 <textarea name="source" spellcheck="false" rows="{{16 if m else 8}}">{{source}}</textarea></label>
 {% if m %}{% for f in m.files %}{% if f.role in ['attachment','original'] %}
 <label class="check"><input type="checkbox" name="remove" value="{{f.name}}">Remove {{f.name}}</label>

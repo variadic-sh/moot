@@ -18,7 +18,7 @@ export function createApp(pool = database()) {
     c.header('Cache-Control', 'private, no-store')
     c.header(
       'Content-Security-Policy',
-      "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+      "default-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     )
     await next()
   })
@@ -33,13 +33,18 @@ export function createApp(pool = database()) {
   })
   app.use('/static/*', compress())
   for (const [name, file] of Object.entries({
-    archivo: 'archivo/files/archivo-latin-wdth-normal',
-    'newsreader-normal': 'newsreader/files/newsreader-latin-standard-normal',
-    'newsreader-italic': 'newsreader/files/newsreader-latin-standard-italic',
+    'archivo.woff2': '@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2',
+    'newsreader-normal.woff2':
+      '@fontsource-variable/newsreader/files/newsreader-latin-standard-normal.woff2',
+    'newsreader-italic.woff2':
+      '@fontsource-variable/newsreader/files/newsreader-latin-standard-italic.woff2',
+    'STIXTwoMath.woff2': '@fontsource/stix-two-math/files/stix-two-math-latin-400-normal.woff2',
+    'Temml.woff2': 'temml/dist/Temml.woff2',
+    'temml.css': 'temml/dist/Temml-STIX2.css',
   })) {
-    const font = import.meta.resolve('@fontsource-variable/' + file + '.woff2')
-    app.get('/static/' + name + '.woff2', async (c) => {
-      c.header('Content-Type', 'font/woff2')
+    const font = import.meta.resolve(file)
+    app.get('/static/' + name, async (c) => {
+      c.header('Content-Type', name.endsWith('.css') ? 'text/css' : 'font/woff2')
       c.header('Cache-Control', 'public, max-age=86400')
       return c.body(new Uint8Array(await readFile(new URL(font))))
     })
