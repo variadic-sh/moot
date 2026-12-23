@@ -1,17 +1,23 @@
-{% extends "base.html" %}{% block main %}
-<section class="page"><a href="/posts/{{post.id}}">Back to discussion</a>
-<h2>{{(version.title or post.thread_title)|tex}}</h2>
-<div class="line"><span>Revision {{version.rev}} of {{post.rev}}</span>
-{% if version.rev>1 %}<a href="?rev={{version.rev-1}}">Previous revision</a>{% endif %}
-{% if version.rev<post.rev %}<a href="?rev={{version.rev+1}}">Next revision</a>{% endif %}</div>
+{% extends "base.html" %}
+{% from "ui.html" import icon with context %}
+{% block title %}History / OpenKen{% endblock %}
+{% block main %}
+{% set where='/comments/'~post.id if post.root else '/papers/'~post.paper~'/v'~version.rev %}
+<section class="page"><a class="backlink" href="{{where}}">{{icon('return')}}{{'Comment' if post.root else 'Paper'}}</a>
+<h1>History</h1>
+<h2>{{(post.thread_title if post.root else version.title)|tex}}</h2>
+<div class="line"><span>{{'Version' if post.root else 'Edition'}} {{version.rev}} of {{post.rev}}</span>
+{% for n,label in [[version.rev-1,'Previous'],[version.rev+1,'Next']] %}{% if n>0 and n<=post.rev %}<a href="{{'/comments/'~post.id~'/history?rev='~n if post.root else '/papers/'~post.paper~'/v'~n~'/history'}}">{{label}}</a>{% endif %}{% endfor %}</div>
 <p class="message">{{version.body|tex}}</p>
-{% if post.paper %}<a href="/papers/{{post.paper}}/v{{post.number}}">Read edition {{post.number}}</a>{% endif %}
-{% if supporters|length %}<h3 class="subhead">Backed by</h3><div class="row supporters">{% for s in supporters %}<a href="/people/{{s.handle}}">@{{s.handle}}</a>{% endfor %}</div>{% endif %}
-{% if prior %}{% from "ui.html" import review_form with context %}{{review_form(prior,true)}}{% endif %}
+{% if version.result %}<blockquote class="decision">{{'Overturned' if version.result<0 else 'Supported'}}: {{version.reason|tex}}</blockquote>{% endif %}
+{% if supporters|length %}<h3 class="subhead">Vouched for by</h3><div class="row supporters">{% for s in supporters %}<a href="/people/{{s.handle}}">@{{s.handle}}</a>{% endfor %}</div>{% endif %}
+{% if reviewing %}<details class="review"><summary>Review</summary>
+<form method="post" action="{{where}}/review" class="stack"><input type="hidden" name="rev" value="{{version.rev}}">
+<label>Reason<textarea name="reason" maxlength="1200" required rows="2"></textarea></label>
+<div class="row">{% if version.result %}<button name="result" value="open">Reopen</button>{% else %}<button name="result" value="supported">Support</button><button class="quiet" name="result" value="overturned">Overturn</button>{% endif %}</div></form></details>{% endif %}
 <h3 class="subhead">Activity</h3>
 {% for a in actions %}{% set data=a.data %}
-<div class="line"><a href="/people/{{a.handle}}">@{{a.handle}}{% if a.agent %} / {{a.agent}}{% endif %}</a>
-<strong>{% if a.kind=="vouch" %}{{"Vouched" if data.value else "Removed vouch"}}{% elif a.kind=="review" %}{{data.result|capitalize}}{% elif a.kind=="edit" %}Edited{% else %}Posted{% endif %}</strong>
-<small>{{a.created|utc}}</small></div>
-{% if a.kind=='review' %}<p>{{data.reason|tex}}</p>{% endif %}
+<div class="log"><a href="/people/{{a.handle}}">{{a.agent~' for ' if a.agent}}@{{a.handle}}</a>
+<span>{% if a.kind=="vouch" %}{{"Vouched" if data.value else "Withdrew vouch"}}{% elif a.kind=="review" %}{{data.result|capitalize}}{% elif a.kind=="edit" %}Edited{% elif a.kind=="paper" %}Published{% else %}Commented{% endif %}</span>
+<small>{{a.created|utc}}</small>{% if a.kind=='review' %}<p>{{data.reason|tex}}</p>{% endif %}</div>
 {% endfor %}</section>{% endblock %}

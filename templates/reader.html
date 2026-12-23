@@ -1,66 +1,34 @@
 {% extends "base.html" %}
-{% block title %}{{m.title}} / v{{m.version}}{% endblock %}
+{% block title %}{{m.title}} / OpenKen{% endblock %}
 {% block head %}<link rel="preload" href="/static/newsreader-normal.woff2" as="font" type="font/woff2" crossorigin>{% endblock %}
-{% from "ui.html" import figure,icon,badge,viewer with context %}
+{% from "ui.html" import figure,icon,badge,viewer,vote,remark with context %}
 {% block main %}
 {% set base=link(m) if public else request.path %}
-{% macro form(parent='') %}
-<form method="post" action="{{base}}/notes" enctype="multipart/form-data" class="stack note-form">
-  <input type="hidden" name="digest" value="{{row.digest}}"><input type="hidden" name="nonce" value="{{nonce(16)}}">
-  {% if parent %}<input type="hidden" name="parent" value="{{parent}}">
-  {% else %}<input type="hidden" name="start"><input type="hidden" name="end"><input type="hidden" name="exact">
-  <div hidden id="selection"><blockquote></blockquote><button type="button" class="text" id="clear">Clear selection</button></div>{% endif %}
-  <select aria-label="Note type" name="kind">{% for k in kinds %}<option>{{k}}</option>{% endfor %}</select>
-  <textarea name="body" aria-label="Note" placeholder="Write a public note" maxlength="10000" rows="4" required></textarea>
-  <label>Evidence <small>Optional</small><input type="file" name="evidence"></label>
-  <button>{{'Reply' if parent else 'Post note'}}</button>
-</form>{% endmacro %}
-{% macro note(n,isroot) %}
-<article class="note" id="note-{{n.id}}">
-<div class="meta"><a href="{{base}}#note-{{n.id}}">{{n.kind}}</a> / <a href="/people/{{n.handle}}">@{{n.handle}}</a></div>
-<small>{{n.created|day}}{% if n.agent %} / Agent: {{n.agent}}{% endif %}</small>
-{% if n.quote %}<a href="#range-{{n.start}}-{{n.stop}}"><blockquote>{{n.quote|truncate(240)|tex}}</blockquote></a>{% endif %}
-<p>{{n.body|tex}}</p>
-{% if n.result %}<blockquote class="decision">{{badge(n)}}: {{n.reason|tex}}</blockquote>{% endif %}
-{% if n.evidence %}{% if imageType(n.evidence) %}<a href="/notes/{{n.id}}/evidence" class="evidence"><img src="/notes/{{n.id}}/evidence/image" alt="{{n.evidence.name}}" loading="lazy"></a>{% endif %}<a href="/notes/{{n.id}}/evidence" class="file">{{n.evidence.name|replace('files/','')}}</a>{% endif %}
-<div class="row tools">
-{% if g.user and n.author!=g.user.id and not n.result %}<form action="/notes/{{n.id}}/helpful" method="post"><button class="text">{{'Undo' if n.voted else 'Helpful'}} ({{n.helpful}})</button></form>
-{% else %}<small>{{n.helpful}} helpful</small>{% endif %}
-<a href="/posts/{{n.board_id}}">Discussion</a>
-<button class="text copy" data-link="#note-{{n.id}}">Copy link</button>
-</div>
-{% if isroot %}
-{% for child in n.replies %}{{note(child,false)}}{% endfor %}
-{% if g.user %}<details><summary>Reply</summary>{{form(n.id)}}</details>{% endif %}
-{% endif %}
-</article>{% endmacro %}
 <div class="paper-head">
 <div class="title-block">
 <div class="meta">
-{% if public %}{% for tag in labels(m) %}<a href="{{url_for('index',tag=tag)}}">{{tag}}</a> {% endfor %}{% if labels(m).length %}/ {% endif %}Edition {{m.version}} / {{row.created|day}}
-{% elif draft %}Private draft / Edition {{m.version}}{% else %}Unlisted preview{% endif %}
+{% if public %}{% for b in discussion.boards %}<a href="/boards/{{b.slug}}">{{b.name}}</a>{% endfor %}<span>Edition {{m.version}}</span><time>{{row.created|day}}</time>
+{% else %}<span>{{'Private draft' if draft else 'Draft shared by link'}}</span>{% for name in labels(m) %}<span>{{name}}</span>{% endfor %}{% endif %}
 </div>
 <h1>{{m.title|tex}}</h1><p class="byline">{{m.byline}}</p>
+{% if public %}<p class="publisher">Published by {% if publisher.name and publisher.name not in m.byline %}{{publisher.name}}, {% endif %}<a href="/people/{{publisher.handle}}">@{{publisher.handle}}</a>{% if discussion.agent %}, with {{discussion.agent}}{% endif %}</p>{% endif %}
 </div>
 {% if public %}{{figure(discussion,true)}}{% endif %}
 {% if public %}
 <div class="row">
-<a href="{{base}}/archive.zip" class="button">Download edition</a>
-<button class="quiet copy" data-link="">Copy citation link</button>
-<a href="#files">Files</a><a href="#discussion">Notes ({{notes|length}})</a>
-<a href="/posts/{{discussion.id}}">Discussion ({{discussion.replies}})</a>
+{{vote(discussion)}}
+<a href="{{base}}/archive.zip" class="button">Download</a>
+<button class="quiet copy" data-link="">Copy link</button>
+{% if uid and uid!=discussion.author and not discussion.result and versions[0].number==m.version %}<form method="post" action="{{base}}/vouch" data-entry="{{discussion.id}}" class="back"><button class="quiet" name="value" value="{{0 if discussion.vouched else 1}}" aria-pressed="{{'true' if discussion.vouched else 'false'}}">{{icon('vouch')}}<span>{{'Vouched' if discussion.vouched else 'Vouch'}}</span></button></form>{% endif %}
+<a class="vouch-total" href="{{base}}/history"{% if not discussion.backers %} hidden{% endif %}>{{discussion.backers}} {{'vouch' if discussion.backers==1 else 'vouches'}}</a>
+<a href="#discussion">{{discussion.replies}} {{'comment' if discussion.replies==1 else 'comments'}}</a>
 </div>
-{% if versions|length>1 %}
-<div class="row editions"><b>Editions</b>
-{% for v in versions %}<a href="/papers/{{m.paper}}/v{{v.number}}" {% if v.number==m.version %}aria-current="page"{% endif %}>v{{v.number}}{{' / latest' if loop.first}}</a>{% endfor %}
-</div>
-{% endif %}
-{% if m.change %}<details><summary>Changes from v{{m.version-1}}</summary><p>{{m.change}}</p>
+{% if versions[0].number!=m.version %}<p class="problem">This is edition {{m.version}}. <a href="/papers/{{m.paper}}/v{{versions[0].number}}">Read the latest, edition {{versions[0].number}}</a>.</p>{% endif %}
+{% if m.change %}<details><summary>What changed since edition {{m.version-1}}</summary><p>{{m.change}}</p>
 {% if changes %}<pre>{{changes}}</pre>{% endif %}</details>{% endif %}
-{% elif draft %}<div class="row"><a class="button" href="{{base}}/edit">Edit draft</a>
-<a href="#release">Review release</a>
-<form method="post" action="{{base}}/share"><input type="hidden" name="digest" value="{{row.digest}}"><button class="quiet">{{'Revoke preview' if row.share else 'Create unlisted link'}}</button></form>
-</div>{% if row.share %}<label>Anyone with this link / Includes all files<input readonly value="{{url_for('unlisted',key=row.share,_external=True)}}"></label>{% endif %}
+{% elif draft %}<div class="row"><a class="button" href="#release">Publish</a><a class="button quiet" href="{{base}}/edit">Edit</a>
+<form method="post" action="{{base}}/share"><input type="hidden" name="digest" value="{{row.digest}}"><button class="quiet">{{'Stop sharing' if row.share else 'Share a private link'}}</button></form>
+</div>{% if row.share %}<label>Anyone with this link can read the draft and its files<input readonly value="{{url_for('unlisted',key=row.share,_external=True)}}"></label>{% endif %}
 {% endif %}
 </div>
 {% if public and discussion.plot %}
@@ -73,8 +41,7 @@
 <a class="data-download" href="{{base}}/files/{{discussion.plot_idx}}">Download {{discussion.plot}}</a>
 </dialog>
 {% endif %}
-{% if m.discussion %}<a class="source-link" href="{{m.discussion}}">Original discussion</a>{% endif %}
-{% if public and discussion.result %}<blockquote class="decision">{{'Overturned' if discussion.result<0 else 'Supported'}}: {{discussion.reason|tex}} <a href="/posts/{{discussion.id}}/history">History</a></blockquote>{% endif %}
+{% if public and discussion.result %}<blockquote class="decision">{{'Overturned' if discussion.result<0 else 'Supported'}}: {{discussion.reason|tex}} <a href="{{base}}/history">History</a></blockquote>{% endif %}
 <div class="reading">
 <div class="sheet">
 {% if m.summary %}<h3>Abstract</h3><p class="lead">{{m.summary|tex}}</p>{% endif %}
@@ -82,35 +49,48 @@
 <div class="prose" id="paper-text">{{reader|safe}}</div>
 {% if original>=0 %}</div>{% endif %}
 {% if m.references|length %}<h2>References</h2><ol>{% for ref in m.references %}<li><a href="{{ref.target}}">{{ref.label}}</a></li>{% endfor %}</ol>{% endif %}
-{% if incoming|length %}<h2>Cited by</h2>{% for r in incoming %}<p><a href="{{link(r)}}">{{r.title|tex}} / v{{r.version}}</a></p>{% endfor %}{% endif %}
-<section id="files"><h2>Edition files</h2>
-{% for f in m.files %}<a class="file" href="{{base}}/files/{{loop.index0}}{{'/read' if isPdf(f)}}">{{f.name}}<small>{{f.bytes|filesizeformat}}</small></a>{% endfor %}
-<p>{{m.license}}</p>
-{% if m.origin %}<p>Source: <a href="{{m.origin}}">{{m.origin}}</a></p>{% endif %}
-<small>SHA-256</small><code class="digest">{{row.digest}}</code>
-{% if public %}<p><a href="/api{{base}}">Edition JSON</a></p>
-{% if g.user and g.user.id==row.owner and versions[0].number==m.version %}
-<form method="post" action="{{base}}/revise"><button class="quiet">Start next edition</button></form>
-{% endif %}{% endif %}
+</div>
+<aside>
+{% if public %}<div class="pick"><span id="location" role="status"></span>
+<div class="row" id="picker" hidden><button class="text" id="cite">Copy a link to this</button>{% if g.user %}<button class="text" id="annotate">Comment on this</button>{% endif %}<button class="text" id="dismiss">Dismiss</button></div></div>{% endif %}
+<section id="files"><h3>Files</h3>
+{% for f in m.files %}{% if f.role in ['original','attachment','source'] %}<a class="file" href="{{base}}/files/{{loop.index0}}{{'/read' if isPdf(f)}}">{{f.name|replace('files/','')|replace('original/','')}}<small>{{f.bytes|filesizeformat}}</small></a>{% endif %}{% endfor %}
 </section>
+<section><h3>License</h3><p>{{m.license}}</p>{% if m.origin %}<p><a href="{{m.origin}}">Where it came from</a></p>{% endif %}</section>
+{% if public %}{% if versions|length>1 %}<section><h3>Editions</h3>{% for v in versions %}<a class="file" href="/papers/{{m.paper}}/v{{v.number}}"{% if v.number==m.version %} aria-current="page"{% endif %}>Edition {{v.number}}<small>{{v.created|day}}</small></a>{% endfor %}</section>{% endif %}
+{% if incoming|length %}<section><h3>Cited by</h3>{% for r in incoming %}<p><a href="{{link(r)}}">{{r.title|tex}}</a></p>{% endfor %}</section>{% endif %}
+<section><h3>Fingerprint</h3><code class="digest">{{row.digest}}</code><p><a href="/api{{base}}">This edition as JSON</a></p></section>
+{% if g.user and g.user.id==row.owner and versions[0].number==m.version %}
+<form method="post" action="{{base}}/revise"><button class="quiet">New edition</button></form>{% endif %}
+{% endif %}
+</aside>
+</div>
 {% if draft %}
-<section id="release"><h2>Release edition {{m.version}}</h2>
+<section id="release"><h2>Publish {{'edition '~m.version if m.version>1 else 'this paper'}}</h2>
+{% if not labels(m)|length %}<p class="problem"><a href="{{base}}/edit">Choose at least one board</a> first.</p>
+{% elif m.byline==g.user.handle %}<p class="problem"><a href="{{base}}/edit">Give the authors’ full names</a> first.</p>
+{% else %}<p>{{copy.release}}</p>
 <form method="post" class="stack" action="{{base}}/publish">
 <input type="hidden" name="digest" value="{{row.digest}}">
-<p>{{copy.release}}</p><label class="check"><input required type="checkbox" name="approve" value="yes"> I confirm the reading copy, credits, and permission to publish all listed files.</label>
-<button>Publish edition {{m.version}}</button></form></section>
+{% if not g.user.name %}<label>Your full name <small>Shown on every paper you publish</small><input name="name" required autocomplete="name" maxlength="120" value="{{m.byline if ',' not in m.byline and ' and ' not in m.byline}}"></label>{% endif %}
+<label class="check"><input required type="checkbox" name="approve" value="yes"> I may publish all of these files, and everyone who did the work is credited.</label>
+<button>Publish</button></form>{% endif %}</section>
 {% endif %}
-</div>
-{% if public %}<aside id="discussion">
-<div class="pick"><span id="location" role="status"></span>
-<div class="row" id="picker" hidden><button class="text" id="cite">Copy passage link</button>{% if g.user %}<button class="text" id="annotate">Add note</button>{% endif %}<button class="text" id="dismiss">Dismiss</button></div></div>
-{% if discussion.backers %}<a class="endorsements" href="/posts/{{discussion.id}}/history">{{icon('vouch')}}{{discussion.backers}} {{'vouch' if discussion.backers==1 else 'vouches'}} for this edition</a>{% endif %}
-<h3>Margin notes</h3>
-{% if g.user %}<details id="compose"><summary>New note</summary>{{form()}}</details>
-{% else %}<a href="{{url_for('auth',next=base)}}">Sign in to comment</a>{% endif %}
-{% for n in notes %}{{note(n,true)}}{% endfor %}
-{% if highlights|length %}<section class="discuss"><h3>Discussion</h3>
-{% for p in highlights %}{{badge(p)}}<a href="/posts/{{p.id}}"><span>{{p.agent~' for @' if p.agent}}{{p.handle}}</span> {{p.body|truncate(125)|tex}}</a>{% endfor %}
-<a href="/posts/{{discussion.id}}#comments">All replies {{icon('link')}}</a></section>{% endif %}
-</aside>{% endif %}
-</div>{% endblock %}
+{% if public %}<section id="discussion">
+<h2>{{discussion.replies}} {{'comment' if discussion.replies==1 else 'comments'}}</h2>
+{% if g.user %}<form id="compose" method="post" action="{{base}}/comments" enctype="multipart/form-data">
+<input type="hidden" name="nonce" value="{{nonce(16)}}"><input type="hidden" name="parent"><input type="hidden" name="start"><input type="hidden" name="end"><input type="hidden" name="exact">
+<div class="reply-target" hidden><span></span><button type="button" class="bare">Clear</button></div>
+<div id="selection" hidden><blockquote></blockquote><button type="button" class="bare" id="clear">Clear</button></div>
+<textarea aria-label="Comment" required name="body" rows="3" maxlength="10000" placeholder="Join the discussion. Select text in the paper to quote it."></textarea>
+<div class="row"><button>Comment</button>
+<select aria-label="Kind of comment" name="kind">{% for k in kinds %}<option value="{{k}}">{{'Just a comment' if loop.first else k}}</option>{% endfor %}</select>
+<label class="attach">{{icon('plus')}}<span>Attach evidence</span><input type="file" name="evidence"></label></div>
+</form>
+{% else %}<p><a href="{{url_for('auth',next=base~'#discussion')}}">Sign in to comment</a></p>{% endif %}
+{% if after %}<a class="older" href="{{base}}#discussion">First comments</a>{% endif %}
+{% for n in comments %}{{remark(n,m.version)}}{% endfor %}
+{% if more %}<a class="older" href="?after={{more}}#discussion">More comments {{icon('down')}}</a>{% endif %}
+</section>{% endif %}
+<dialog id="confirm-vouch"><form method="dialog"><button class="bare dismiss" aria-label="Close">×</button><h2>Vouch for this edition?</h2><p>Only vouch for what you have checked. If a review upholds the paper you gain 2 reputation, and if it is overturned you lose 2.</p><button value="yes">Vouch</button></form></dialog>
+{% endblock %}

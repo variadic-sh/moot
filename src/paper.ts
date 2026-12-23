@@ -3,8 +3,9 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { zip, type AsyncZipOptions } from 'fflate'
 import type { Pool, PoolClient } from 'pg'
-import type { Fields, Member } from './board.ts'
-import { approved, insertEntry, once } from './board.ts'
+import type { Fields, Member } from './entries.ts'
+import { insertEntry, list, once, revise } from './entries.ts'
+import { opened } from './boards.ts'
 import { bucketEnabled, edge, getBlob, putBlob } from './blobs.ts'
 import { picture, render, type Picture } from './reading.ts'
 import { escape } from './tex.ts'
@@ -32,15 +33,16 @@ export type Manifest = {
   license: string
   change: string
   references: { target: string; label: string }[]
+  boards?: string[]
+  // What schemas 2 and 1 had in place of boards.
   tags?: string[]
   topic?: string
   files: FileInfo[]
-  discussion?: string
   origin?: string
 }
 export type RecordRow = { manifest: string; digest: string }
 export const link = (m: Manifest) => '/papers/' + m.paper + '/v' + m.version
-export const labels = (m: Manifest) => m.tags ?? (m.topic ? [m.topic] : [])
+export const labels = (m: Manifest) => m.boards ?? m.tags ?? (m.topic ? [m.topic] : [])
 export const isPdf = (file: { name: string }) => /\.pdf$/i.test(file.name)
 const images: Record<string, string> = { jpg: 'jpeg', svg: 'svg+xml' }
 export const imageType = ({ name }: { name: string }) => {
@@ -254,7 +256,7 @@ export async function draft(
   user: Member,
   data: FormData,
   id?: string,
-  extra: { discussion?: string; origin?: string } = {},
+  extra: { origin?: string } = {},
 ) {
   const row = id
     ? await required(pool, 'SELECT manifest,digest FROM drafts WHERE owner=$1 AND id=$2', user.id, id)
@@ -332,22 +334,21 @@ export async function draft(
         .slice(0, 180),
     220,
   )
-  const byline = clean(data.get('byline'), 300),
+  const byline = clean(data.get('byline') || user.name || user.handle, 300),
     summary = clean(data.get('summary') || '', 1200, true)
   return tx(pool, async (db) => {
     const m: Manifest = {
-      schema: 2,
+      schema: 3,
       paper: prior?.paper ?? nonce(8),
       version: prior?.version ?? 1,
       previous: prior?.previous ?? null,
       title,
       byline,
       summary,
-      tags: await approved(db, data.getAll('tags')),
-      license: clean(data.get('license'), 140),
+      boards: await opened(db, data.getAll('boards')),
+      license: clean(data.get('license') || 'CC BY 4.0', 140),
       change: clean(data.get('change') || '', 1000, !prior || prior.version === 1),
       references: references(clean(data.get('refs') || '', 12000, true)),
-      discussion: prior?.discussion,
       origin: keep.some((f) => f.role === 'original') ? prior?.origin : undefined,
       ...extra,
       files: [],
@@ -364,7 +365,8 @@ export async function draft(
       '</p><p>' +
       escape(summary) +
       '</p></header><main>' +
-      html +
+      // A title that is also the text's first heading is not shown twice.
+      (entry.trim().split('\n')[0] === title ? html.replace(/^\s*<h1/, '<h1 hidden') : html) +
       '</main></body></html>'
     m.files = [
       await store(db, 'source.md', Buffer.from(source), 'source'),
@@ -387,6 +389,17 @@ export async function draft(
 export function searchable(m: Manifest, text: string) {
   return [m.title, m.byline, ...labels(m), m.summary, ...m.files.map((f) => f.name), text].join('\n')
 }
+// What a list shows of a paper with no abstract: how its text begins, without headings or figures, cut between words and
+// outside any formula.
+export function opening(source: string, title: string) {
+  const words = source.replace(/^(#{1,6}\s|!\[).*$/gm, '')
+  let line = words.trim() && render(words).entry.replace(/\s+/g, ' ').trim()
+  if (line.startsWith(title)) line = line.slice(title.length).trim()
+  if (line.length <= 280) return line
+  let end = line.lastIndexOf(' ', 280)
+  while (end > 0 && line.slice(0, end).split('$').length % 2 === 0) end = line.lastIndexOf(' ', end - 1)
+  return end > 0 ? line.slice(0, end) + '…' : ''
+}
 export async function publish(pool: Pool, user: Member, id: string, digest: unknown) {
   return tx(pool, async (db) => {
     const row = await required(
@@ -397,7 +410,11 @@ export async function publish(pool: Pool, user: Member, id: string, digest: unkn
     )
     check(digest === row.digest, 'Draft changed.', 409)
     const m = unpack(row)
-    check(m.version === 1 || m.change, 'Add a revision note.')
+    check(m.version === 1 || m.change, 'Say what changed in this edition.')
+    check(user.name, 'Add your real name in Settings before you publish.', 403)
+    check(m.byline !== user.handle, 'Give the authors’ full names first.')
+    const boards = await opened(db, labels(m))
+    check(boards.length, 'Choose at least one board.')
     const previous = await first(
       db,
       'SELECT * FROM editions WHERE paper=$1 ORDER BY number DESC LIMIT 1',
@@ -440,14 +457,16 @@ export async function publish(pool: Pool, user: Member, id: string, digest: unkn
     }
     for (const ref of m.references)
       await db.query('INSERT INTO citations VALUES($1,$2) ON CONFLICT DO NOTHING', [eid, ref.target])
-    if (previous) await db.query('UPDATE entries SET current=false WHERE edition=$1', [previous.id])
-    await insertEntry(db, user, {
+    const shown = {
       edition: eid,
-      tags: await approved(db, labels(m)),
       title: m.title,
-      body: m.summary,
-    })
-    await db.query('INSERT INTO events(edition) VALUES($1)', [eid])
+      body: m.summary || opening(await content(db, m, 'source'), m.title),
+    }
+    const thread = previous
+      ? await required(db, 'SELECT id,rev FROM entries WHERE paper=$1 FOR UPDATE', m.paper)
+      : { id: await insertEntry(db, user, { ...shown, paper: m.paper }), rev: 0 }
+    if (previous) await revise(db, user, { id: thread.id, rev: thread.rev }, shown)
+    await list(db, thread.id, boards)
     await db.query('DELETE FROM drafts WHERE id=$1', [id])
     return link(m)
   })
@@ -480,7 +499,7 @@ export function locate(text: string, query: string) {
   }
   return { matches: matches.slice(0, 100), more: matches.length > 100 }
 }
-export async function note(
+export async function comment(
   pool: Pool,
   user: Member,
   row: Awaited<ReturnType<typeof edition>>,
@@ -488,16 +507,14 @@ export async function note(
   evidence?: File,
   key?: unknown,
 ) {
-  check(row.digest === fields.digest, 'Edition changed.', 409)
-  const kind = fields.kind ?? 'Comment',
+  const kind = fields.kind || 'Comment',
     body = clean(fields.body, 10000)
-  check(typeof kind === 'string' && kinds.includes(kind), 'Invalid kind.')
-  const parent = fields.parent ? integer(fields.parent) : null
+  check(typeof kind === 'string' && kinds.includes(kind), 'Unknown kind of comment.')
   let start = null,
     stop = null,
     quote = null
   if ([fields.start, fields.end, fields.exact].some((v) => v != null && v !== '')) {
-    check(!parent && typeof fields.exact === 'string', 'Select a passage on a root note.')
+    check(typeof fields.exact === 'string', 'Send start, end, and exact together.')
     start = integer(fields.start)
     stop = integer(fields.end)
     const text = await content(pool, unpack(row), 'entry'),
@@ -511,20 +528,14 @@ export async function note(
         quote === fields.exact.replace(/\r\n/g, '\n') &&
         boundary.has(offset) &&
         boundary.has(offset + quote.length),
-      'Selection changed.',
+      'That passage is not in this edition.',
     )
   }
   return tx(pool, async (db) => {
-    const root = await required(db, 'SELECT id FROM entries WHERE edition=$1', row.id)
-    const target = parent
-      ? await required(
-          db,
-          'SELECT e.id FROM notes n JOIN entries e ON e.note=n.id WHERE n.id=$1 AND n.parent IS NULL AND n.edition=$2',
-          parent,
-          row.id,
-        )
-      : root
-    const evidenceFile = evidence?.name
+    const { id: root } = await required(db, 'SELECT id FROM entries WHERE paper=$1', row.paper)
+    const parent = fields.parent ? integer(fields.parent) : root
+    if (parent !== root) await required(db, 'SELECT FROM entries WHERE id=$1 AND root=$2', parent, root)
+    const file = evidence?.name
       ? await store(
           db,
           'files/' + evidence.name,
@@ -532,20 +543,7 @@ export async function note(
           'attachment',
         )
       : null
-    const values = [row.id, user.id, user.agent, parent, kind, body, start, stop, quote, evidenceFile]
-    const made = await once(db, user, key, values, async () => {
-      const { id } = await required(
-        db,
-        `INSERT INTO notes(edition,author,agent,parent,kind,body,start,stop,quote,evidence)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-        ...values,
-      )
-      const entry = await insertEntry(db, user, { title: '', body, note: id, parent: target.id })
-      await db.query('INSERT INTO events(edition,note) VALUES($1,$2)', [row.id, id])
-      return entry
-    })
-    const { note } = await required(db, 'SELECT note FROM entries WHERE id=$1', made)
-    check(note, 'Key already used for a different request.', 409)
-    return note as number
+    const made = { edition: row.id!, root, parent, kind, body, start, stop, quote, evidence: file }
+    return once(db, user, key, made, () => insertEntry(db, user, { ...made, title: '' }))
   })
 }

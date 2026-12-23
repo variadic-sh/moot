@@ -2,10 +2,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import nunjucks from 'nunjucks'
 import type { Context } from 'hono'
-import type { Member } from './board.ts'
+import type { Member } from './entries.ts'
 import { nonce } from './db.ts'
 import { prose } from './tex.ts'
-import { imageType, isPdf, labels, link, pdfjs } from './paper.ts'
+import { imageType, isPdf, kinds, labels, link, pdfjs } from './paper.ts'
 
 export type Env = { Variables: { member: Member | undefined; newcomer: string | undefined } }
 export type Ctx = Context<Env>
@@ -42,6 +42,9 @@ engine.addFilter('signed', (n: number) => (n > 0 ? '+' : '') + n)
 // The version is in the path, so one page never mixes files from two releases.
 const pdfjsPath =
   '/static/pdfjs/' + JSON.parse(readFileSync(new URL('package.json', pdfjs), 'utf8')).version + '/'
+// Where an entry lives, and under which its votes go.
+const address = (p: { id: number; root?: number | null; paper?: string }) =>
+  p.root ? '/comments/' + p.id : '/papers/' + p.paper
 export function url(path: string, args: Record<string, unknown>) {
   const q = new URLSearchParams()
   for (const [key, value] of Object.entries(args))
@@ -51,9 +54,8 @@ export function url(path: string, args: Record<string, unknown>) {
 function urlFor(name: string, args: Record<string, string> = {}) {
   if (name === 'unlisted') return process.env.BETTER_AUTH_URL + '/preview/' + args.key
   const paths: Record<string, string> = {
-    index: '/board',
     auth: '/signin',
-    notes_index: '/notes',
+    comments: '/comments',
   }
   return url(paths[name], args)
 }
@@ -63,7 +65,9 @@ export function view(c: Ctx, name: string, fields: Record<string, unknown> = {})
   return c.html(
     engine.render(name + '.html', {
       copy,
+      kinds,
       link,
+      address,
       labels,
       imageType,
       isPdf,

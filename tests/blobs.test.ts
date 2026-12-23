@@ -175,13 +175,13 @@ test('the edge keeps files, hands them to readers itself, and takes only what th
     await migrate(pool)
     const app = createApp(pool)
     const { id } = (await first(pool, "INSERT INTO members(handle) VALUES('edge') RETURNING id"))!
-    const user = { id, handle: 'edge', score: 0, moderator: false }
+    const user = { id, handle: 'edge', name: 'Person', reputation: 0, moderator: false }
     const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),
       data = new FormData()
     for (const [k, v] of Object.entries({
       source: '# Edge\n\n![Dot](dot.svg)',
       byline: 'A',
-      license: 'CC0',
+      boards: 'Physics',
     }))
       data.set(k, v)
     data.set('files', new File([svg], 'dot.svg'))

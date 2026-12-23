@@ -12,55 +12,65 @@ import metadata from './package.json' with { type: 'json' }
 const script = fileURLToPath(import.meta.url)
 const { version } = metadata
 
-function decision(item) {
-  if (!item.result) return ''
-  return (item.result < 0 ? 'Overturned: ' : 'Supported: ') + item.reason
-}
-
-// A list, and the options that continue it when there is more.
-function list(lines, none, next) {
-  const flags = Object.entries(next ?? {}).map(([k, v]) => ' --' + k + ' ' + v)
-  return (lines.join('\n') || none) + (flags.length ? '\n\nContinue with' + flags.join('') : '')
-}
+const decided = (item) =>
+  item.result && (item.result === 'overturned' ? 'Overturned: ' : 'Supported: ') + item.reason
+const joined = (...parts) => parts.filter(Boolean).join('  ')
 
 function print(data) {
+  const lines = (list, none, next, flag) =>
+    (list.join('\n') || none) + (next == null ? '' : '\n\nContinue with --' + flag + ' ' + next)
   if (data.papers)
-    return list(
-      data.papers.map((p) => [p.edition, p.title, p.byline, decision(p)].filter(Boolean).join('  ')),
+    return lines(
+      data.papers.map((p) => joined(p.edition, p.title, p.authors, p.boards.join(', '), decided(p))),
       'No papers.',
-      data.next && { before: data.next },
+      data.next,
+      'before',
     )
-  if (data.manifest)
+  if (data.text !== undefined)
     return [
-      data.manifest.title,
-      data.manifest.byline,
-      ...(data.result ? [decision(data)] : []),
+      data.title,
+      data.authors,
+      data.boards.join(', '),
+      ...(data.result ? [decided(data)] : []),
       data.url,
       data.digest,
       '',
-      data.entry,
+      data.text,
       ...(data.next === null ? [] : ['', 'Continue with --start ' + data.next]),
     ].join('\n')
+  if (data.comments)
+    return lines(
+      data.comments.map((n) =>
+        [
+          joined(
+            String(n.id),
+            (n.agent ? n.agent + ' for ' : '') + '@' + n.handle,
+            n.kind === 'Comment' ? '' : n.kind,
+            n.parent && 'answers ' + n.parent,
+          ),
+          ...(n.passage ? ['  > ' + n.passage.exact.replaceAll('\n', ' ')] : []),
+          '  ' + n.body.replaceAll('\n', '\n  '),
+        ].join('\n'),
+      ),
+      'No comments.',
+      data.next,
+      'after',
+    )
   if (data.matches)
     return [
-      data.digest,
-      ...(!data.matches.length ? ['No exact matches.'] : []),
+      ...(data.matches.length ? [] : ['No exact matches.']),
       ...data.matches.map(
-        (m) =>
-          'Line ' + m.line + ', column ' + m.column + '  [' + m.start + ', ' + m.end + ')  ' + m.url,
+        (m) => 'Line ' + m.line + ', column ' + m.column + '  start ' + m.start + '  ' + m.url,
       ),
-      ...(data.more ? ['More matches: narrow the excerpt.'] : []),
+      ...(data.more ? ['There are more matches. Try a longer phrase.'] : []),
     ].join('\n')
-  if (data.items)
-    return list(
-      data.items.map((p) =>
-        [p.id, 'v' + p.rev, p.title, '@' + p.handle, decision(p)].filter(Boolean).join('  '),
-      ),
-      'No entries.',
-      data.next,
-    )
-  if (data.tags && !data.id)
-    return data.tags.map((t) => t.name + (t.approved ? '' : ' (nominated)')).join('\n')
+  if (data.boards)
+    return data.boards
+      .map((b) => joined(b.slug.padEnd(28), b.name.padEnd(28), String(b.papers)))
+      .join('\n')
+  if (data.draft)
+    return data.url + '\n\nTo publish it: openken publish ' + data.draft + ' ' + data.digest
+  if (data.url) return data.url
   return JSON.stringify(data, null, 2)
 }
 
@@ -84,7 +94,7 @@ async function main([name, ...argv]) {
   const ref = commands.read.schema.shape.edition
   const local = {
     download: {
-      description: 'Save a verified edition ZIP without replacing an existing file.',
+      description: 'Save an edition as a zip, after checking every file in it.',
       args: ['edition', 'output'],
       schema: z.strictObject({
         edition: ref,
@@ -100,7 +110,8 @@ async function main([name, ...argv]) {
       },
     },
     draft: {
-      description: 'Upload a private draft and optional attachments. Repeat --file for each attachment.',
+      description:
+        'Upload a private draft from a PDF, Markdown, or text file. Repeat --file for its data, code, and figures.',
       args: ['path'],
       schema: commands.draft.schema
         .omit({ source: true })
@@ -110,6 +121,12 @@ async function main([name, ...argv]) {
         return upload(client.request, data, original, attachments)
       },
     },
+  }
+  local.me = {
+    description: 'Show whose token OPENKEN_TOKEN is, and what it can do.',
+    args: [],
+    schema: z.strictObject({}),
+    run: () => client.request('/api/me', { privateRead: true }),
   }
   const available = { ...commands, ...local }
   if (!name || ['help', '-h', '--help'].includes(name)) {
@@ -160,15 +177,16 @@ async function main([name, ...argv]) {
   for (const [field, schema] of Object.entries(op.schema.shape)) {
     if (op.args.includes(field)) continue
     const type = schema.isOptional() ? schema.unwrap() : schema
-    options[field] = { type: 'string', multiple: type.type === 'array' }
-    const flag =
-      '--' + field + ' <' + (type.options?.join('|') || (field === 'tags' ? 'tag' : field)) + '>'
+    const many = type.type === 'array',
+      name = field === 'boards' ? 'board' : field
+    options[name] = { type: 'string', multiple: many }
+    const flag = '--' + name + ' <' + (type.options?.join('|') || name) + '>'
     usage.push(schema.isOptional() ? '[' + flag + ']' : flag)
   }
   // parseArgs otherwise treats a negative positional vote as a flag.
   if (name === 'vote' && argv.includes('-1') && !argv.includes('--')) {
     const positionals = argv.filter((v) => v !== '--json')
-    if (positionals.length !== 3 || positionals[2] !== '-1') throw Error(usage.join(' '))
+    if (positionals.length !== 2 || positionals[1] !== '-1') throw Error(usage.join(' '))
     argv = [...argv.filter((v) => v === '--json'), '--', ...positionals]
   }
   const { values, positionals } = parseArgs({
@@ -180,6 +198,10 @@ async function main([name, ...argv]) {
   const { json, help, ...raw } = values
   if (help) return console.log(op.description + '\n' + usage.join(' ') + ' [--json]')
   if (positionals.length !== op.args.length) throw Error(usage.join(' '))
+  if (op.schema.shape.boards && raw.board) {
+    raw.boards = raw.board
+    delete raw.board
+  }
   op.args.forEach((key, i) => {
     raw[key] = positionals[i]
   })

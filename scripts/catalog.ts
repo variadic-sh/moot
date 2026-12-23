@@ -45,12 +45,20 @@ if (!path || path === '--search') {
     form.set('title', title)
     form.set('byline', byline)
     form.set('license', license)
-    form.set('tags', 'Mathematics')
+    form.set('boards', 'Mathematics')
     form.set('original', new File([Uint8Array.from(pdf)], path.split('/').at(-1)!))
     console.log(
       await draft(
         pool,
-        { ...user, agent: null, id: user.id, handle, score: user.score, moderator: false },
+        {
+          ...user,
+          agent: null,
+          id: user.id,
+          handle,
+          reputation: user.reputation,
+          name: user.name,
+          moderator: false,
+        },
         form,
         undefined,
         { origin: 'https://github.com/openai/math/blob/' + revision + '/' + encoded },

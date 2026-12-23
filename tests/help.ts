@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict'
+import { database, nonce, required } from '../src/db.ts'
+import { migrate } from '../scripts/migrate.ts'
+import { createApp } from '../src/app.ts'
+import { draft, edition, publish, unpack } from '../src/paper.ts'
+import type { Member } from '../src/entries.ts'
+
+// A migrated database, and a site running on it. Each suite makes its own accounts, so suites can share one database.
+const connection = process.env.TEST_DATABASE_URL
+assert(connection && connection !== process.env.DATABASE_URL, 'Use a separate test database.')
+export const pool = database(connection)
+await migrate(pool)
+export const app = createApp(pool)
+export const origin = process.env.BETTER_AUTH_URL!
+export const prefix = 't' + nonce(4)
+
+export type Body = FormData | Record<string, unknown>
+export function req(path: string, body?: Body, headers: Record<string, string> = {}) {
+  const json = body && !(body instanceof FormData)
+  return app.request(origin + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { origin, ...(json ? { 'content-type': 'application/json' } : {}), ...headers },
+    body: json ? JSON.stringify(body) : (body as FormData | undefined),
+  })
+}
+export function form(input: Record<string, string | string[]>) {
+  const data = new FormData()
+  for (const [key, value] of Object.entries(input)) for (const v of [value].flat()) data.append(key, v)
+  return data
+}
+export const dir = (res: Response) => {
+  assert.equal(res.status, 303)
+  return res.headers.get('location')!
+}
+export const jar = (res: Response) =>
+  res.headers
+    .getSetCookie()
+    .map((x) => x.split(';')[0])
+    .join('; ')
+export const page = async (res: Response | Promise<Response>) => (await res).text()
+export const json = async (res: Response | Promise<Response>) => (await res).json()
+
+// Someone in a browser, signed up under a handle.
+export async function signup(name: string) {
+  const joined = await req('/signup', form({ email: name + '@example.com', password: nonce() }))
+  assert.equal(dir(joined), '/handle?next=%2Fpapers')
+  const cookie = jar(joined)
+  const http = (path: string, body?: FormData) => req(path, body, { cookie })
+  assert.equal(dir(await http('/handle?next=/workspace', form({ handle: name }))), '/workspace')
+  return http
+}
+export type Http = Awaited<ReturnType<typeof signup>>
+// Their agent, with a token that allows what is named.
+export async function connect(http: Http, ...permissions: string[]) {
+  const made = await page(http('/tokens', form({ name: 'Lab', permissions, days: '30' })))
+  const token = /openken_[0-9A-Za-z]{42}/.exec(made)![0]
+  return Object.assign(
+    (path: string, body?: Body, key?: string) =>
+      req(path, body, { authorization: 'Bearer ' + token, ...(key ? { 'Idempotency-Key': key } : {}) }),
+    { token },
+  )
+}
+
+// An account with no sign-in, for tests that call the site's own functions.
+export async function person(name: string, moderator = false): Promise<Member> {
+  const row = await required(
+    pool,
+    'INSERT INTO members(handle,name,moderator) VALUES($1,$2,$3) RETURNING id,handle,name,reputation,moderator',
+    ...[prefix + name, 'Person ' + name, moderator],
+  )
+  return row as Member
+}
+export const reputation = async (id: number) =>
+  (await required(pool, 'SELECT reputation FROM members WHERE id=$1', id)).reputation as number
+export async function paper(
+  author: Member,
+  input: Record<string, string | string[]> = {},
+  from?: string,
+) {
+  const id = await draft(
+    pool,
+    author,
+    form({ source: '# A paper\n\nIts text.', boards: 'Physics', ...input }),
+    from,
+  )
+  const { digest } = await required(pool, 'SELECT digest FROM drafts WHERE id=$1', id)
+  const url = await publish(pool, author, id, digest),
+    [, pid, version] = /^\/papers\/(\w+)\/v(\d+)$/.exec(url)!
+  const row = await edition(pool, pid, Number(version))
+  const { id: entry } = await required(pool, 'SELECT id FROM entries WHERE paper=$1', pid)
+  return { url, pid, row, m: unpack(row), entry: entry as number }
+}

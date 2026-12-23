@@ -9,7 +9,6 @@
   "scripts": {
     "start": "node --import reylo/register src/server.ts",
     "migrate": "node --import reylo/register scripts/migrate.ts",
-    "import-demo": "node --import reylo/register scripts/import.ts",
     "check": "tsc --noEmit --runExternalCode",
     "test": "node --import reylo/register --test --test-concurrency=1 tests/*.test.ts",
     "test:client": "node --import reylo/register --test client/test/*.test.mjs",

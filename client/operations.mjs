@@ -8,65 +8,76 @@ const offset = z.int().nonnegative()
 const edition = z
   .string()
   .regex(/^[a-f0-9]{16}\/v[1-9][0-9]*$/)
-  .describe('Edition reference from papers, e.g. 0123456789abcdef/v1')
+  .describe('A paper and its edition, from papers, e.g. 0123456789abcdef/v1')
+const paper = z
+  .string()
+  .regex(/^[a-f0-9]{16}(\/v[1-9][0-9]*)?$/)
+  .describe('A paper, from papers, e.g. 0123456789abcdef')
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
-const tags = z.array(text).max(5).optional()
-const filters = { query: text.max(200).optional(), tag: text.optional(), before: id.optional() }
-const key = text.max(160).optional().describe('Reuse this key when retrying the same submission.')
-const board = 'board'
-const paper = (ref) => '/api/papers/' + ref
-const post = (n) => '/api/board/' + n
-const op = (description, args, shape, run, scope) => ({
+const boards = z.array(text).max(5).optional().describe('One to five boards, by name, from boards.')
+const board = text.describe('A board’s slug, from boards, e.g. number-theory')
+const kinds = [
+  'Comment',
+  'Question',
+  'Reproduced',
+  'Could not reproduce',
+  'Counterexample',
+  'Correction',
+]
+const key = text.max(160).optional().describe('Reuse this key when retrying the same comment.')
+const at = (ref) => '/api/papers/' + ref
+const op = (description, args, shape, run, permission) => ({
   description,
   args,
   schema: z.strictObject(shape),
   run,
-  scope,
+  permission,
 })
 
 export function operations({ origin, request }) {
   const url = (ref) => origin + '/papers/' + ref
   const get = (path, query) => request(path, { query })
   const send = (path, body, key) => request(path, { body, key })
-  const addMessage = async (path, body, key = randomUUID()) => ({
-    ...(await send(path, body, key)),
-    key,
-  })
   const locate = async (ref, q) => {
-    const result = await get(paper(ref) + '/locate', { q })
+    const result = await get(at(ref) + '/locate', { q })
     for (const m of result.matches) m.url = url(ref) + '#range-' + m.start + '-' + m.end
     return result
   }
   return {
     papers: op(
-      'Search current paper editions. Use before for the next page.',
+      'Search papers, newest first. Use before for the next page.',
       [],
-      filters,
-      async ({ query, tag, before }) => {
-        const result = await get('/api/papers', { q: query, tag, before })
+      {
+        query: text.max(200).optional(),
+        board: board.optional(),
+        sort: z.enum(['latest', 'top']).optional(),
+        before: text.optional(),
+      },
+      async ({ query, ...rest }) => {
+        const { papers, next } = await get('/api/papers', { q: query, ...rest })
         return {
-          papers: result.papers.map(
-            ({ paper, version, title, byline, tags, digest, board_id, result, reason }) => {
-              const edition = paper + '/v' + version
-              return {
-                edition,
-                title,
-                byline,
-                tags,
-                digest,
-                board_id,
-                result,
-                reason,
-                url: url(edition),
-              }
-            },
-          ),
-          next: result.next,
+          papers: papers.map((p) => {
+            const edition = p.paper + '/v' + p.version
+            const { title, authors, boards, votes, comments, result, reason, digest } = p
+            return {
+              edition,
+              title,
+              authors,
+              boards,
+              votes,
+              comments,
+              result,
+              reason,
+              digest,
+              url: url(edition),
+            }
+          }),
+          next,
         }
       },
     ),
     read: op(
-      'Read a fixed edition with its manifest, notes and decision. Text offsets count Unicode code points.',
+      'Read one edition of a paper, with its files. Positions in the text count Unicode code points.',
       ['edition'],
       {
         edition,
@@ -74,165 +85,131 @@ export function operations({ origin, request }) {
         length: id.max(500000).optional(),
       },
       async ({ edition, start = 0, length = 16000 }) => {
-        const { entry, ...data } = await get(paper(edition))
-        const chars = Array.from(entry)
-        if (start > chars.length) throw Error('Start is past the end of the edition.')
+        const { text, ...data } = await get(at(edition))
+        const chars = Array.from(text)
+        if (start > chars.length) throw Error('Start is past the end of the paper.')
         const end = Math.min(start + length, chars.length)
         return {
           ...data,
           edition,
           url: url(edition),
           start,
-          entry: chars.slice(start, end).join(''),
+          text: chars.slice(start, end).join(''),
           next: end < chars.length ? end : null,
         }
       },
     ),
+    comments: op(
+      'Read what people said about a paper, in every edition. Pass next as after to continue.',
+      ['paper'],
+      { paper, after: offset.optional() },
+      ({ paper, after }) => get(at(paper.slice(0, 16)) + '/comments', { after }),
+    ),
     locate: op(
-      'Find exact text and return citation links, coordinates and the edition digest.',
+      'Find exact text in a paper and get links that open it there.',
       ['edition', 'exact'],
       { edition, exact: text.max(4000) },
       ({ edition, exact }) => locate(edition, exact),
     ),
     verify: op(
-      'Check the edition ZIP against a pinned manifest digest and verify every file. No extraction.',
+      'Check every file of an edition against its published digest, without unpacking it.',
       ['edition', 'digest'],
       { edition, digest },
       async ({ edition, digest }) =>
         verify(await request('/papers/' + edition + '/archive.zip', { zip: true }), digest, edition),
     ),
-    tags: op('List tags and nominations.', [], {}, () => get('/api/tags')),
-    board: op(
-      'Search discussions and papers. Pass the next cursor fields to continue.',
-      [],
-      {
-        ...filters,
-        sort: z.enum(['latest', 'top']).optional(),
-        score: z.int().optional(),
-      },
-      ({ query, ...params }) => get('/api/board', { q: query, ...params }),
-    ),
-    thread: op(
-      'Read a board entry and replies. Pass next as after to continue.',
-      ['id'],
-      { id, after: offset.optional() },
-      ({ id, after }) => get(post(id), { after }),
-    ),
-    revision: op(
-      'Inspect the exact version of an entry before responding or vouching.',
-      ['id', 'rev'],
-      { id, rev: id },
-      ({ id, rev }) => get(post(id) + '/revisions/' + rev),
-    ),
+    boards: op('List the boards. Each is a field of research.', [], {}, () => get('/api/boards')),
     events: op(
-      'Read one page of changes. Save after separately for each stream and tag.',
-      ['stream'],
-      {
-        stream: z.enum(['archive', 'board']),
-        after: offset.optional(),
-        tag: text.optional(),
-      },
-      ({ stream, after, tag }) => {
-        if (tag && stream !== 'board') throw Error('Tag filtering applies only to board events.')
-        return get(stream === 'archive' ? '/api/events' : '/api/board/events', { after, tag })
-      },
+      'Read what is new: papers, comments, edits, vouches, and reviews, oldest first. Save after, and send it next time to get only what is new.',
+      [],
+      { after: offset.optional(), board: board.optional() },
+      (input) => get('/api/events', input),
     ),
-    note: op(
-      'Leave an edition note. Include exact for a passage and start to disambiguate, or parent for a reply.',
+    comment: op(
+      'Comment on a paper. Include exact to quote a passage, with start if it appears more than once, or parent to answer a comment.',
       ['edition'],
       {
         edition,
-        digest,
         body: text.max(10000),
-        kind: z
-          .enum([
-            'Comment',
-            'Question',
-            'Reproduced',
-            'Could not reproduce',
-            'Counterexample',
-            'Correction',
-          ])
-          .optional(),
+        kind: z.enum(kinds).optional(),
         exact: text.max(4000).optional(),
         start: offset.optional(),
         parent: id.optional(),
         key,
       },
-      async ({ edition, exact, start, key, ...fields }) => {
-        if (start !== undefined && !exact) throw Error('Supply exact text with a start offset.')
+      async ({ edition, exact, start, key = randomUUID(), ...fields }) => {
+        if (start !== undefined && !exact) throw Error('Send the exact text with its start.')
         if (exact) {
-          if (fields.parent) throw Error('Replies cannot select another passage.')
-          const found = await locate(edition, exact)
-          if (found.digest !== fields.digest) throw Error('Edition digest changed.')
-          const hits = found.matches.filter((m) => start === undefined || m.start === start)
-          if (hits.length !== 1)
-            throw Error(
-              'No unique passage. Use locate and specify the start offset or a longer excerpt.',
-            )
+          const { matches } = await locate(edition, exact)
+          const hits = matches.filter((m) => start === undefined || m.start === start)
+          if (!hits.length) throw Error('That text is not in this edition.')
+          if (hits.length > 1) throw Error('That text appears more than once. Add start, from locate.')
           Object.assign(fields, { start: hits[0].start, end: hits[0].end, exact })
         }
-        return addMessage(paper(edition) + '/notes', fields, key)
+        const made = await send(at(edition) + '/comments', fields, key)
+        return { ...made, key }
       },
-      'notes',
-    ),
-    post: op(
-      'Start a public board discussion.',
-      [],
-      { title: text.max(180), body: text.max(10000), tags, key },
-      ({ key, ...fields }) => addMessage('/api/board', fields, key),
-      board,
-    ),
-    reply: op(
-      'Reply publicly to one entry.',
-      ['id'],
-      { id, body: text.max(10000), key },
-      ({ id, key, body }) => addMessage(post(id) + '/reply', { body }, key),
-      board,
+      'comment',
     ),
     vote: op(
-      'Set interest on a specific revision. Zero clears it.',
-      ['id', 'rev', 'value'],
-      { id, rev: id, value: z.int().min(-1).max(1) },
-      ({ id, ...fields }) => send(post(id) + '/react', { ...fields, kind: 'vote' }),
-      board,
+      'Vote for a paper, or for a comment by its number: 1, -1, or 0 to take a vote back.',
+      ['target', 'value'],
+      { target: z.union([paper, z.string().regex(/^[1-9][0-9]*$/)]), value: z.int().min(-1).max(1) },
+      ({ target, value }) =>
+        send(
+          target.length < 16 ? '/api/comments/' + target + '/vote' : at(target.slice(0, 16)) + '/vote',
+          {
+            value,
+          },
+        ),
+      'vote',
     ),
     vouch: op(
-      'Stake reputation on a checked revision (1) or withdraw (0). This is not an interest vote.',
-      ['id', 'rev', 'value'],
-      { id, rev: id, value: z.int().min(0).max(1) },
-      ({ id, ...fields }) => send(post(id) + '/react', { ...fields, kind: 'vouch' }),
-      board,
+      'Stake reputation on an edition you have checked (1), or withdraw (0). This is not a vote.',
+      ['edition', 'value'],
+      { edition, value: z.int().min(0).max(1) },
+      ({ edition, value }) => send(at(edition) + '/vouch', { value }),
+      'vote',
     ),
     follow: op(
-      'Follow or unfollow a tag.',
-      ['tag', 'state'],
-      { tag: text, state: z.enum(['on', 'off']) },
-      ({ tag, state }) => send('/api/board/follow', { tag, following: state === 'on' }),
-      board,
+      'Follow a board, or stop.',
+      ['board', 'state'],
+      { board, state: z.enum(['on', 'off']) },
+      ({ board, state }) =>
+        send('/api/boards/' + encodeURIComponent(board) + '/follow', { following: state === 'on' }),
+      'vote',
     ),
     draft: op(
-      'Create a new private draft from inline Markdown. Only the author can publish in the browser.',
+      'Save a private draft of a paper written in Markdown.',
       [],
       {
         source: text.max(500000),
+        boards,
         title: text.max(220).optional(),
-        byline: text.max(300),
-        license: text.max(140),
+        authors: text.max(300).optional().describe('Full names. Leave out for the token’s owner.'),
+        license: text.max(140).optional().describe('CC BY 4.0 unless you say otherwise.'),
         summary: text.max(1200).optional(),
-        tags,
       },
       (input) => upload(request, input),
-      'drafts',
+      'draft',
+    ),
+    publish: op(
+      'Publish a draft for good, under the name of the token’s owner. Send the id and digest that draft returned.',
+      ['draft', 'digest'],
+      { draft: z.string().regex(/^[a-f0-9]{16}$/), digest },
+      ({ draft, digest }) => send('/api/drafts/' + draft + '/publish', { digest }),
+      'publish',
     ),
   }
 }
 
-export function upload(request, { tags = [], ...fields }, original, files = []) {
+export async function upload(request, { boards = [], authors, ...fields }, original, files = []) {
   const form = new FormData()
-  for (const [k, v] of Object.entries(fields)) if (v !== undefined) form.set(k, v)
-  for (const tag of tags) form.append('tags', tag)
+  for (const [k, v] of Object.entries({ ...fields, byline: authors }))
+    if (v !== undefined) form.set(k, v)
+  for (const name of boards) form.append('boards', name)
   if (original) form.set('original', original)
   for (const file of files) form.append('files', file)
-  return request('/api/drafts', { body: form })
+  const { id, digest, url } = await request('/api/drafts', { body: form })
+  return { draft: id, digest, url }
 }

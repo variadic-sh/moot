@@ -52,7 +52,8 @@ export function connect(env = process.env) {
       if (v !== undefined) target.searchParams.set(k, String(v))
     const headers = new Headers()
     if (body || privateRead) {
-      if (!env.OPENKEN_TOKEN) throw Error('Set OPENKEN_TOKEN to a token from ' + url.origin + '/workspace#agent.')
+      if (!env.OPENKEN_TOKEN)
+        throw Error('Set OPENKEN_TOKEN to a token from ' + url.origin + '/settings#tokens.')
       headers.set('Authorization', 'Bearer ' + env.OPENKEN_TOKEN)
     }
     if (key) headers.set('Idempotency-Key', key)

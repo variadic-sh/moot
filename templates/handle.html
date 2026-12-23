@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% block title %}Choose a handle / OpenKen{% endblock %}{% block main %}
 <section class="narrow"><h1>Choose a handle</h1>
-<p>It appears beside everything you post.</p>
+<p>It appears beside your comments.</p>
 {% if problem %}<p class="problem" role="alert">{{problem}}</p>{% endif %}
 <form class="stack" method="post">
 <label>Handle<input name="handle" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus required value="{{handle}}" pattern="[a-zA-Z0-9_\-]{2,40}" title="2 to 40 letters, numbers, hyphens, or underscores" minlength="2" maxlength="40"></label>

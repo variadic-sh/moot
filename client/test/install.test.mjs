@@ -35,13 +35,14 @@ test('an agent is pointed at a command that outlives an upgrade', () => {
 })
 
 test('a list that goes on says how to continue it', async (t) => {
-  const paper = { edition: 'a/v1', title: 'Chords', byline: 'A. Example' }
+  const paper = { paper: 'a', version: 1, title: 'Chords', authors: 'A. Example', boards: ['Geometry'] }
+  const said = { id: 3, handle: 'wren', kind: 'Comment', body: 'Why?' }
   const http = createServer((req, res) =>
     res.end(
       JSON.stringify(
-        req.url.startsWith('/api/papers')
-          ? { papers: [paper], next: req.url.includes('before=7') ? undefined : 7 }
-          : { items: [], next: { before: 9, score: -1 } },
+        req.url.includes('/comments')
+          ? { comments: [said], next: 9 }
+          : { papers: [paper], next: req.url.includes('before=7') ? null : 7 },
       ),
     ),
   ).listen(0, '127.0.0.1')
@@ -50,9 +51,9 @@ test('a list that goes on says how to continue it', async (t) => {
   const env = { ...process.env, OPENKEN_URL: 'http://127.0.0.1:' + http.address().port }
   const run = async (...args) =>
     (await promisify(execFile)(process.execPath, [bin, ...args], { env })).stdout
-  assert.match(await run('papers'), /Chords[^]*\n\nContinue with --before 7\n$/)
+  assert.match(await run('papers'), /Chords[^]*Geometry\n\nContinue with --before 7\n$/)
   assert.doesNotMatch(await run('papers', '--before', '7'), /Continue/)
-  assert.match(await run('board', '--sort', 'top'), /Continue with --before 9 --score -1\n$/)
+  assert.match(await run('comments', 'a'.repeat(16)), /^3  @wren\n  Why\?\n\nContinue with --after 9\n$/)
 })
 
 function tar(files) {

@@ -1,29 +1,28 @@
-{% extends "base.html" %}{% block main %}
-<div class="page">
-<p class="meta">Private draft</p><h1>{{'Edit draft' if m else 'Add a paper'}}</h1>
+{% extends "base.html" %}{% block title %}OpenKen / {{'Edit draft' if m else 'New paper'}}{% endblock %}
+{% block main %}
+<div class="page"><h1>{{('Edition '~m.version if m.version>1 else 'Edit draft') if m else 'New paper'}}</h1>
 <form method="post" class="stack" enctype="multipart/form-data">
 {% if row %}<input type="hidden" name="digest" value="{{row.digest}}">{% endif %}
+<label>Title <small>Leave empty to use the first line</small><input name="title" maxlength="220" value="{{m.title if m}}"></label>
 <div class="upload">
-<label>Entry file <small>PDF, Markdown, or text</small><input type="file" name="original" accept=".pdf,.md,.txt"></label>
-{% if m %}<label class="check"><input type="checkbox" name="extract">Replace the reading copy with text from the new file</label>{% endif %}
-<label>Or import a folder <small>One README or entry document</small><input type="file" webkitdirectory multiple name="folder"></label>
+<label>Upload a document <small>PDF, Markdown, or text</small><input type="file" name="original" accept=".pdf,.md,.txt"></label>
+<label>Or a folder <small>With one README or document in it</small><input type="file" webkitdirectory multiple name="folder"></label>
+{% if m %}<label class="check"><input type="checkbox" name="extract">Replace the text below with the new document’s</label>{% endif %}
 </div>
-<label>Title <small>Defaults to the first line</small><input name="title" maxlength="220" value="{{m.title if m}}"></label>
-<div><label>Authors<input required name="byline" value="{{m.byline if m else g.user.handle}}" maxlength="300"></label>
-</div>
+<label>{{'Text' if m else 'Or write it here'}} <small>Markdown. One paragraph is enough.</small>
+<textarea name="source" spellcheck="true" rows="{{16 if m else 9}}">{{source}}</textarea>
+<small class="caption">Formulas: <code>$x^2$</code> or <code>$$\int f$$</code>. Figures: <code>![Caption](plot.png)</code>, with the image among the files.</small></label>
 {% include "picker.html" %}
-<label>Abstract <small>Optional</small><textarea name="summary" rows="3" maxlength="1200">{{m.summary if m}}</textarea></label>
-<label>Reading copy <small>Markdown or plain text / Leave blank to extract from file</small>
-<span class="hint">Formulas: <code>$x^2$</code> or <code>$$\int f$$</code>. Figures: <code>![Caption](plot.png)</code>, with the image in the supporting files.</span>
-<textarea name="source" spellcheck="false" rows="{{16 if m else 8}}">{{source}}</textarea></label>
+<label>Data, code, and figures <small>Up to 48 MiB</small><input type="file" name="files" multiple></label>
 {% if m %}{% for f in m.files %}{% if f.role in ['attachment','original'] %}
-<label class="check"><input type="checkbox" name="remove" value="{{f.name}}">Remove {{f.name}}</label>
+<label class="check"><input type="checkbox" name="remove" value="{{f.name}}">Remove {{f.name|replace('files/','')|replace('original/','')}}</label>
 {% endif %}{% endfor %}{% endif %}
-<label>Supporting files <small>Optional / 48 MiB total</small><input type="file" name="files" multiple></label>
-<label>References <small>One URL or local edition path per line, then a label</small>
+{% if m and m.version>1 %}<label>What changed in this edition<textarea required name="change" rows="3">{{m.change}}</textarea></label>{% endif %}
+<label>Abstract <small>Optional</small><textarea name="summary" rows="3" maxlength="1200">{{m.summary if m}}</textarea></label>
+<label>Authors <small>Full names</small><input required name="byline" value="{{m.byline if m else g.user.name}}" maxlength="300"></label>
+<label>License<select name="license">{% set mine=m.license if m else 'CC BY 4.0' %}{% for name,what in [['CC BY 4.0','anyone can reuse it with credit'],['CC BY-SA 4.0','the same, if they share alike'],['CC0','no conditions'],['All rights reserved','people can read it here, nothing more']] %}<option value="{{name}}"{% if name==mine %} selected{% endif %}>{{name}}: {{what}}</option>{% endfor %}{% if mine not in ['CC BY 4.0','CC BY-SA 4.0','CC0','All rights reserved'] %}<option selected>{{mine}}</option>{% endif %}</select></label>
+<label>References <small>Optional. One link per line, then its title.</small>
 <textarea name="refs" rows="3">{% if m %}{% for r in m.references %}{{r.target}} {{r.label}}{{'\n'}}{% endfor %}{% endif %}</textarea></label>
-<label>Sharing terms<input required name="license" maxlength="140" value="{{m.license if m else 'All rights reserved'}}"></label>
-{% if m and m.version>1 %}<label>Changes in this edition<textarea required name="change" rows="3">{{m.change}}</textarea></label>{% endif %}
-{% if row and row.share %}<small>Saving revokes the unlisted link.</small>{% endif %}
-<div class="row"><button>Save &amp; preview</button><a href="/workspace">Cancel</a></div></form>
+{% if row and row.share %}<p class="caption">Saving turns off the link you shared.</p>{% endif %}
+<div class="row"><button>Save and preview</button><a href="/workspace">Cancel</a></div></form>
 </div>{% endblock %}

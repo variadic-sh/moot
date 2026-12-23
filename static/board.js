@@ -1,12 +1,3 @@
-const agentAccess = document.querySelector('details#agent')
-if (agentAccess) {
-  function revealAccess() {
-    if (location.hash === '#agent') agentAccess.open = true
-  }
-  revealAccess()
-  window.addEventListener('hashchange', revealAccess)
-}
-
 const account = document.querySelector('.account')
 document.addEventListener('click', e => {
   if (account && !account.contains(e.target)) account.open = false
@@ -18,19 +9,42 @@ document.addEventListener('keydown', e => {
   }
 })
 
-const reply = document.querySelector('#respond')
-if (reply) {
-  const target = reply.querySelector('.reply-target')
-  function address(key, handle) {
-    reply.action = '/posts/' + key + '/reply'
-    target.hidden = !handle
+const compose = document.querySelector('#compose')
+if (compose) {
+  const target = compose.querySelector('.reply-target')
+  function address(key = '', handle = '') {
+    compose.elements.parent.value = key
+    target.hidden = !key
     target.querySelector('span').textContent = 'Replying to @' + handle
-    reply.elements.body.focus()
+    compose.elements.body.focus()
   }
-  target.querySelector('button').onclick = () => address(reply.dataset.root)
-  for (const button of document.querySelectorAll('.reply-to')) {
+  target.querySelector('button').onclick = () => address()
+  for (const button of document.querySelectorAll('.reply-to'))
     button.onclick = () => address(button.dataset.key, button.dataset.handle)
+  const evidence = compose.elements.evidence, label = evidence.previousElementSibling, idle = label.textContent
+  evidence.onchange = () => { label.textContent = evidence.files[0]?.name ?? idle }
+}
+
+const boards = document.querySelector('.narrow-boards')
+if (boards) {
+  boards.hidden = false
+  const labels = [...document.querySelectorAll('.picker label')], groups = document.querySelectorAll('.fields>div')
+  const legend = document.querySelector('.picker legend small'), hint = legend.textContent
+  boards.oninput = () => {
+    const words = boards.value.trim().toLowerCase()
+    for (const label of labels)
+      label.hidden = !label.textContent.toLowerCase().includes(words) && !label.firstElementChild.checked
+    for (const group of groups) group.hidden = !group.querySelector('label:not([hidden])')
   }
+  // Five at most: with five chosen, the rest wait.
+  function count() {
+    const chosen = labels.filter(label => label.firstElementChild.checked)
+    legend.textContent = chosen.length ? chosen.length + ' of 5' : hint
+    for (const { firstElementChild: box } of labels) box.disabled = chosen.length >= 5 && !box.checked
+  }
+  for (const label of labels) label.firstElementChild.onchange = count
+  boards.onkeydown = e => { if (e.key === 'Enter') e.preventDefault() }
+  count()
 }
 
 const notice = document.querySelector('#notice')
@@ -64,17 +78,16 @@ for (const form of document.querySelectorAll('.voting,.back,.follow')) {
         method: 'POST', body: data, headers: {Accept:'application/json'}
       })
       if (!response.ok) {
-        show(response.status === 409 ? 'The discussion changed. Reload to continue.' : 'Could not save. Reload to try again.')
+        show(response.status === 409 ? 'This changed since you opened it. Reload to continue.' : 'Could not save. Reload to try again.')
         return
       }
       const saved = await response.json()
       if (form.matches('.follow')) {
-        const label = saved.following ? 'Unfollow ' : 'Follow '
         for (const f of document.querySelectorAll('.follow')) {
-          if (f.elements.tag.value !== data.get('tag')) continue
+          if (f.action !== form.action) continue
           const b = f.querySelector('button')
           b.value = saved.following ? '0':'1'
-          b.setAttribute('aria-label', label + data.get('tag'))
+          b.setAttribute('aria-label', (saved.following ? 'Unfollow ' : 'Follow ') + b.dataset.name)
           b.setAttribute('aria-pressed', saved.following)
           if (b.querySelector('span')) b.querySelector('span').textContent = saved.following?'Following':'Follow'
         }
@@ -82,8 +95,8 @@ for (const form of document.querySelectorAll('.voting,.back,.follow')) {
         button.value = 1 - saved.vouched
         button.setAttribute('aria-pressed', !!saved.vouched)
         button.querySelector('span').textContent = saved.vouched ? 'Vouched' : 'Vouch'
-        const total = form.querySelector('.vouch-total')
-        total.textContent = saved.backers
+        const total = document.querySelector('.vouch-total')
+        total.textContent = saved.backers + (saved.backers === 1 ? ' vouch' : ' vouches')
         total.hidden = !saved.backers
       } else {
         form.querySelector('.points').textContent = saved.points
@@ -92,11 +105,6 @@ for (const form of document.querySelectorAll('.voting,.back,.follow')) {
           b.value = selected ? 0 : b.dataset.sign
           b.setAttribute('aria-pressed', selected)
         }
-      }
-      const review = form.closest('article')?.querySelector('.review')
-      if (review && !form.matches('.follow')) {
-        review.hidden = Boolean(saved.vouched || saved.vote)
-        if (review.hidden) review.open = false
       }
     } catch {
       show('Connection interrupted. Reload to check your change.')

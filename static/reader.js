@@ -1,5 +1,5 @@
 const byId = id => document.getElementById(id)
-if (byId('tags')) byId('tags').onchange = e => { location.href = e.target.value }
+if (byId('boards')) byId('boards').onchange = e => { location.href = e.target.value }
 async function copyLink(button, hash) {
   const link = location.origin + location.pathname + hash
   try {
@@ -37,7 +37,7 @@ if (byId('picker')) {
     for (const char of chars) text.push(char)
   }
   collect(byId('paper-text'))
-  const form = byId('compose')?.querySelector('form')
+  const form = byId('compose')
   const box = byId('location').closest('.pick') // hidden with its buttons, unless there is something to say
   let target
   function offset(node, index, end) {
@@ -88,9 +88,7 @@ if (byId('picker')) {
     if (window.Highlight) CSS.highlights.set('passage', new Highlight(range))
     byId('picker').hidden = false
     box.classList.remove('told')
-    const before = text.slice(0,a)
-    byId('location').textContent = 'Line ' + (before.filter(c=>c==='\n').length+1) +
-      ', column ' + (a-before.lastIndexOf('\n')) + ' / ' + (b-a) + ' characters'
+    byId('location').textContent = (b-a) + (b-a === 1 ? ' character' : ' characters')
     if (viewer?.dataset.view === 'pdf') {
       pdf.passage = {exact:target.exact, at:a/text.length, focus, el}
       pdf.dispatchEvent(new Event('passage'))
@@ -110,7 +108,7 @@ if (byId('picker')) {
       const [a, b] = found
       target = {start:a, end:b, exact:text.slice(a,b).join('')}
       byId('picker').hidden = false
-      byId('location').textContent = 'Page ' + number + ' / ' + (b-a) + ' characters'
+      byId('location').textContent = 'Page ' + number + ', ' + (b-a) + (b-a === 1 ? ' character' : ' characters')
     } else {
       byId('picker').hidden = true
       byId('location').textContent = found
@@ -122,9 +120,8 @@ if (byId('picker')) {
   function showHash() {
     const match = location.hash.match(/^#range-(\d+)-(\d+)$/)
     if (match) select(Number(match[1]),Number(match[2]),true)
-    if (location.hash.startsWith('#note-')) {
-      const note=byId(location.hash.slice(1))
-      const ref=note?.closest('aside > .note')?.querySelector('a[href^="#range-"]')
+    if (/^#c\d+$/.test(location.hash)) {
+      const ref=byId(location.hash.slice(1))?.querySelector('a[href^="#range-"]')
       const coords=ref?.hash.split('-')
       if (coords) select(Number(coords[1]),Number(coords[2]),false)
     }
@@ -166,7 +163,6 @@ if (byId('picker')) {
   }
   if (form) {
     byId('annotate').onclick = () => {
-      byId('compose').open=true
       for (const k of ['start','end','exact']) form.elements[k].value=target[k]
       byId('selection').hidden=false
       byId('selection').querySelector('blockquote').textContent=target.exact

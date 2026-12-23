@@ -1,16 +1,15 @@
-WITH filters AS (SELECT :uid::int AS viewer,:author::int AS owner,:tag::text AS tag,
+WITH filters AS (SELECT :uid::int AS viewer,:author::int AS owner,:board::text AS board,
  :top::boolean AS top,:cursorId::int AS cursor_id,lower(:q::text) AS term)
-SELECT b.*,coalesce(a.vote,0) AS vote,coalesce(a.vouch,0) AS vouched
-FROM filters f CROSS JOIN board b LEFT JOIN reactions a ON a.entry=b.id AND a.rev=b.rev AND a.actor=f.viewer
-WHERE (CASE WHEN f.owner>0 THEN b.author=f.owner ELSE b.root IS NULL AND b.current END)
-AND (NOT :papers::boolean OR b.edition IS NOT NULL)
-AND (f.tag='' OR EXISTS(SELECT FROM entry_tags et JOIN tags t ON et.tag=t.id
- WHERE et.entry=coalesce(b.root,b.id) AND lower(t.name)=lower(f.tag)))
-AND (NOT :following::boolean OR EXISTS(SELECT FROM entry_tags et JOIN subscriptions s ON et.tag=s.tag
- WHERE et.entry=coalesce(b.root,b.id) AND s.account=f.viewer))
-AND (f.term='' OR strpos(lower(concat_ws(' ',b.title,b.body,b.byline,b.handle,array_to_string(b.tags,' '))),f.term)>0
- OR EXISTS(SELECT FROM editions e WHERE e.id=b.edition AND strpos(lower(e.body),f.term)>0)
- OR EXISTS(SELECT FROM entries sub JOIN revisions r ON r.entry=sub.id AND r.rev=sub.rev
- WHERE sub.root=b.id AND strpos(lower(r.body),f.term)>0))
-AND (f.cursor_id=0 OR (CASE WHEN f.top THEN b.points ELSE 0 END,b.id)<(:cursorScore::int,f.cursor_id))
-ORDER BY CASE WHEN f.top THEN b.points ELSE 0 END DESC,b.id DESC LIMIT 26
+SELECT f.*,coalesce(a.vote,0) AS vote,coalesce(a.vouch,0) AS vouched
+FROM filters x CROSS JOIN feed f LEFT JOIN reactions a ON a.entry=f.id AND a.rev=f.rev AND a.actor=x.viewer
+WHERE (CASE WHEN x.owner>0 THEN f.author=x.owner ELSE f.root IS NULL END)
+AND (x.board='' OR EXISTS(SELECT FROM listings l JOIN boards b ON b.id=l.board
+ WHERE l.entry=coalesce(f.root,f.id) AND b.slug=x.board))
+AND (NOT :following::boolean OR EXISTS(SELECT FROM listings l JOIN subscriptions s ON s.board=l.board
+ WHERE l.entry=coalesce(f.root,f.id) AND s.account=x.viewer))
+AND (x.term='' OR strpos(lower(concat_ws(' ',f.title,f.body,f.byline,f.handle)),x.term)>0
+ OR EXISTS(SELECT FROM editions e WHERE f.root IS NULL AND e.id=f.edition AND strpos(lower(e.body),x.term)>0)
+ OR EXISTS(SELECT FROM entries c JOIN revisions r ON r.entry=c.id AND r.rev=c.rev
+ WHERE c.root=f.id AND strpos(lower(r.body),x.term)>0))
+AND (x.cursor_id=0 OR (CASE WHEN x.top THEN f.points ELSE 0 END,f.id)<(:cursorScore::int,x.cursor_id))
+ORDER BY CASE WHEN x.top THEN f.points ELSE 0 END DESC,f.id DESC LIMIT :size::int

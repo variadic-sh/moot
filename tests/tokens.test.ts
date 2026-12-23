@@ -1,0 +1,100 @@
+import { after, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { required } from '../src/db.ts'
+import { connect, dir, form, json, page, paper, person, pool, prefix, req, signup } from './help.ts'
+
+after(() => pool.end())
+
+test('a token does what it was made for and nothing else', async () => {
+  const http = await signup(prefix + 'owner'),
+    { url, pid } = await paper(await person('author'))
+  const talker = await connect(http, 'comment'),
+    voter = await connect(http, 'vote'),
+    writer = await connect(http, 'draft')
+  assert.equal((await req('/api/me')).status, 401)
+  const me = await json(talker('/api/me'))
+  assert.deepEqual([me.handle, me.token, me.permissions], [prefix + 'owner', 'Lab', ['comment']])
+
+  const body = { body: 'From an agent' }
+  assert.equal((await voter('/api' + url + '/comments', body)).status, 403)
+  const said = await talker('/api' + url + '/comments', body, 'once')
+  assert.equal(said.status, 201)
+  const { id } = await said.json()
+  assert.equal((await json(talker('/api' + url + '/comments', body, 'once'))).id, id)
+  assert.equal((await talker('/api' + url + '/comments', { body: 'Other' }, 'once')).status, 409)
+  assert.match(await page(req(url)), new RegExp('Lab <span>for</span></span>@' + prefix + 'owner'))
+
+  assert.equal((await talker('/api/papers/' + pid + '/vote', { value: 1 })).status, 403)
+  assert.equal((await json(voter('/api/papers/' + pid + '/vote', { value: 1 }))).points, 1)
+  assert.equal((await json(voter('/api' + url + '/vouch', { value: 1 }))).backers, 1)
+  assert.equal((await json(voter('/api/boards/physics/follow', { following: true }))).following, true)
+  assert.equal((await voter('/api/comments/' + id + '/vote', { value: 1 })).status, 403)
+  // A browser's form cannot be sent from somewhere else.
+  assert.equal(
+    (await req('/papers/' + pid + '/vote', form({ value: '1' }), { origin: 'null' })).status,
+    403,
+  )
+
+  const draft = await json(
+    writer('/api/drafts', form({ source: '# Tides\n\nText.', boards: 'Physics' })),
+  )
+  assert.equal(
+    (await writer('/api/drafts/' + draft.id + '/publish', { digest: draft.digest })).status,
+    403,
+  )
+})
+test('an agent publishes only with leave to, under a real name', async () => {
+  const http = await signup(prefix + 'publisher'),
+    agent = await connect(http, 'draft', 'publish')
+  const send = () =>
+    json(agent('/api/drafts', form({ source: '# Tides\n\nText.', boards: ['Physics', 'Oceanography'] })))
+  const early = await send()
+  assert.match(
+    (await json(agent('/api/drafts/' + early.id + '/publish', { digest: early.digest }))).error,
+    /real name/,
+  )
+  await http('/settings', form({ name: 'Wren Example' }))
+  const { id, digest } = await send()
+  assert.equal((await agent('/api/drafts/' + id + '/publish', { digest: early.digest })).status, 409)
+  const { url } = await json(agent('/api/drafts/' + id + '/publish', { digest }))
+  const read = await json(req('/api' + url))
+  assert.deepEqual([read.authors, read.agent, read.digest], ['Wren Example', 'Lab', digest])
+  assert.match(await page(req(url)), /with Lab/)
+  const someone = await connect(await signup(prefix + 'thief'), 'publish')
+  assert.equal(
+    (await someone('/api/drafts/' + early.id + '/publish', { digest: early.digest })).status,
+    404,
+  )
+})
+test('a token stops when it is revoked or expires, and a mistyped one is caught', async () => {
+  const http = await signup(prefix + 'keys'),
+    [one, two] = [await connect(http, 'comment'), await connect(http, 'comment')]
+  const settings = await page(http('/settings'))
+  assert(settings.includes(one.token.slice(-4)) && !settings.includes(one.token))
+  const kept = await required(
+    pool,
+    'SELECT id FROM tokens WHERE tail=$1 ORDER BY id DESC LIMIT 1',
+    one.token.slice(-4),
+  )
+  assert.equal(dir(await http('/tokens/' + kept.id + '/revoke', form({}))), '/settings#tokens')
+  assert.equal((await one('/api/me')).status, 401)
+  assert.equal((await two('/api/me')).status, 200)
+  const last = two.token.at(-1) === 'a' ? 'b' : 'a'
+  assert.equal(
+    (await req('/api/me', undefined, { authorization: 'Bearer ' + two.token.slice(0, -1) + last }))
+      .status,
+    401,
+  )
+  await pool.query("UPDATE tokens SET expires=now()-interval '1 second' WHERE tail=$1", [
+    two.token.slice(-4),
+  ])
+  assert.equal((await two('/api/me')).status, 401)
+  assert.equal(
+    (await http('/tokens', form({ name: 'Lab', permissions: ['everything'], days: '30' }))).status,
+    400,
+  )
+  assert.equal(
+    (await http('/tokens', form({ name: 'Lab', permissions: ['comment'], days: '31' }))).status,
+    400,
+  )
+})

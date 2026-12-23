@@ -1,1 +1,1 @@
-SELECT id,name,proposer,approved FROM tags WHERE id=:id::int FOR UPDATE
+SELECT id,name,slug,proposer,opened FROM boards WHERE id=:id::int FOR UPDATE

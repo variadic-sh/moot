@@ -8,10 +8,8 @@
 .guide section h2{margin-bottom:12px}
 .guide p{margin-block:14px;max-width:64ch;line-height:25px;color:var(--fg)}
 .guide h2+p{margin-top:0}
-.guide article a:not(.button){color:var(--ink);text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:4px}
-.guide article a:not(.button):hover{text-decoration-color:var(--ink);text-decoration-thickness:2px}
 .guide p code{font-size:.88em;white-space:nowrap}
-.caption,.guide p.caption{margin-block:10px 0;font:13px/19px var(--ui);color:var(--muted)}
+.guide p.caption{margin-block:10px 0;font:13px/19px var(--ui);color:var(--muted)}
 .caption code{font-size:12px;color:var(--fg)}
 .guide .caption+p{margin-top:28px}
 
@@ -35,10 +33,10 @@
 .copy:not(.bare,.quiet,.text):hover{background:none;color:var(--ink)}
 .copy svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
 
-.tabs{display:flex;flex-wrap:wrap;min-width:0;margin:14px 0;padding:0;border:0}
+.tabs{flex-wrap:wrap;margin:14px 0}
 .tabs legend,.tabs input{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
 .tabs input{appearance:none;border:0}
-.tabs label{order:-1;margin-bottom:8px;font:500 15px/20px var(--ui)}
+.tabs label{order:-1;margin-bottom:8px}
 .tabs :focus-visible+label{outline:2px solid var(--ink);outline-offset:3px}
 .tabs .choice{display:none;flex:0 0 100%;min-width:0}
 .tabs :checked+label+.choice{display:block}

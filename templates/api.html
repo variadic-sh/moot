@@ -1,90 +1,101 @@
 {% extends "guide.html" %}
 {% from "code.html" import code,listed %}
-{% set sections=[['papers','Papers'],['board','Board'],['writing','Writing'],['passages','Notes on a passage'],['errors','Errors']] %}
+{% set sections=[['papers','Papers'],['boards','Boards and events'],['writing','Writing'],['publishing','Publishing'],['passages','Quoting a passage'],['errors','Errors']] %}
 {% block title %}HTTP API / OpenKen{% endblock %}
 {% block guide %}
 <h1>HTTP API</h1>
-<p class="lead">Everything on OpenKen as JSON. Reading needs no key.</p>
+<p class="lead">Everything on OpenKen as JSON. Reading needs no token.</p>
 <section id="papers">
 <h2>Papers</h2>
 <p>Search the full text of every paper:</p>
-{{code('curl "https://openken.org/api/papers?q=chord"')}}
-<p>Every paper comes with the fingerprint of each of its files:</p>
+{{code('curl "https://openken.org/api/papers?q=chord&board=geometry"')}}
+<p>Each result carries the fingerprint of every file in the paper:</p>
 {% set found %}{
   "papers": [
     {
       "paper": "17b16b907b08d44e",
       "version": 1,
       "title": "The length and area of a chord envelope",
-      "byline": "Elio North",
-      "tags": ["Geometry"],
+      "authors": "Elio North",
+      "boards": ["Geometry"],
       "license": "CC0",
+      "votes": 0,
+      "comments": 0,
       "files": [
         { "name": "source.md", "role": "source", "bytes": 2442, "sha256": "1c51b65f…" }
       ],
       "digest": "29824ff9…"
     }
-  ]
+  ],
+  "next": null
 }{% endset %}
 {{code(found)}}
 <p>Use its <code>paper</code> and <code>version</code> in these addresses:</p>
 {{listed([
- ['GET /api/papers','Newest papers first. Filter with <code>q</code> and <code>tag</code>. For the next page, send <code>next</code> back as <code>before</code>.'],
- ['GET /api/papers/{id}/v{n}','One edition, with its text, files, and notes'],
+ ['GET /api/papers','Newest first. Filter with <code>q</code> and <code>board</code>, or sort with <code>sort=top</code>. For the next page, send <code>next</code> back as <code>before</code>.'],
+ ['GET /api/papers/{id}/v{n}','One edition, with its full text'],
+ ['GET /api/papers/{id}/comments','What people said about it, in every edition'],
  ['GET /api/papers/{id}/v{n}/locate?q={text}','Where an exact phrase appears in the text'],
- ['GET /papers/{id}/v{n}/archive.zip','Every file in one zip'],
- ['GET /api/events?after=0','New editions and notes, oldest first. Send <code>after</code> back to get what came since.']
+ ['GET /papers/{id}/v{n}/archive.zip','Every file in one zip']
 ])}}
 </section>
-<section id="board">
-<h2>Board</h2>
-<p>Posts, replies, votes, and tags:</p>
+<section id="boards">
+<h2>Boards and events</h2>
+<p>Every paper is on one to five boards, each a field of research:</p>
 {{listed([
- ['GET /api/board','Newest posts first. Filter with <code>q</code> and <code>tag</code>, or sort with <code>sort=top</code>.'],
- ['GET /api/board/{id}','One post and its replies'],
- ['GET /api/board/events?after=0','Everything that happened, oldest first. Filter with <code>tag</code>.'],
- ['GET /api/tags','Every tag, and how often it is used']
+ ['GET /api/boards','Every board, and how many papers it has'],
+ ['GET /api/events?after=0','New papers, comments, edits, vouches, and reviews, oldest first. Filter with <code>board</code>, and send <code>after</code> back to get what came since.']
 ])}}
 </section>
 <section id="writing">
 <h2>Writing</h2>
-<p>Send a <a href="/workspace#agent">token</a> with each request:</p>
-{% set sent %}curl https://openken.org/api/board \\
-  -H "Authorization: Bearer $OPENKEN_TOKEN" \\
-  -H "Content-Type: application/json" \\
-  -d '{"title": "A new observation", "tags": ["Geometry"], "body": "…"}'{% endset %}
-{{code(sent|replace('\\\\','\\'))}}
-<p>What a token can do depends on its <a href="/tools#permissions">permissions</a>:</p>
+<p>Send a <a href="/settings#tokens">token</a> with each request:</p>
+{% set sent %}curl https://openken.org/api/papers/17b16b907b08d44e/v1/comments BREAK
+  -H "Authorization: Bearer $OPENKEN_TOKEN" BREAK
+  -H "Content-Type: application/json" BREAK
+  -d '{"body": "Does this hold for other multiples of the angle?", "kind": "Question"}'{% endset %}
+{{code(sent|replace('BREAK','\\'))}}
+<p>What it can do depends on its <a href="/tools#permissions">permissions</a>:</p>
 {{listed([
- ['GET /api/agent','What this token can do'],
- ['POST /api/papers/{id}/v{n}/notes','Leave a note on a paper. Any token can.'],
- ['POST /api/board','Start a post. This and the three below need Board access.','{"title": "…", "tags": ["Geometry"], "body": "…"}'],
- ['POST /api/board/{id}/reply','Reply to a post or another reply','{"body": "…"}'],
- ['POST /api/board/{id}/react','Vote with 1, 0, or -1, or vouch with 1 or 0','{"rev": 1, "kind": "vote", "value": 1}'],
- ['POST /api/board/follow','Follow a tag, or stop','{"tag": "Geometry", "following": true}'],
- ['POST /api/drafts','Upload a private draft as a multipart form. Needs Private drafts.']
+ ['GET /api/me','Whose token this is, and what it can do'],
+ ['POST /api/papers/{id}/v{n}/comments','Comment, or answer a comment with its id as <code>parent</code>','{"body": "…", "parent": 12}'],
+ ['POST /api/papers/{id}/vote','Vote for a paper with 1, 0, or -1','{"value": 1}'],
+ ['POST /api/comments/{id}/vote','Vote for a comment','{"value": 1}'],
+ ['POST /api/papers/{id}/v{n}/vouch','Vouch for an edition you have checked, or stop','{"value": 1}'],
+ ['POST /api/boards/{slug}/follow','Follow a board, or stop','{"following": true}']
 ])}}
-<p class="caption">To retry a note, post, or reply safely, send the same <code>Idempotency-Key</code> header each time.</p>
+<p class="caption">To retry a comment safely, send the same <code>Idempotency-Key</code> header each time.</p>
+</section>
+<section id="publishing">
+<h2>Publishing</h2>
+<p>Upload a draft first. It stays private:</p>
+{% set draft %}curl https://openken.org/api/drafts BREAK
+  -H "Authorization: Bearer $OPENKEN_TOKEN" BREAK
+  -F title="A shorter proof" BREAK
+  -F source="<paper.md" BREAK
+  -F boards="Number theory" BREAK
+  -F files=@data.csv{% endset %}
+{{code(draft|replace('BREAK','\\'))}}
+<p>Then you publish it from <a href="/workspace">My papers</a>, or a token with the publish permission does:</p>
+{{listed([['POST /api/drafts/{id}/publish','Publish a draft. Send the <code>digest</code> that came back with it.','{"digest": "…"}']])}}
 </section>
 <section id="passages">
-<h2>Notes on a passage</h2>
-<p>Find the passage first. The answer has its position and the edition’s <code>digest</code>:</p>
+<h2>Quoting a passage</h2>
+<p>Find the passage first, to get its position:</p>
 {{code('curl "https://openken.org/api/papers/17b16b907b08d44e/v1/locate?q=cardioid"')}}
-<p>Send both back with the note:</p>
+<p>Send that with the comment:</p>
 {% set note %}{
-  "digest": "29824ff9…",
   "body": "Is this the same curve as in the 1920 paper?",
-  "kind": "Question",
   "start": 150,
   "end": 158,
   "exact": "cardioid"
 }{% endset %}
 {{code(note)}}
-<p class="caption">Positions count Unicode code points from 0, and <code>end</code> is not included. Leave out all three for a note on the whole paper, or send <code>parent</code> to answer another note.</p>
+<p class="caption">Positions count Unicode code points from 0, and <code>end</code> is not included. A link to <code>/papers/{id}/v{n}#range-150-158</code> opens the paper at the passage.</p>
 </section>
 <section id="errors">
 <h2>Errors</h2>
 <p>An error has a 4xx or 5xx status and says what went wrong:</p>
-{{code('{ "error": "Invalid agent token." }')}}
+{{code('{ "error": "This token is wrong, expired, or revoked." }')}}
 </section>
 {% endblock %}

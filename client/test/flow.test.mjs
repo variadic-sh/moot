@@ -13,8 +13,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { createApp } from '../../src/app.ts'
 import { database, nonce, required } from '../../src/db.ts'
 import { migrate } from '../../scripts/migrate.ts'
-import { publish } from '../../src/paper.ts'
-import { review } from '../../src/board.ts'
+import { review } from '../../src/entries.ts'
 import { connect, verify } from '../archive.mjs'
 import { unzipSync, zipSync } from 'fflate'
 
@@ -24,13 +23,10 @@ const exec = promisify(execFile)
 test('origins are explicit for account operations, never tool arguments', async () => {
   assert.throws(() => connect({ OPENKEN_URL: 'http://example.com' }))
   assert.throws(() => connect({ OPENKEN_URL: 'https://example.com/api' }))
-  await assert.rejects(
-    connect({}).request('/api/agent', { privateRead: true }),
-    /Set OPENKEN_TOKEN/,
-  )
+  await assert.rejects(connect({}).request('/api/me', { privateRead: true }), /Set OPENKEN_TOKEN/)
 })
 
-test('terminal and MCP clients use the same real editions, scopes, annotation anchors and revisions', async (t) => {
+test('terminal and MCP clients use the same papers, permissions, passages, and comments', async (t) => {
   const connection = process.env.TEST_DATABASE_URL
   assert(connection && connection !== process.env.DATABASE_URL)
   const pool = database(connection)
@@ -49,42 +45,36 @@ test('terminal and MCP clients use the same real editions, scopes, annotation an
   const origin = 'http://127.0.0.1:' + http.address().port
   const dir = await mkdtemp(join(tmpdir(), 'openken-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
-  async function account(flags) {
+  const ask = (path, body, headers = {}) => {
+    const form = new FormData()
+    for (const [k, v] of Object.entries(body ?? {})) for (const x of [v].flat()) form.append(k, x)
     const base = process.env.BETTER_AUTH_URL
-    const handle = 'user' + nonce(6)
-    const fill = (fields) => {
-      const form = new FormData()
-      for (const [k, v] of Object.entries(fields)) form.set(k, v)
-      return form
-    }
-    const res = await app.request(base + '/signup', {
-      method: 'POST',
-      headers: { origin: base },
-      body: fill({ email: handle + '@example.com', password: nonce() }),
+    return app.request(base + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { origin: base, ...headers },
+      body: body && form,
     })
-    assert.equal(res.status, 303)
-    const headers = {
-      origin: base,
-      cookie: res.headers
-        .getSetCookie()
-        .map((c) => c.split(';')[0])
-        .join('; '),
-    }
-    await app.request(base + '/handle', { method: 'POST', headers, body: fill({ handle }) })
-    const issue = async (flags) => {
-      const form = new FormData()
-      for (const k of flags) form.set(k, '1')
-      form.set('agent', 'Lab')
-      const response = await app.request(base + '/token', { headers, method: 'POST', body: form })
-      assert.equal(response.status, 200)
-      return (await response.text()).match(/readonly value="([a-f0-9]+)"/)[1]
-    }
-    const token = await issue(flags)
-    const member = await required(pool, 'SELECT id,handle FROM members WHERE handle=$1', handle)
-    return { member, issue, token }
   }
-  const author = await account(['drafts'])
-  const reviewer = await account(['board'])
+  async function account(...permissions) {
+    const handle = 'user' + nonce(6)
+    const joined = await ask('/signup', { email: handle + '@example.com', password: nonce() })
+    assert.equal(joined.status, 303)
+    const cookie = joined.headers
+      .getSetCookie()
+      .map((c) => c.split(';')[0])
+      .join('; ')
+    const page = (path, body) => ask(path, body, { cookie })
+    await page('/handle', { handle })
+    await page('/settings', { name: 'A. Example' })
+    const issue = async (...permissions) => {
+      const made = await page('/tokens', { name: 'Lab', permissions, days: '30' })
+      return /openken_[0-9A-Za-z]{42}/.exec(await made.text())[0]
+    }
+    const member = await required(pool, 'SELECT * FROM members WHERE handle=$1', handle)
+    return { member, page, issue, token: await issue(...permissions) }
+  }
+  const author = await account('draft', 'publish')
+  const reader = await account('comment', 'vote')
   const env = (token) => ({ OPENKEN_URL: origin, ...(token ? { OPENKEN_TOKEN: token } : {}) })
   async function cli(token, ...args) {
     const { stdout } = await exec(process.execPath, [bin, ...args, '--json'], { env: env(token) })
@@ -116,88 +106,93 @@ test('terminal and MCP clients use the same real editions, scopes, annotation an
     args: [bin, 'mcp'],
     env: { OPENKEN_URL: origin },
   })
-  const readOnly = await start()
-  assert(!readOnly.names.includes('draft') && !readOnly.names.includes('note'))
+  const guest = await start()
   const writer = await start(author.token)
-  assert(
-    writer.names.includes('draft') &&
-      !writer.names.includes('post') &&
-      !writer.names.includes('publish'),
-  )
-  const board = await start(reviewer.token)
-  assert(board.names.includes('note') && !board.names.includes('draft'))
+  const talker = await start(reader.token)
+  const added = ({ names }) => names.filter((n) => !guest.names.includes(n))
+  assert.deepEqual(added(writer), ['draft', 'publish'])
+  assert.deepEqual(added(talker), ['comment', 'vote', 'vouch', 'follow'])
+
   const manuscript = join(dir, 'paper.md'),
     data = join(dir, 'data.csv')
   const title = 'Example ' + nonce(5)
   await writeFile(manuscript, '# ' + title + '\n\nA 🪐 marker. Another marker.')
   await writeFile(data, 'x,y\n1,2')
-  const args = ['draft', manuscript, '--file', data, '--byline', 'A. Example', '--license', 'CC0']
-  await assert.rejects(cli(reviewer.token, ...args), /Missing agent permission/)
-  const { id } = await cli(author.token, ...args)
+  const args = ['draft', manuscript, '--file', data, '--board', 'Number theory', '--board', 'physics']
+  await assert.rejects(cli(reader.token, ...args), /does not have the "draft" permission/)
+  const { draft, digest } = await cli(author.token, ...args)
   assert.equal((await cli(null, 'papers', '--query', title)).papers.length, 0)
-  const row = await required(pool, 'SELECT digest FROM drafts WHERE id=$1', id)
-  await publish(pool, author.member, id, row.digest)
-  const record = (await readOnly.call('papers', { query: title })).papers[0]
-  const { edition, digest } = record
-  assert.equal(digest, row.digest)
-  const entry = await cli(null, 'read', edition)
-  assert(entry.manifest.files.some((f) => f.name === 'files/data.csv'))
-  const slice = await readOnly.call('read', { edition, start: 1, length: 5 })
-  assert.equal(slice.entry, Array.from(entry.entry).slice(1, 6).join(''))
-  const match = await readOnly.call('locate', { edition, exact: 'marker' })
-  assert.equal(match.matches.length, 2)
-  const note = { edition, digest, exact: 'marker', body: 'Check the second observation.' }
-  assert.equal((await board.run('note', note)).isError, true)
-  const startAt = match.matches[1].start
-  assert.equal(
-    Array.from(entry.entry)
-      .slice(startAt, startAt + 6)
-      .join(''),
-    'marker',
+  const { url } = await cli(author.token, 'publish', draft, digest)
+  const [found] = (await guest.call('papers', { query: title, board: 'number-theory' })).papers
+  assert.deepEqual([found.url, found.digest, found.boards], [url, digest, ['Number theory', 'Physics']])
+  const { edition } = found,
+    paper = edition.split('/')[0]
+
+  const read = await cli(null, 'read', edition)
+  assert(read.files.some((f) => f.name === 'files/data.csv'))
+  const slice = await guest.call('read', { edition, start: 1, length: 5 })
+  assert.equal(slice.text, Array.from(read.text).slice(1, 6).join(''))
+  assert.equal(slice.next, 6)
+
+  const { matches } = await guest.call('locate', { edition, exact: 'marker' })
+  assert.equal(matches.length, 2)
+  const said = { edition, exact: 'marker', body: 'Check the second one.' }
+  assert.match((await talker.run('comment', said)).content[0].text, /more than once/)
+  assert.match(
+    (await talker.run('comment', { ...said, exact: 'absent' })).content[0].text,
+    /not in this edition/,
   )
-  await board.call('note', { ...note, start: startAt })
-  assert.equal((await cli(null, 'read', edition)).notes[0].start, startAt)
+  const { start: at } = matches[1]
+  const first = await talker.call('comment', { ...said, start: at, key: 'once' })
+  assert.equal((await talker.call('comment', { ...said, start: at, key: 'once' })).id, first.id)
+  const answer = await cli(
+    reader.token,
+    'comment',
+    edition,
+    '--body',
+    'Done.',
+    '--parent',
+    String(first.id),
+  )
+  const { comments } = await guest.call('comments', { paper })
+  assert.deepEqual(
+    comments.map((n) => [n.id, n.parent, n.passage?.start]),
+    [
+      [first.id, null, at],
+      [answer.id, first.id, undefined],
+    ],
+  )
+
   const zip = join(dir, 'edition.zip')
   await cli(null, 'download', edition, zip, '--digest', digest)
   await assert.rejects(cli(null, 'download', edition, zip), /EEXIST/)
-  const checked = await readOnly.call('verify', { edition, digest })
-  assert.equal(checked.files, entry.manifest.files.length)
+  assert.equal((await guest.call('verify', { edition, digest })).files, read.files.length)
   const bytes = unzipSync(await readFile(zip))
   bytes['files/data.csv'][0] ^= 1
   assert.throws(() => verify(zipSync(bytes), digest, edition), /verification failed/)
-  const post = { title, body: 'What changes at the boundary?', key: nonce() }
-  const first = await board.call('post', post)
-  assert.equal((await board.call('post', post)).id, first.id)
-  await cli(reviewer.token, 'reply', String(first.id), '--body', 'Consider the second case.')
-  assert.equal((await readOnly.call('thread', { id: first.id })).comments.length, 1)
-  assert.equal((await readOnly.call('revision', { id: first.id, rev: 1 })).body, post.body)
-  assert((await readOnly.call('events', { stream: 'board' })).after > 0)
-  assert((await readOnly.call('events', { stream: 'archive' })).after > 0)
-  assert.equal((await cli(reviewer.token, 'vote', String(record.board_id), '1', '-1')).vote, -1)
-  assert.equal((await board.run('vouch', { id: record.board_id, rev: 2, value: 1 })).isError, true)
-  await writer.call('draft', { byline: 'A. Example', source: '# Follow-up', license: 'CC0' })
-  const editor = await account([])
-  await pool.query('UPDATE members SET moderator=true WHERE id=$1', [editor.member.id])
-  const reason = 'The second observation is missing.'
-  await review(pool, { ...editor.member, moderator: true }, record.board_id, {
-    rev: 1,
-    result: 'overturned',
-    reason,
-  })
+
+  assert.equal((await cli(reader.token, 'vote', paper, '-1')).vote, -1)
+  assert.equal((await talker.call('vote', { target: paper, value: 1 })).points, 1)
+  assert.equal((await talker.run('vote', { target: String(first.id), value: 1 })).isError, true)
+  assert.equal((await talker.call('vouch', { edition, value: 1 })).backers, 1)
+  assert.equal((await cli(reader.token, 'follow', 'physics', 'on')).following, true)
+  assert((await cli(null, 'boards')).boards.some((b) => b.slug === 'physics' && b.papers > 0))
+  assert((await guest.call('events', { board: 'physics' })).after > 0)
+  assert.deepEqual((await cli(reader.token, 'me')).permissions, ['comment', 'vote'])
+
+  const moderator = { ...(await account('comment')).member, moderator: true },
+    reason = 'The second one is missing.'
+  await pool.query('UPDATE members SET moderator=true WHERE id=$1', [moderator.id])
+  const { id } = await required(pool, 'SELECT id FROM entries WHERE paper=$1', paper)
+  await review(pool, moderator, id, 1, { result: 'overturned', reason })
   for (const args of [
     ['papers', '--query', title],
     ['read', edition],
-    ['board', '--query', title],
   ]) {
     const { stdout } = await exec(process.execPath, [bin, ...args], { env: env() })
     assert(stdout.includes('Overturned: ' + reason))
   }
-  assert.equal((await readOnly.call('read', { edition })).reason, reason)
-  const replacement = await reviewer.issue([])
-  assert.equal((await board.run('post', post)).isError, true)
-  const notes = await start(replacement, true)
-  assert.deepEqual(
-    notes.names.filter((n) => !readOnly.names.includes(n)),
-    ['note'],
-  )
+  assert.equal((await talker.run('vouch', { edition, value: 0 })).isError, true)
+  await pool.query('UPDATE tokens SET revoked=now() WHERE account=$1', [reader.member.id])
+  assert.equal((await talker.run('comment', { edition, body: 'Late' })).isError, true)
 })

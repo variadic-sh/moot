@@ -1,23 +1,12 @@
 import type { Hono } from 'hono'
 import type { Pool } from 'pg'
-import { member, agent } from './accounts.ts'
-import {
-  ballot,
-  comments,
-  edit,
-  entry,
-  feed,
-  follow,
-  message,
-  nominate,
-  react,
-  review,
-  tags,
-  type Fields,
-} from './board.ts'
+import { member } from './accounts.ts'
+import { agent, permissions } from './tokens.ts'
+import { ballot, boards, disciplines, follow, grouped, suggest } from './boards.ts'
+import { edit, entry, feed, place, review, vote, type Fields } from './entries.ts'
+import { hand, show } from './files.ts'
 import { view, url, type Env, type Ctx } from './views.ts'
 import { integer, first, required, rows, check } from './db.ts'
-import { draft } from './paper.ts'
 
 export async function fields(c: Ctx): Promise<Fields> {
   if (c.req.header('content-type')?.startsWith('application/json')) {
@@ -25,225 +14,211 @@ export async function fields(c: Ctx): Promise<Fields> {
     check(obj && typeof obj === 'object' && !Array.isArray(obj), 'Expected JSON.')
     return obj as Fields
   }
-  const form = await c.req.formData()
-  return { ...Object.fromEntries(form), ...(form.has('tags') ? { tags: form.getAll('tags') } : {}) }
+  return Object.fromEntries(await c.req.formData())
 }
 export const isApi = (c: Ctx) => c.req.path.startsWith('/api/')
-const responseJson = (c: Ctx) => isApi(c) || c.req.header('accept') === 'application/json'
-const location = (id: number, root?: number | null) =>
-  root ? '/posts/' + root + '?at=' + id + '#c' + id : '/posts/' + id
+// A page's script asks for JSON where its form would load a page.
+export const answered = (c: Ctx) => isApi(c) || c.req.header('accept') === 'application/json'
+export const choice = (c: Ctx, value: unknown) =>
+  isApi(c) ? value : ['1', '0', '-1'].includes(String(value)) ? Number(value) : undefined
 const num = (c: Ctx) => integer(c.req.param('id'))
+
+// What happened to one revision of an entry, and who stood behind it.
+export async function history(c: Ctx, pool: Pool, id: number, rev: number) {
+  const user = c.get('member'),
+    post = await entry(pool, id)
+  const version = await required(
+    pool,
+    `SELECT r.*,coalesce(d.result,0) result,d.reason FROM revisions r
+     LEFT JOIN decisions d USING(entry,rev) WHERE entry=$1 AND rev=$2`,
+    id,
+    rev,
+  )
+  const actions = await rows(
+    pool,
+    `SELECT a.*,m.handle FROM activity a JOIN members m ON m.id=a.actor
+    WHERE entry=$1 AND rev=$2 AND kind IN ('paper','comment','edit','vouch','review') ORDER BY id DESC LIMIT 100`,
+    id,
+    rev,
+  )
+  const supporters = await rows(
+    pool,
+    `SELECT m.handle FROM reactions a JOIN members m ON m.id=a.actor
+    WHERE entry=$1 AND rev=$2 AND vouch=1 ORDER BY handle`,
+    id,
+    rev,
+  )
+  const took = await first(
+    pool,
+    'SELECT FROM reactions WHERE entry=$1 AND rev=$2 AND actor=$3 AND (vote<>0 OR vouch<>0)',
+    ...[id, rev, user?.id ?? 0],
+  )
+  return view(c, 'history', {
+    post,
+    version,
+    actions,
+    supporters,
+    reviewing: user?.moderator && user.id !== post.author && !took,
+  })
+}
 export function forum(app: Hono<Env>, pool: Pool) {
   const viewer = (c: Ctx) => c.get('member')?.id ?? 0
-  app.get('/welcome', (c) => c.redirect('/', 301))
   // A token is for the site that made it, so a copy of OpenKen has to name itself.
   const { origin } = new URL(process.env.BETTER_AUTH_URL!)
-  for (const [path, name] of [['/tools', 'clients'], ['/api', 'api'], ['/about', 'about']])
-    app.get(path, (c) => view(c, name, { elsewhere: origin === 'https://openken.org' ? '' : origin }))
-  app.get('/tags', async (c) => {
-    const all = await tags(pool, viewer(c))
-    return view(c, 'tags', { tags: all, pending: all.filter((t) => !t.approved) })
+  for (const [path, name] of [
+    ['/tools', 'clients'],
+    ['/api', 'api'],
+    ['/about', 'about'],
+  ])
+    app.get(path, (c) =>
+      view(c, name, { permissions, elsewhere: origin === 'https://openken.org' ? '' : origin }),
+    )
+
+  app.get('/boards', async (c) => {
+    const all = await boards(pool, viewer(c))
+    return view(c, 'boards', {
+      groups: grouped(all),
+      suggested: all.filter((b) => !b.opened),
+      disciplines,
+    })
   })
-  app.get('/api/tags', async (c) => c.json({ tags: await tags(pool) }))
-  app.post('/tags', async (c) => {
-    const id = await nominate(pool, member(c).id, await fields(c))
-    return c.redirect('/tags#tag-' + id, 303)
+  app.get('/api/boards', async (c) =>
+    c.json({
+      boards: (await boards(pool))
+        .filter((b) => b.opened)
+        .map(({ slug, name, field, papers }) => ({ slug, name, field, papers })),
+    }),
+  )
+  app.post('/boards', async (c) => {
+    const id = await suggest(pool, member(c).id, await fields(c))
+    return c.redirect('/boards#suggested-' + id, 303)
   })
-  app.post('/tags/:id/vote', async (c) => {
-    const { value } = await fields(c)
-    check(typeof value === 'string' && ['1', '0', '-1'].includes(value), 'Invalid ballot.')
-    await ballot(pool, num(c), member(c).id, Number(value))
-    return c.redirect('/tags#tag-' + num(c), 303)
+  app.post('/boards/suggested/:id/vote', async (c) => {
+    const { opened } = await ballot(
+      pool,
+      num(c),
+      member(c),
+      choice(c, (await fields(c)).value) as number,
+    )
+    return c.redirect('/boards' + (opened ? '' : '#suggested-' + num(c)), 303)
   })
-  app.on('GET', ['/', '/board', '/archive', '/people/:handle', '/api/board'], async (c) => {
+  app.on('POST', ['/boards/:slug/follow', '/api/boards/:slug/follow'], async (c) => {
+    const user = isApi(c) ? await agent(c, pool, 'vote') : member(c),
+      data = await fields(c)
+    const state = isApi(c) ? data.following : data.state === '1'
+    const result = await follow(pool, user.id, c.req.param('slug'), state)
+    return answered(c) ? c.json(result) : c.redirect('/boards/' + c.req.param('slug'), 303)
+  })
+
+  app.on('GET', ['/', '/papers', '/boards/:slug', '/people/:handle'], async (c) => {
     const uid = viewer(c),
-      args = c.req.query()
-    const papers_only = c.req.path === '/archive' || args.type === 'paper'
-    if (isApi(c))
-      return c.json(
-        await feed(pool, args, args.following === '1' ? (await agent(c, pool)).id : 0, papers_only),
-      )
+      args = c.req.query(),
+      slug = c.req.param('slug'),
+      all = await boards(pool, uid)
     if (args.following === '1') member(c)
+    const board = slug && all.find((b) => b.slug === slug && b.opened)
+    check(board || !slug, 'There is no board at this address.', 404)
     const person = c.req.param('handle')
       ? await required(
           pool,
-          'SELECT id,handle,score FROM members WHERE lower(handle)=lower($1)',
+          'SELECT id,handle,name,reputation FROM members WHERE lower(handle)=lower($1)',
           c.req.param('handle'),
         )
       : null
-    const { items, next } = await feed(pool, args, uid, papers_only, person?.id)
-    const recent = await rows(
-      pool,
-      'SELECT * FROM board WHERE root IS NOT NULL ORDER BY id DESC LIMIT 4',
-    )
+    const { items, next } = await feed(pool, { ...args, board: slug }, uid, person?.id)
+    const recent = await rows(pool, 'SELECT * FROM feed WHERE root IS NOT NULL ORDER BY id DESC LIMIT 4')
     const ledger =
       person && uid === person.id
         ? await rows(
             pool,
-            `SELECT k.delta,a.entry,a.rev,r.title,r.body FROM karma_log k
-    JOIN activity a ON k.event=a.id JOIN revisions r ON r.entry=a.entry AND r.rev=a.rev
-    WHERE k.account=$1 ORDER BY k.event DESC LIMIT 15`,
+            `SELECT k.delta,a.rev,f.id,f.root,f.paper,coalesce(f.thread_title,f.title) AS title FROM reputation_log k
+    JOIN activity a ON k.event=a.id JOIN feed f ON f.id=a.entry WHERE k.account=$1 ORDER BY k.event DESC LIMIT 15`,
             uid,
           )
         : []
+    // Beside the feed: the boards someone follows, or else the ones with the most papers.
+    const followed = all.filter((b) => b.following)
+    const busiest = all.filter((b) => b.papers).sort((a, b) => b.papers - a.papers)
     return view(c, 'index', {
-      front: c.req.path === '/' && !uid && !['q', 'tag', 'following', 'before'].some((k) => args[k]),
+      front: c.req.path === '/' && !uid && !args.q && !args.before,
       items,
       person,
-      papers_only,
+      board,
       ledger,
       recent,
-      tags: (await tags(pool, uid)).filter((t) => t.approved),
-      more_url: next ? url(c.req.path, { ...args, ...next }) : null,
+      groups: grouped(all),
+      beside: followed.length ? followed : busiest.slice(0, 8),
+      following: !!followed.length,
+      more_url: next ? url(c.req.path, { ...args, before: next }) : null,
     })
   })
-  app.get('/api/board/events', async (c) => {
+  for (const path of ['/board', '/archive'])
+    app.get(path, (c) => c.redirect(url('/papers', c.req.query()), 301))
+
+  app.get('/api/events', async (c) => {
     const after = integer(c.req.query('after') || 0)
     const events = await rows(
       pool,
-      `SELECT a.*,m.handle,b.tags FROM activity a JOIN members m ON m.id=a.actor
-   JOIN board b ON b.id=a.entry WHERE a.id>$1 AND ($2='' OR $2=ANY(b.tags)) ORDER BY a.id LIMIT 100`,
+      `SELECT a.id,a.kind,a.created,m.handle,a.agent,a.data,v.paper,
+  CASE WHEN e.root IS NULL THEN a.rev ELSE v.number END AS version,CASE WHEN e.root IS NOT NULL THEN e.id END AS comment
+  FROM activity a JOIN members m ON m.id=a.actor JOIN entries e ON e.id=a.entry JOIN editions v ON v.id=e.edition
+  WHERE a.id>$1 AND a.kind<>'vote' AND ($2='' OR EXISTS(SELECT FROM listings l JOIN boards b ON b.id=l.board
+   WHERE l.entry=coalesce(e.root,e.id) AND b.slug=$2)) ORDER BY a.id LIMIT 100`,
       after,
-      c.req.query('tag') || c.req.query('topic') || '',
+      c.req.query('board') || '',
     )
     return c.json({ events, after: events.at(-1)?.id ?? after })
   })
-  app.get('/api/board/:id', async (c) => {
-    const post = await entry(pool, num(c))
-    return c.json({
-      entry: post,
-      ...(await comments(pool, post.root || num(c), integer(c.req.query('after') || 0))),
+
+  app.get('/comments', async (c) => {
+    const list = await rows(
+      pool,
+      `SELECT * FROM feed WHERE root IS NOT NULL AND ($1='' OR kind=$1) AND id<$2 ORDER BY id DESC LIMIT 51`,
+      c.req.query('kind') || '',
+      integer(c.req.query('before') || 2147483647),
+    )
+    return view(c, 'comments', {
+      comments: list.slice(0, 50),
+      more: list.length > 50 ? list[49].id : null,
     })
   })
-  app.get('/posts/:id', async (c) => {
-    const uid = viewer(c),
-      post = await entry(pool, num(c), uid)
-    if (post.root) return c.redirect(location(num(c), post.root))
-    const at = c.req.query('at')
-    // A link to one reply opens with the replies leading up to it.
-    const earlier = 'SELECT id FROM entries WHERE root=$1 AND id<$2 ORDER BY id DESC OFFSET 24 LIMIT 1'
-    const after = at
-      ? ((await first(pool, earlier, num(c), integer(at)))?.id ?? 0)
-      : integer(c.req.query('after') || 0)
-    const page = await comments(pool, num(c), after, uid)
-    const followed = (await tags(pool, uid)).filter((t) => t.following).map((t) => t.name)
-    const related = await rows(
-      pool,
-      `SELECT id,title FROM board WHERE root IS NULL AND current
-    AND id<>$1 AND tags && $2::text[] ORDER BY id DESC LIMIT 4`,
-      num(c),
-      post.tags,
-    )
-    return view(c, 'thread', {
-      post,
-      comments: page.comments,
-      more: page.next,
-      after,
-      related,
-      followed,
-      admin: c.get('member')?.moderator,
-    })
+  const comment = '/comments/:id{[0-9]+}'
+  const written = async (c: Ctx) => {
+    const post = await entry(pool, num(c), viewer(c))
+    check(post.root, 'Nothing is at this address.', 404)
+    return post
+  }
+  app.get(comment, async (c) => {
+    await written(c)
+    return c.redirect(await place(pool, num(c)), 303)
   })
-  app.on('GET', ['/posts/:id/history', '/api/board/:id/revisions/:rev'], async (c) => {
-    const id = num(c),
-      post = await entry(pool, id)
-    const rev = integer(c.req.param('rev') || c.req.query('rev') || post.rev)
-    const version = await required(
-      pool,
-      `SELECT r.*,coalesce(d.result,0) result,d.reason FROM revisions r
-     LEFT JOIN decisions d USING(entry,rev) WHERE entry=$1 AND rev=$2`,
-      id,
-      rev,
-    )
-    if (isApi(c)) return c.json(version)
-    const actions = await rows(
-      pool,
-      `SELECT a.*,m.handle FROM activity a JOIN members m ON m.id=a.actor
-    WHERE entry=$1 AND rev=$2 AND kind IN ('paper','post','comment','edit','vouch','review') ORDER BY id DESC LIMIT 100`,
-      id,
-      rev,
-    )
-    const supporters = await rows(
-      pool,
-      `SELECT m.handle FROM reactions a JOIN members m ON m.id=a.actor
-    WHERE entry=$1 AND rev=$2 AND vouch=1 ORDER BY handle`,
-      id,
-      rev,
-    )
-    const prior =
-      rev !== post.rev && c.get('member')?.moderator && viewer(c) !== post.author
-        ? {
-            ...version,
-            id,
-            ...(await first(
-              pool,
-              'SELECT vote,vouch AS vouched FROM reactions WHERE entry=$1 AND rev=$2 AND actor=$3',
-              id,
-              rev,
-              viewer(c),
-            )),
-          }
-        : null
-    return view(c, 'history', { post, version, actions, supporters, prior })
+  app.on('GET', [comment + '/evidence', comment + '/evidence/image'], async (c) => {
+    const { evidence } = await required(pool, 'SELECT evidence FROM entries WHERE id=$1', num(c))
+    return c.req.path.endsWith('/image') ? show(c, pool, evidence) : hand(c, pool, evidence)
   })
-  app.on('GET', ['/compose', '/posts/:id/edit'], async (c) => {
-    const user = member(c),
-      post = c.req.param('id') ? await entry(pool, num(c)) : null
-    if (post)
-      check(post.author === user.id && !post.note && !post.edition && !post.result, 'Not editable.', 403)
-    return view(c, 'compose', { post, tags: (await tags(pool)).filter((t) => t.approved) })
+  app.get(comment + '/history', async (c) => {
+    const { rev } = await written(c)
+    return history(c, pool, num(c), integer(c.req.query('rev') || rev))
   })
-  app.on('POST', ['/compose', '/posts/:id/reply', '/api/board', '/api/board/:id/reply'], async (c) => {
-    const user = isApi(c) ? await agent(c, pool) : member(c),
-      data = await fields(c)
-    const id = await message(
-      pool,
-      user,
-      data,
-      c.req.param('id') ? num(c) : undefined,
-      isApi(c) ? c.req.header('Idempotency-Key') : data.nonce,
-    )
-    const url = location(id, (await entry(pool, id)).root)
-    return isApi(c) ? c.json({ id, url }, 201) : c.redirect(url, 303)
+  app.get(comment + '/edit', async (c) => {
+    const post = await written(c)
+    check(post.author === member(c).id && !post.result, 'You can edit your own comments.', 403)
+    return view(c, 'comment', { post })
   })
-  app.post('/posts/:id/edit', async (c) => {
+  app.post(comment + '/edit', async (c) => {
     await edit(pool, member(c), num(c), await fields(c))
-    return c.redirect('/posts/' + num(c), 303)
+    return c.redirect('/comments/' + num(c), 303)
   })
-  app.on('POST', ['/posts/:id/react', '/api/board/:id/react'], async (c) => {
-    const user = isApi(c) ? await agent(c, pool) : member(c),
-      data = await fields(c)
-    if (!isApi(c)) {
-      check(typeof data.value === 'string' && ['1', '0', '-1'].includes(data.value), 'Invalid reaction.')
-      data.value = Number(data.value)
-    }
-    const saved = await react(pool, user, num(c), data)
-    return responseJson(c) ? c.json(saved) : c.redirect('/posts/' + num(c), 303)
+  app.on('POST', [comment + '/vote', '/api' + comment + '/vote'], async (c) => {
+    const user = isApi(c) ? await agent(c, pool, 'vote') : member(c)
+    await written(c)
+    const saved = await vote(pool, user, num(c), choice(c, (await fields(c)).value))
+    return answered(c) ? c.json(saved) : c.redirect('/comments/' + num(c), 303)
   })
-  app.on('POST', ['/posts/:id/review', '/posts/:id/revisions/:rev/review'], async (c) => {
-    const prior = c.req.param('rev')
-    await review(pool, member(c), num(c), await fields(c), prior ? integer(prior) : undefined)
-    return c.redirect('/posts/' + num(c) + (prior ? '/history?rev=' + prior : ''), 303)
-  })
-  app.post('/posts/:id/draft', async (c) => {
-    const user = member(c),
-      post = await entry(pool, num(c)),
-      data = new FormData()
-    check(post.author === user.id && !post.edition, 'Not your post.', 403)
-    check(post.rev === integer((await fields(c)).rev), 'Stale revision.', 409)
-    data.set('source', post.body)
-    data.set('title', post.title || post.thread_title || '')
-    data.set('byline', user.handle)
-    data.set('license', 'All rights reserved')
-    for (const tag of post.tags ?? []) if (tag) data.append('tags', tag)
-    const id = await draft(pool, user, data, undefined, { discussion: '/posts/' + post.id })
-    return c.redirect('/drafts/' + id, 303)
-  })
-  app.on('POST', ['/follow', '/api/board/follow'], async (c) => {
-    const user = isApi(c) ? await agent(c, pool) : member(c),
-      data = await fields(c)
-    const name = data.tag ?? data.topic
-    const result = await follow(pool, user.id, name, isApi(c) ? data.following : data.state === '1')
-    return responseJson(c) ? c.json(result) : c.redirect(url('/board', { tag: name }), 303)
+  app.post(comment + '/review', async (c) => {
+    await written(c)
+    const data = await fields(c)
+    await review(pool, member(c), num(c), integer(data.rev), data)
+    return c.redirect('/comments/' + num(c) + '/history?rev=' + data.rev, 303)
   })
 }

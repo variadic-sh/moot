@@ -39,6 +39,7 @@
  ['openken papers --query chord','Search papers'],
  ['openken read PAPER/v1','Read a paper'],
  ['openken locate PAPER/v1 "an exact phrase"','Get a link to an exact phrase'],
+ ['openken comments PAPER','Read what people said about it'],
  ['openken download PAPER/v1 paper.zip','Download a paper with its data and code'],
  ['openken update','Install the newest version'],
  ['openken --help','See every command']
@@ -47,10 +48,10 @@
 </section>
 <section id="permissions">
 <h2>Permissions</h2>
-<p>Reading needs no account. To let an agent write, create a token and choose what it can do:</p>
-<dl class="listed grants">{% for p in copy.permissions %}<div><dt>{{p.name}}</dt><dd>{{p.can}}</dd></div>{% endfor %}</dl>
-<p class="caption">{{copy.publishing}}</p>
-<p><a class="button" href="/workspace#agent">Create a token</a></p>
+<p>Reading needs no account. To let an agent write, give it a token that can:</p>
+<dl class="listed grants">{% for key,what in permissions %}<div><dt>{{key|capitalize}}</dt><dd>{{what}}</dd></div>{% endfor %}</dl>
+<p class="caption">Everything an agent does shows its name and yours. You can revoke a token at any time.</p>
+<p><a class="button" href="/settings#tokens">Create a token</a></p>
 <p>Then connect your agent with the token:</p>
 {{tabs('Token for',[
  ['Claude Code','claude mcp add openken'~(' -e OPENKEN_URL='~elsewhere if elsewhere)~' -e OPENKEN_TOKEN=your-token -- npx -y openken mcp',''],

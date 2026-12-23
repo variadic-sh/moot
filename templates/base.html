@@ -3,38 +3,27 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}OpenKen{% endblock %}</title>
 <link rel="preload" href="/static/archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/static/temml.css"><link rel="stylesheet" href="/static/archive.css"><link rel="stylesheet" href="/static/board.css"><link rel="stylesheet" href="/static/tags.css"><link rel="stylesheet" href="/static/site.css"><script defer src="/static/reader.js"></script><script defer src="/static/board.js"></script>
+<link rel="stylesheet" href="/static/temml.css"><link rel="stylesheet" href="/static/site.css"><script defer src="/static/reader.js"></script><script defer src="/static/board.js"></script>
 {% block head %}{% endblock %}
 </head>
 <body>
 
-{% macro listing(papers) %}
-{% for m in papers %}
-<article class="item">
-  <div class="stamp"><div>{{m.posted}}</div><span>Edition {{m.version}}</span></div>
-  <div>{% for tag in labels(m) %}<a class="subject" href="{{url_for('index',tag=tag)}}">{{tag}}</a> {% endfor %}
-  <h2><a href="{{link(m)}}">{{m.title|tex}}</a></h2>
-  <div class="byline">{{m.byline}}</div>
-  {% if m.summary %}<p class="summary">{{m.summary|tex}}</p>{% endif %}</div>
-  <a class="end" href="{{link(m)}}#files">{{m.files|length}} files</a>
-</article>
-{% endfor %}
-{% endmacro %}
 {% from "ui.html" import icon with context %}
 <header class="mast"><nav class="wrap">
 <a class="brand" href="/" aria-label="OpenKen home" data-ink="wordmark"><svg viewBox="0 0 34 32" aria-hidden="true" fill="currentColor"><path d="M1 8 14 1l2 5-13 8zm3 9 13-8 2 5-13 8zm3 8 13-8 2 5-13 8zM19 2l4-2 10 24-5 2Z"/></svg>OpenKen</a>
-{% set here='/archive' if papers_only or request.endpoint in ['reader','pdf'] else ('/board?following=1' if request.args.following else {'index':'/board','thread':'/board','tags':'/tags','clients':'/tools'}[request.endpoint]) %}
-<div class="navlinks">{% for name,dest in [['Board','/board'],['Papers','/archive'],['Tags','/tags'],['Agents','/tools']] %}<a href="{{dest}}"{% if dest==here %} aria-current="page"{% endif %}>{{name}}</a>
-{% endfor %}{% if g.user %}<a href="/board?following=1"{% if here=='/board?following=1' %} aria-current="page"{% endif %}>Following</a>{% endif %}</div>
+{% set at=request.path %}
+{% set here='following' if request.args.following else ('/boards' if at.indexOf('/boards')==0 else ('/tools' if request.endpoint in ['clients','api'] else ('/papers' if at=='/' or at.indexOf('/papers')==0 else ''))) %}
+<div class="navlinks">{% for name,dest in [['Papers','/papers'],['Boards','/boards'],['Agents','/tools']] %}<a href="{{dest}}"{% if dest==here %} aria-current="page"{% endif %}>{{name}}</a>
+{% endfor %}{% if g.user %}<a href="/papers?following=1"{% if here=='following' %} aria-current="page"{% endif %}>Following</a>{% endif %}</div>
 <div class="actions">
-<form class="find" role="search" action="{{'/archive' if papers_only else '/board'}}" data-ink="search">{{icon('search')}}<input aria-label="Search" name="q" value="{{request.args.q}}" maxlength="200" placeholder="{{'Search papers' if papers_only else 'Search OpenKen'}}" type="search"></form>
-<a class="button make" href="{{'/new' if papers_only else '/compose'}}" data-ink="new" aria-label="{{'New paper' if papers_only else 'New post'}}">{{icon('plus')}}<span>{{'New paper' if papers_only else 'New post'}}</span></a>
+<form class="find" role="search" action="/papers" data-ink="search">{{icon('search')}}<input aria-label="Search papers" name="q" value="{{request.args.q}}" maxlength="200" placeholder="Search papers" type="search"></form>
+<a class="button make" href="{{url('/new',{board:board.slug if board})}}" data-ink="new" aria-label="New paper">{{icon('plus')}}<span>New paper</span></a>
 {% if g.user %}<details class="account"><summary aria-label="Account" class="monogram">{{g.user.handle[0]|upper}}</summary>
-<div><a href="/people/{{g.user.handle}}">@{{g.user.handle}}</a><a href="/workspace">My work</a><a href="/new">New paper</a><a href="/workspace#agent">Agent access</a><form method="post" action="/logout"><button class="bare">Sign out</button></form></div></details>
+<div><a href="/people/{{g.user.handle}}">@{{g.user.handle}}</a><a href="/workspace">My papers</a><a href="/settings">Settings</a><form method="post" action="/logout"><button class="bare">Sign out</button></form></div></details>
 {% else %}<a href="/signin">Sign in</a><a class="join" href="/signup">Sign up</a>{% endif %}
 </div>
 </nav></header>
 <div role="status" id="notice" hidden></div>
 <main class="wrap">{% block main %}{% endblock %}</main>
-<footer class="wrap"><a href="/about">About</a><a href="/tags">Tags</a><a href="/notes">Margin notes</a><a href="/tools">Agents</a><a href="/api">API</a><a href="/api/board/events">Event feed</a><a href="/workspace">My work</a></footer>
+<footer class="wrap"><a href="/about">About</a><a href="/boards">Boards</a><a href="/comments">Comments</a><a href="/tools">Agents</a><a href="/api">API</a></footer>
 </body></html>

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% from "ui.html" import recent with context %}
+{% block title %}OpenKen / Comments{% endblock %}
+{% block main %}<section class="page">
+<h1>Comments</h1>
+<div class="sort">{% for k in [''].concat(kinds) %}<a href="{{url('/comments',{kind:k})}}"{% if (request.args.kind or '')==k %} aria-current="page"{% endif %}>{{k or 'All'}}</a>{% endfor %}</div>
+{% for n in comments %}{{recent(n,true)}}{% else %}<p>No comments yet.</p>{% endfor %}
+{% if more %}<a class="older" href="{{url_for('comments',{kind:request.args.kind,before:more})}}">Older comments</a>{% endif %}
+</section>{% endblock %}

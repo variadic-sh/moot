@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block main %}
+<section class="page editor"><h1>Edit comment</h1>
+<form method="post" class="stack">
+<input type="hidden" name="rev" value="{{post.rev}}">
+<label>Comment<textarea required maxlength="10000" rows="8" name="body" autofocus>{{post.body}}</textarea></label>
+<p class="caption">Earlier versions stay in its history.</p>
+<div class="row"><button>Save</button><a href="/comments/{{post.id}}">Cancel</a></div>
+</form></section>{% endblock %}

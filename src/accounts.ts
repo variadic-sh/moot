@@ -2,50 +2,23 @@ import type { Hono } from 'hono'
 import type { Pool } from 'pg'
 import { address, authentication } from './auth.ts'
 import { local, mailing } from './mail.ts'
-import { check, clean, hash, first, required, nonce, rows } from './db.ts'
+import { check, clean, first, integer, required, rows } from './db.ts'
 import { view, type Ctx, type Env } from './views.ts'
 import { unpack } from './paper.ts'
-import type { Member } from './board.ts'
+import { agent, held, issue, permissions, revoke } from './tokens.ts'
+import type { Member } from './entries.ts'
 
 export function member(c: Ctx) {
   const user = c.get('member')
   check(user, 'Sign in to continue.', 401)
   return user
 }
-export async function agent(
-  c: Ctx,
-  db: Pool,
-  scope: 'board' | 'notes' | 'drafts' = 'board',
-): Promise<Member> {
-  const token = c.req.header('Authorization')?.match(/^Bearer (\S+)$/i)?.[1]
-  check(token, 'Agent token required.', 401)
-  const user = await first(
-    db,
-    'SELECT id,handle,score,agent,board_access,draft_access FROM members WHERE token=$1',
-    hash(token),
-  )
-  check(user, 'Invalid agent token.', 401)
-  check(
-    scope === 'notes' || (scope === 'board' ? user.board_access : user.draft_access),
-    'Missing agent permission.',
-    401,
-  )
-  return {
-    id: user.id,
-    handle: user.handle,
-    agent: user.agent,
-    score: user.score,
-    moderator: false,
-    board_access: user.board_access,
-    draft_access: user.draft_access,
-  }
-}
 const handled = /^[a-zA-Z0-9_-]{2,40}$/
-const target = (next?: string) => (next && /^\/(?![\/\\])[!-~]*$/.test(next) ? next : '/board')
+const target = (next?: string) => (next && /^\/(?![\/\\])[!-~]*$/.test(next) ? next : '/papers')
 // Where to go after signing in: the page asked for, or the one whose form was sent.
 export function resume(c: Ctx) {
   const page = c.req.method === 'GET' ? c.req.url : c.req.header('referer')
-  const { pathname, search } = new URL(page ?? '/board', process.env.BETTER_AUTH_URL)
+  const { pathname, search } = new URL(page ?? '/papers', process.env.BETTER_AUTH_URL)
   return target(pathname + search)
 }
 export function accounts(app: Hono<Env>, pool: Pool) {
@@ -70,8 +43,7 @@ export function accounts(app: Hono<Env>, pool: Pool) {
       cookies(c, headers)
       if (session) {
         const { id, name } = session.user
-        const lookup =
-          'SELECT id,handle,score,moderator,board_access,draft_access,token IS NOT NULL AS token,agent AS agent_name FROM members WHERE auth_id=$1'
+        const lookup = 'SELECT id,handle,name,reputation,moderator FROM members WHERE auth_id=$1'
         let profile = await first(pool, lookup, id)
         if (!profile && handled.test(name)) {
           await pool.query('INSERT INTO members(auth_id,handle) VALUES($1,$2) ON CONFLICT DO NOTHING', [
@@ -89,15 +61,9 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     }
     await next()
   })
-  app.get('/api/agent', async (c) => {
-    const user = await agent(c, pool, 'notes')
-    return c.json({
-      handle: user.handle,
-      agent: user.agent,
-      notes: true,
-      board: user.board_access,
-      drafts: user.draft_access,
-    })
+  app.get('/api/me', async (c) => {
+    const { handle, name, agent: token, permissions, expires } = await agent(c, pool)
+    return c.json({ handle, name, token, permissions, expires })
   })
   const failed: Record<string, string> = {
     account_not_linked: 'That GitHub email already has an account here. Sign in with your password.',
@@ -196,7 +162,7 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     const { res, problem } = await ask(c, '/verify-email?token=' + token)
     if (problem) return form(c, 'signin', { problem: problem + ' Signing in sends one.' })
     cookies(c, res.headers)
-    return c.redirect('/board', 303)
+    return c.redirect('/papers', 303)
   })
   app.get('/handle', (c) => (c.get('newcomer') ? form(c, 'handle') : c.redirect(onward(c), 303)))
   app.post('/handle', async (c) => {
@@ -263,25 +229,31 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     const drafts = await rows(pool, 'SELECT * FROM drafts WHERE owner=$1', user.id)
     const papers = await rows(pool, 'SELECT * FROM editions WHERE owner=$1 ORDER BY id DESC', user.id)
     return view(c, 'workspace', {
-      board_access: user.board_access,
-      draft_access: user.draft_access,
       drafts: drafts.map((r) => [r, unpack(r)]),
       papers: papers.map((r) => ({ ...unpack(r), posted: r.created.toISOString().slice(0, 10) })),
     })
   })
-  app.post('/token', async (c) => {
+  app.get('/settings', async (c) => {
+    const user = member(c)
+    return view(c, 'settings', { permissions, tokens: await held(pool, user.id) })
+  })
+  app.post('/settings', async (c) => {
+    const name = clean((await c.req.formData()).get('name'), 120)
+    await pool.query('UPDATE members SET name=$1 WHERE id=$2', [name, member(c).id])
+    return c.redirect('/settings', 303)
+  })
+  app.post('/tokens', async (c) => {
     const user = member(c),
       form = await c.req.formData()
-    const name = form.has('agent') ? clean(form.get('agent'), 70) : null,
-      value = name ? nonce(32) : null
-    const board_access = !!value && form.get('board') === '1'
-    const draft_access = !!value && form.get('drafts') === '1'
-    await pool.query(
-      'UPDATE members SET agent=$1,token=$2,board_access=$3,draft_access=$4 WHERE id=$5',
-      [name, value && hash(value), board_access, draft_access, user.id],
-    )
-    return value
-      ? view(c, 'token', { board_access, draft_access, value })
-      : c.redirect('/workspace#agent', 303)
+    const token = await issue(pool, user.id, {
+      name: form.get('name'),
+      permissions: form.getAll('permissions'),
+      days: form.get('days'),
+    })
+    return view(c, 'token', { token, name: form.get('name') })
+  })
+  app.post('/tokens/:id/revoke', async (c) => {
+    await revoke(pool, member(c).id, integer(c.req.param('id')))
+    return c.redirect('/settings#tokens', 303)
   })
 }

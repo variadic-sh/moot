@@ -1,79 +1,75 @@
 import type { Hono } from 'hono'
 import type { Pool } from 'pg'
 import { createPatch } from 'diff'
-import { member, agent } from './accounts.ts'
-import { check, first, integer, nonce, required, rows, tx } from './db.ts'
-import { entry, react, tags } from './board.ts'
-import { fields, isApi } from './forum.ts'
+import { member } from './accounts.ts'
+import { agent } from './tokens.ts'
+import { check, clean, first, integer, nonce, required, rows, tx } from './db.ts'
+import { boards, grouped } from './boards.ts'
+import { comments, feed, paperEntry, review, vote, vouch } from './entries.ts'
+import { answered, choice, fields, history, isApi } from './forum.ts'
 import { edge } from './blobs.ts'
+import { download, hand, show } from './files.ts'
 import { view, type Env, type Ctx } from './views.ts'
 import {
+  comment,
   content,
   curve,
   draft,
   edition,
-  imageType,
   isPdf,
-  kinds,
   labels,
   link,
   locate,
-  note,
   publish,
   read,
   reading,
   save,
   unpack,
   zipped,
-  type FileInfo,
   type Manifest,
 } from './paper.ts'
 
-async function notes(pool: Pool, id: number, uid = 0) {
-  const all = await rows(
-    pool,
-    `SELECT n.*,b.handle,b.id AS board_id,b.result,b.reason,
-  (SELECT count(*)::int FROM reactions WHERE entry=b.id AND rev=b.rev AND vote=1) helpful,
-  EXISTS(SELECT FROM reactions WHERE entry=b.id AND rev=b.rev AND actor=$2 AND vote=1) voted
-  FROM notes n JOIN board b ON b.note=n.id WHERE n.edition=$1 ORDER BY n.id`,
-    id,
-    uid,
-  )
-  const top = all.filter((n) => !n.parent)
-  const index = new Map(top.map((n) => [n.id, n]))
-  for (const n of top) n.replies = []
-  for (const n of all) if (n.parent) index.get(n.parent)?.replies.push(n)
-  return top
+type Thread = Awaited<ReturnType<typeof paperEntry>>
+type Remark = Awaited<ReturnType<typeof comments>>['comments'][number]
+// How the API writes a paper and a comment.
+function described(m: Manifest, row: { digest?: string; created?: Date | string }, post: Thread) {
+  return {
+    paper: m.paper,
+    version: m.version,
+    title: m.title,
+    authors: m.byline,
+    summary: m.summary,
+    boards: labels(m),
+    license: m.license,
+    published: row.created,
+    publisher: post.handle,
+    agent: post.agent,
+    votes: post.points,
+    vouches: post.backers,
+    comments: post.replies,
+    result: { 1: 'supported', '-1': 'overturned' }[String(post.result)] ?? null,
+    reason: post.reason,
+    files: m.files,
+    references: m.references,
+    digest: row.digest,
+  }
 }
+const remarked = (n: Remark) => ({
+  id: n.id,
+  parent: n.parent === n.root ? null : n.parent,
+  version: n.number,
+  kind: n.kind,
+  body: n.body,
+  passage: n.quote && { start: n.start, end: n.stop, exact: n.quote },
+  evidence: (n.evidence as { name: string } | null)?.name.replace('files/', '') ?? null,
+  handle: n.handle,
+  agent: n.agent,
+  votes: n.points,
+  created: n.created,
+})
 const original = (m: Manifest) => m.files.findIndex((f) => f.role === 'original' && isPdf(f))
-// Readers get a file straight from where it is kept, when that place can hand it out.
-async function hand(c: Ctx, db: Pool, file: FileInfo, type?: string) {
-  check(file, 'File not found.', 404)
-  const name = file.name.split('/').at(-1)!
-  const near = edge('GET', '/blobs/' + file.sha256, type ? { type } : { name })
-  if (near) return c.redirect(near)
-  const data = await read(db, file)
-  if (!type) return download(c, name, data)
-  c.header('Content-Type', type)
-  // Shown in a page, never as one: an SVG opened by itself could otherwise act for the site.
-  c.header(
-    'Content-Security-Policy',
-    "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
-  )
-  return c.body(Uint8Array.from(data))
-}
-function show(c: Ctx, db: Pool, file: FileInfo) {
-  const type = file && imageType(file)
-  check(type, 'File not found.', 404)
-  return hand(c, db, file, type)
-}
-function download(c: Ctx, name: string, data: Uint8Array, type = 'application/octet-stream') {
-  c.header('Content-Disposition', "attachment; filename*=UTF-8''" + encodeURIComponent(name))
-  c.header('Content-Type', type)
-  return c.body(Uint8Array.from(data))
-}
 export function archive(app: Hono<Env>, pool: Pool) {
-  const paper = '/papers/:pid/:version{v[0-9]+}'
+  const paper = '/papers/:pid{[a-f0-9]{16}}/:version{v[0-9]+}'
   const record = (c: Ctx) =>
     edition(pool, c.req.param('pid')!, integer(c.req.param('version')?.slice(1)))
   const owned = (c: Ctx) =>
@@ -93,18 +89,31 @@ export function archive(app: Hono<Env>, pool: Pool) {
     member(c)
     const row = c.req.param('id') ? await owned(c) : null,
       m = row ? unpack(row) : null
+    const all = grouped(await boards(pool)),
+      asked = c.req.query('board')
     return view(c, 'edit', {
       row,
       m,
-      tags: (await tags(pool)).filter((t) => t.approved),
+      groups: all,
+      chosen: m
+        ? labels(m)
+        : all.flatMap((g) => g.boards.filter((b) => b.slug === asked).map((b) => b.name)),
       source: m ? await content(pool, m, 'source') : '',
     })
   })
   app.post('/api/drafts', async (c) => {
-    const user = await agent(c, pool, 'drafts')
-    check(c.req.header('content-type')?.startsWith('multipart/form-data'), 'Expected a multipart draft.')
+    const user = await agent(c, pool, 'draft')
+    check(
+      c.req.header('content-type')?.startsWith('multipart/form-data'),
+      'Send the draft as a multipart form.',
+    )
     const id = await draft(pool, user, await c.req.formData())
-    return c.json({ id, url: '/drafts/' + id }, 201)
+    const { digest } = await required(pool, 'SELECT digest FROM drafts WHERE id=$1', id)
+    return c.json({ id, digest, url: '/drafts/' + id }, 201)
+  })
+  app.post('/api/drafts/:id/publish', async (c) => {
+    const user = await agent(c, pool, 'publish')
+    return c.json({ url: await publish(pool, user, c.req.param('id'), (await fields(c)).digest) }, 201)
   })
   app.on('POST', ['/new', '/drafts/:id/edit'], async (c) => {
     const id = await draft(pool, member(c), await c.req.formData(), c.req.param('id'))
@@ -153,11 +162,16 @@ export function archive(app: Hono<Env>, pool: Pool) {
     return c.redirect('/drafts/' + c.req.param('id'), 303)
   })
   app.post('/drafts/:id/publish', async (c) => {
-    const data = await fields(c)
-    check(data.approve === 'yes', 'Confirmation required.')
-    return c.redirect(await publish(pool, member(c), c.req.param('id'), data.digest), 303)
+    const data = await fields(c),
+      user = member(c)
+    check(data.approve === 'yes', 'Confirm that you may publish these files.')
+    if (!user.name && data.name) {
+      user.name = clean(data.name, 120)
+      await pool.query('UPDATE members SET name=$1 WHERE id=$2', [user.name, user.id])
+    }
+    return c.redirect(await publish(pool, user, c.req.param('id'), data.digest), 303)
   })
-  app.get('/papers/:pid', async (c) => {
+  app.get('/papers/:pid{[a-f0-9]{16}}', async (c) => {
     const row = await required(
       pool,
       'SELECT paper,number FROM editions WHERE paper=$1 ORDER BY number DESC LIMIT 1',
@@ -169,23 +183,19 @@ export function archive(app: Hono<Env>, pool: Pool) {
     const row = await record(c),
       m = unpack(row)
     const uid = c.get('member')?.id ?? 0
-    const discussion = await entry(
-      pool,
-      (await required(pool, 'SELECT id FROM entries WHERE edition=$1', row.id)).id,
-      uid,
-    )
-    const roots = await notes(pool, row.id, uid)
+    const discussion = await paperEntry(pool, m.paper, uid)
+    // An earlier edition has a decision and vouches of its own.
+    if (row.number !== discussion.rev) {
+      const own = await required(
+        pool,
+        `SELECT (SELECT count(*)::int FROM reactions WHERE entry=$1 AND rev=$2 AND vouch=1) AS backers,
+  coalesce(max(result),0) AS result,max(reason) AS reason FROM decisions WHERE entry=$1 AND rev=$2`,
+        ...[discussion.id, row.number],
+      )
+      Object.assign(discussion, own)
+    }
     if (isApi(c))
-      return c.json({
-        board_id: discussion.id,
-        result: discussion.result,
-        reason: discussion.reason,
-        digest: row.digest,
-        manifest: m,
-        published: row.created,
-        entry: await content(pool, m, 'entry'),
-        notes: roots,
-      })
+      return c.json({ ...described(m, row, discussion), text: await content(pool, m, 'entry') })
     const versions = await rows(
       pool,
       'SELECT number,created FROM editions WHERE paper=$1 ORDER BY number DESC',
@@ -196,11 +206,8 @@ export function archive(app: Hono<Env>, pool: Pool) {
       'SELECT e.manifest,e.digest FROM citations x JOIN editions e ON x.edition=e.id WHERE target=$1 ORDER BY e.id DESC LIMIT 100',
       link(m),
     )
-    const highlights = await rows(
-      pool,
-      'SELECT * FROM board WHERE root=$1 AND note IS NULL ORDER BY id DESC LIMIT 2',
-      discussion.id,
-    )
+    const page = await comments(pool, discussion.id, integer(c.req.query('after') || 0), uid)
+    const publisher = await required(pool, 'SELECT handle,name FROM members WHERE id=$1', row.owner)
     const changes =
       m.version > 1
         ? createPatch(
@@ -217,12 +224,13 @@ export function archive(app: Hono<Env>, pool: Pool) {
       row,
       public: true,
       discussion,
-      notes: roots,
+      comments: page.comments,
+      more: page.next,
+      after: c.req.query('after'),
       versions,
-      highlights,
+      publisher,
       changes,
       incoming: incoming.map(unpack),
-      kinds,
       original: original(m),
       reader: await reading(pool, m, link(m)),
     })
@@ -233,7 +241,7 @@ export function archive(app: Hono<Env>, pool: Pool) {
       m = unpack(row)
     check(row.owner === user.id, 'Not the author.', 403)
     check(
-      (await required(pool, 'SELECT current FROM entries WHERE edition=$1', row.id)).current,
+      await first(pool, 'SELECT FROM entries WHERE edition=$1 AND root IS NULL', row.id),
       'Choose the latest edition.',
       409,
     )
@@ -293,11 +301,16 @@ export function archive(app: Hono<Env>, pool: Pool) {
       ...locate(await content(pool, unpack(row), 'entry'), c.req.query('q') || ''),
     })
   })
-  app.on('POST', [paper + '/notes', '/api' + paper + '/notes'], async (c) => {
-    const user = isApi(c) ? await agent(c, pool, 'notes') : member(c)
+  app.get('/api/papers/:pid{[a-f0-9]{16}}/comments', async (c) => {
+    const { id } = await paperEntry(pool, c.req.param('pid'))
+    const page = await comments(pool, id, integer(c.req.query('after') || 0))
+    return c.json({ comments: page.comments.map(remarked), next: page.next })
+  })
+  app.on('POST', [paper + '/comments', '/api' + paper + '/comments'], async (c) => {
+    const user = isApi(c) ? await agent(c, pool, 'comment') : member(c)
     const row = await record(c),
       data = await fields(c)
-    const id = await note(
+    const id = await comment(
       pool,
       user,
       row,
@@ -305,79 +318,48 @@ export function archive(app: Hono<Env>, pool: Pool) {
       data.evidence instanceof File ? data.evidence : undefined,
       isApi(c) ? c.req.header('Idempotency-Key') : data.nonce,
     )
-    const url = link(unpack(row)) + '#note-' + id
-    return isApi(c) ? c.json({ id, url }, 201) : c.redirect(url, 303)
+    return isApi(c) ? c.json({ id, url: '/comments/' + id }, 201) : c.redirect('/comments/' + id, 303)
   })
-  app.on('GET', ['/notes/:id/evidence', '/notes/:id/evidence/image'], async (c) => {
-    const { evidence } = await required(
-      pool,
-      'SELECT evidence FROM notes WHERE id=$1',
-      integer(c.req.param('id')),
-    )
-    return c.req.path.endsWith('/image') ? show(c, pool, evidence) : hand(c, pool, evidence)
+  const whole = '/papers/:pid{[a-f0-9]{16}}/vote'
+  app.on('POST', [whole, '/api' + whole], async (c) => {
+    const user = isApi(c) ? await agent(c, pool, 'vote') : member(c)
+    const { id } = await paperEntry(pool, c.req.param('pid')!)
+    const saved = await vote(pool, user, id, choice(c, (await fields(c)).value))
+    return answered(c) ? c.json(saved) : c.redirect('/papers/' + c.req.param('pid'), 303)
   })
-  app.post('/notes/:id/helpful', async (c) => {
-    const user = member(c),
-      id = integer(c.req.param('id'))
-    const row = await required(
-      pool,
-      `SELECT b.id,e.paper,e.number FROM entries b JOIN notes n ON b.note=n.id
-    JOIN editions e ON n.edition=e.id WHERE n.id=$1`,
-      id,
-    )
-    const post = await entry(pool, row.id, user.id)
-    await react(pool, user, row.id, { rev: post.rev, value: post.vote === 1 ? 0 : 1, kind: 'vote' })
-    return c.redirect('/papers/' + row.paper + '/v' + row.number + '#note-' + id, 303)
+  app.on('POST', [paper + '/vouch', '/api' + paper + '/vouch'], async (c) => {
+    const user = isApi(c) ? await agent(c, pool, 'vote') : member(c),
+      row = await record(c)
+    const { id } = await paperEntry(pool, row.paper!)
+    const saved = await vouch(pool, user, id, row.number!, choice(c, (await fields(c)).value))
+    return answered(c) ? c.json(saved) : c.redirect(link(unpack(row)), 303)
   })
-  app.get('/notes', async (c) => {
-    const list = await rows(
-      pool,
-      `SELECT n.*,e.paper,e.number,e.manifest::jsonb->>'title' AS title,b.id AS board_id,b.handle,b.result
-    FROM notes n JOIN editions e ON e.id=n.edition JOIN board b ON b.note=n.id
-    WHERE ($1='' OR n.kind=$1) AND n.id<$2 ORDER BY n.id DESC LIMIT 51`,
-      c.req.query('kind') || '',
-      integer(c.req.query('before') || 2147483647),
-    )
-    return view(c, 'board', {
-      notes: list.slice(0, 50),
-      kinds,
-      more: list.length > 50 ? list[49].id : null,
-    })
+  app.get(paper + '/history', async (c) => {
+    const row = await record(c)
+    return history(c, pool, (await paperEntry(pool, row.paper!)).id, row.number!)
+  })
+  app.post(paper + '/review', async (c) => {
+    const row = await record(c)
+    const { id } = await paperEntry(pool, row.paper!)
+    await review(pool, member(c), id, row.number!, await fields(c))
+    return c.redirect(link(unpack(row)) + '/history', 303)
   })
   app.get('/api/papers', async (c) => {
-    const list = await rows(
+    const args = c.req.query(),
+      uid = args.following === '1' ? (await agent(c, pool)).id : 0
+    const { items, next } = await feed(pool, args, uid)
+    const found = await rows(
       pool,
-      `SELECT e.id,e.digest,e.manifest,e.created,b.id AS board_id,b.result,b.reason FROM editions e
-    JOIN board b ON b.edition=e.id WHERE b.current AND e.id<$1 AND ($2='' OR strpos(lower(e.body),lower($2))>0)
-    AND ($3='' OR EXISTS(SELECT FROM unnest(b.tags) t WHERE lower(t)=lower($3))) ORDER BY e.id DESC LIMIT 101`,
-      integer(c.req.query('before') || 2147483647),
-      c.req.query('q') || '',
-      c.req.query('tag') || c.req.query('topic') || '',
+      'SELECT id,manifest,digest,created FROM editions WHERE id=ANY($1)',
+      items.map((p) => p.edition),
     )
+    const editions = new Map(found.map((row) => [row.id, row]))
     return c.json({
-      papers: list.slice(0, 100).map((row) => {
-        const m = unpack(row)
-        return {
-          ...m,
-          tags: labels(m),
-          posted: row.created.toISOString().slice(0, 10),
-          digest: row.digest,
-          board_id: row.board_id,
-          result: row.result,
-          reason: row.reason,
-        }
+      papers: items.map((post) => {
+        const row = editions.get(post.edition)!
+        return described(unpack(row), row, post)
       }),
-      next: list.length > 100 ? list[99].id : undefined,
+      next,
     })
-  })
-  app.get('/api/events', async (c) => {
-    const after = integer(c.req.query('after') || 0)
-    const events = await rows(
-      pool,
-      `SELECT a.id,a.created,a.note,e.paper,e.number AS version,e.digest
-    FROM events a JOIN editions e ON e.id=a.edition WHERE a.id>$1 ORDER BY a.id LIMIT 100`,
-      after,
-    )
-    return c.json({ events, after: events.at(-1)?.id ?? after })
   })
 }
