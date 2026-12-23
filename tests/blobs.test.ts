@@ -2,11 +2,16 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { Readable } from 'node:stream'
+import { buffer } from 'node:stream/consumers'
 import { createApp } from '../src/app.ts'
 import { bucketEnabled, getBlob, putBlob } from '../src/blobs.ts'
 import { database, hash, first } from '../src/db.ts'
 import { migrate } from '../scripts/migrate.ts'
-import { store, read } from '../src/paper.ts'
+import { store, read, draft, publish, zipped, edition } from '../src/paper.ts'
+import worker from '../edge/worker.ts'
+import { edge } from '../src/blobs.ts'
+import { verify } from '../client/archive.mjs'
 
 function startMockS3() {
   const objects = new Map<string, Buffer>()
@@ -112,6 +117,120 @@ test('S3 bucket adapter signs requests, stores blobs outside Postgres, and falls
       if (v === undefined) delete process.env[k]
       else process.env[k] = v
     }
+    await pool.end()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})
+
+test('the edge keeps files, hands them to readers itself, and takes only what the server signed', async () => {
+  const files = new Map<string, Buffer>(),
+    mail: Record<string, unknown>[] = []
+  let puts = 0
+  const env = {
+    KEY: 'shared-key',
+    SITE: 'https://openken.org',
+    MAIL: { send: async (m: Record<string, unknown>) => ({ messageId: String(mail.push(m)) }) },
+    FILES: {
+      head: async (key: string) => (files.has(key) ? { size: files.get(key)!.length } : null),
+      async get(key: string, { range }: { range?: Headers }) {
+        const data = files.get(key)
+        if (!data) return null
+        const [, from, to] = /bytes=(\d+)-(\d+)/.exec(range?.get('range') ?? '') ?? []
+        const part = from ? { offset: +from, length: +to - +from + 1 } : undefined
+        const body = part ? data.subarray(part.offset, part.offset + part.length) : data
+        return { body: new Blob([new Uint8Array(body)]).stream(), size: data.length, httpEtag: '"x"', range: part }
+      },
+      async put(key: string, body: ReadableStream | null, options: { sha256: string }) {
+        const data = await buffer(Readable.fromWeb(body as never))
+        if (hash(data) !== options.sha256) throw Error('hash mismatch')
+        puts++
+        if (!files.has(key)) files.set(key, data)
+      },
+    },
+  }
+  const server = createServer(async (req, res) => {
+    const body = ['PUT', 'POST'].includes(req.method!) ? await buffer(req) : undefined
+    const headers = req.headers as Record<string, string>
+    const request = new Request('http://' + req.headers.host + req.url, {
+      method: req.method,
+      headers,
+      body,
+    })
+    const answer = await worker.fetch(request, env).catch(() => new Response(null, { status: 500 }))
+    res.writeHead(answer.status, Object.fromEntries(answer.headers))
+    res.end(Buffer.from(await answer.arrayBuffer()))
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
+  const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+  process.env.EDGE_URL = base
+  process.env.EDGE_KEY = env.KEY
+  const pool = database(process.env.TEST_DATABASE_URL)
+  try {
+    await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public')
+    await migrate(pool)
+    const app = createApp(pool)
+    const { id } = (await first(pool, "INSERT INTO members(handle) VALUES('edge') RETURNING id"))!
+    const user = { id, handle: 'edge', score: 0, moderator: false }
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'),
+      data = new FormData()
+    for (const [k, v] of Object.entries({
+      source: '# Edge\n\n![Dot](dot.svg)',
+      byline: 'A',
+      license: 'CC0',
+    }))
+      data.set(k, v)
+    data.set('files', new File([svg], 'dot.svg'))
+    const draftId = await draft(pool, user, data)
+    const { digest } = (await first(pool, 'SELECT digest FROM drafts WHERE id=$1', draftId))!
+    const page = await publish(pool, user, draftId, digest)
+    assert.equal((await first(pool, 'SELECT count(*)::int n FROM blobs'))!.n, 0)
+
+    const sent = await app.request('http://127.0.0.1' + page + '/files/3')
+    assert.equal(sent.status, 302)
+    const file = await fetch(sent.headers.get('location')!)
+    assert.match(file.headers.get('content-disposition')!, /^attachment; filename\*=UTF-8''dot.svg$/)
+    assert.deepEqual(Buffer.from(await file.arrayBuffer()), svg)
+    const image = await app.request('http://127.0.0.1' + page + '/files/3/image')
+    const picture = await fetch(image.headers.get('location')!, { headers: { range: 'bytes=0-3' } })
+    assert.equal(picture.status, 206)
+    assert.equal(picture.headers.get('content-type'), 'image/svg+xml')
+    assert.equal(picture.headers.get('content-range'), `bytes 0-3/${svg.length}`)
+    assert.match(picture.headers.get('content-security-policy')!, /default-src 'none'.*sandbox/)
+    assert.equal(await picture.text(), '<svg')
+
+    const before = puts
+    for (const _ of [1, 2]) {
+      const zip = await app.request('http://127.0.0.1' + page + '/archive.zip')
+      const got = await fetch(zip.headers.get('location')!)
+      assert(verify(new Uint8Array(await got.arrayBuffer()), digest))
+    }
+    assert.equal(puts, before + 1)
+    assert.equal(await zipped(pool, await edition(pool, page.split('/')[2], 1)), null)
+
+    const key = '/blobs/' + hash(svg),
+      good = edge('GET', key)!
+    for (const bad of [
+      good.replace(/.$/, (c) => (c === '0' ? '1' : '0')),
+      good.replace('until=', 'until=9'),
+      good.replace(hash(svg), 'f'.repeat(64)),
+      base + key,
+    ])
+      assert.equal((await fetch(bad)).status, 403)
+    assert.equal((await fetch(good, { method: 'PUT', body: 'x' })).status, 403)
+    assert.equal((await fetch(edge('PUT', key)!, { method: 'PUT', body: 'other' })).status, 500)
+    assert.deepEqual(files.get(key.slice(1)), svg)
+
+    const message = JSON.stringify({ to: 'reader@example.com', subject: 'Hi', text: 'Hi', html: 'Hi' })
+    const post = (body: string) =>
+      fetch(edge('POST', '/mail', { sha256: hash(message) })!, { method: 'POST', body })
+    assert.equal((await post(message)).status, 200)
+    assert.equal((await post(message.replace('reader', 'other'))).status, 403)
+    assert.deepEqual(mail, [
+      { ...JSON.parse(message), from: { email: 'sign-in@openken.org', name: 'OpenKen' } },
+    ])
+  } finally {
+    delete process.env.EDGE_URL
+    delete process.env.EDGE_KEY
     await pool.end()
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }

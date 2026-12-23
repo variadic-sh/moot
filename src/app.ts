@@ -12,13 +12,14 @@ import { database, check } from './db.ts'
 
 export function createApp(pool = database()) {
   const app = new Hono<Env>()
+  const files = process.env.EDGE_URL ? ' ' + new URL(process.env.EDGE_URL).origin : ''
   app.use('*', async (c, next) => {
     c.header('X-Content-Type-Options', 'nosniff')
     c.header('Referrer-Policy', 'same-origin')
     c.header('Cache-Control', 'private, no-store')
     c.header(
       'Content-Security-Policy',
-      "default-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+      `default-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:${files}; connect-src 'self'${files}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     )
     await next()
   })

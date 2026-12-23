@@ -5,7 +5,7 @@ import type { Context } from 'hono'
 import type { Member } from './board.ts'
 import { nonce } from './db.ts'
 import { prose } from './tex.ts'
-import { isImage, isPdf, labels, link, pdfjs } from './paper.ts'
+import { imageType, isPdf, labels, link, pdfjs } from './paper.ts'
 
 export type Env = { Variables: { member: Member | undefined } }
 export type Ctx = Context<Env>
@@ -65,7 +65,7 @@ export function view(c: Ctx, name: string, fields: Record<string, unknown> = {})
       copy,
       link,
       labels,
-      isImage,
+      imageType,
       isPdf,
       pdfjs: pdfjsPath,
       g: { user: member },

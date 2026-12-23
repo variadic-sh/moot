@@ -22,7 +22,7 @@
 {% if n.quote %}<a href="#range-{{n.start}}-{{n.stop}}"><blockquote>{{n.quote|truncate(240)|tex}}</blockquote></a>{% endif %}
 <p>{{n.body|tex}}</p>
 {% if n.result %}<blockquote class="decision">{{badge(n)}}: {{n.reason|tex}}</blockquote>{% endif %}
-{% if n.evidence %}{% if isImage(n.evidence) %}<a href="/notes/{{n.id}}/evidence" class="evidence"><img src="/notes/{{n.id}}/evidence/image" alt="{{n.evidence.name}}" loading="lazy"></a>{% endif %}<a href="/notes/{{n.id}}/evidence" class="file">{{n.evidence.name|replace('files/','')}}</a>{% endif %}
+{% if n.evidence %}{% if imageType(n.evidence) %}<a href="/notes/{{n.id}}/evidence" class="evidence"><img src="/notes/{{n.id}}/evidence/image" alt="{{n.evidence.name}}" loading="lazy"></a>{% endif %}<a href="/notes/{{n.id}}/evidence" class="file">{{n.evidence.name|replace('files/','')}}</a>{% endif %}
 <div class="row tools">
 {% if g.user and n.author!=g.user.id and not n.result %}<form action="/notes/{{n.id}}/helpful" method="post"><button class="text">{{'Undo' if n.voted else 'Helpful'}} ({{n.helpful}})</button></form>
 {% else %}<small>{{n.helpful}} helpful</small>{% endif %}

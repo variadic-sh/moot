@@ -5,7 +5,7 @@ import { zip, type AsyncZipOptions } from 'fflate'
 import type { Pool, PoolClient } from 'pg'
 import type { Fields, Member } from './board.ts'
 import { approved, insertEntry, once } from './board.ts'
-import { bucketEnabled, getBlob, putBlob } from './blobs.ts'
+import { bucketEnabled, edge, getBlob, putBlob } from './blobs.ts'
 import { picture, render, type Picture } from './reading.ts'
 import { escape } from './tex.ts'
 import { check, clean, first, hash, integer, nonce, required, tx, type DB } from './db.ts'
@@ -20,7 +20,7 @@ export const kinds = [
   'Correction',
 ]
 export const limit = 48 * 1024 * 1024
-type FileInfo = { name: string; role: string; bytes: number; sha256: string }
+export type FileInfo = { name: string; role: string; bytes: number; sha256: string }
 export type Manifest = {
   schema: number
   paper: string
@@ -42,7 +42,11 @@ export type RecordRow = { manifest: string; digest: string }
 export const link = (m: Manifest) => '/papers/' + m.paper + '/v' + m.version
 export const labels = (m: Manifest) => m.tags ?? (m.topic ? [m.topic] : [])
 export const isPdf = (file: { name: string }) => /\.pdf$/i.test(file.name)
-export const isImage = (file: { name: string }) => /\.(?:png|jpe?g|gif|webp|avif|svg)$/i.test(file.name)
+const images: Record<string, string> = { jpg: 'jpeg', svg: 'svg+xml' }
+export const imageType = ({ name }: { name: string }) => {
+  const kind = /\.(png|jpe?g|gif|webp|avif|svg)$/i.exec(name)?.[1].toLowerCase()
+  return kind && 'image/' + (images[kind] ?? kind)
+}
 export function unpack(row: { manifest?: string; digest?: string }) {
   check(row.manifest && row.digest, 'Missing edition.', 409)
   check(hash(row.manifest) === row.digest, 'Manifest verification failed.', 409)
@@ -110,10 +114,21 @@ export async function reading(db: DB, m: Manifest, base: string) {
     places.has(name) ? `<img src="${base}/files/${places.get(name)}/image"` : all,
   )
 }
+// A zip is made when it is first asked for, and kept a while where files are kept.
+export async function zipped(db: DB, row: RecordRow & { created: Date | string }) {
+  const path = '/zips/' + row.digest,
+    at = edge('GET', path)
+  if (at && (await fetch(at, { method: 'HEAD' })).ok) return null
+  const data = await bundle(db, row),
+    to = edge('PUT', path, { sha256: hash(data) })
+  if (!to) return data
+  const saved = await fetch(to, { method: 'PUT', body: Buffer.from(data) })
+  return saved.ok ? null : data
+}
 const compress = promisify<Record<string, Uint8Array>, AsyncZipOptions, Uint8Array>(zip)
 let turn: Promise<unknown> = Promise.resolve()
 // Off the main thread, and one at a time, so a large edition holds up no other page.
-export function bundle(db: DB, row: RecordRow & { created: Date | string }) {
+function bundle(db: DB, row: RecordRow & { created: Date | string }) {
   const zipped = turn.then(() => pack(db, row))
   turn = zipped.catch(() => {})
   return zipped
@@ -295,12 +310,12 @@ export async function draft(
   const named = (name: string) =>
     source.includes(posix.basename(name)) || source.includes(encodeURI(posix.basename(name)))
   for (const f of attached)
-    if (named(f.name)) {
+    if (imageType(f) && named(f.name)) {
       const found = picture(Buffer.from(await f.arrayBuffer()))
       if (found) pictures.set('files/' + f.name, found)
     }
   for (const f of keep)
-    if (f.role === 'attachment' && named(f.name)) {
+    if (f.role === 'attachment' && imageType(f) && named(f.name)) {
       const found = picture(await read(pool, f))
       if (found) pictures.set(f.name, found)
     }

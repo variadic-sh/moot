@@ -26,7 +26,7 @@ export function bucketConfig(): BucketConfig | null {
 }
 
 export function bucketEnabled(): boolean {
-  return bucketConfig() !== null
+  return bucketConfig() !== null || edge('GET', '/') !== null
 }
 
 const sha256Hex = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex')
@@ -76,14 +76,9 @@ async function signedRequest(
 
   const canonicalHeaders = headerPairs.map(([k, v]) => `${k}:${v}\n`).join('')
   const signedHeaders = headerPairs.map(([k]) => k).join(';')
-  const canonicalRequest = [
-    method,
-    url.pathname,
-    '',
-    canonicalHeaders,
-    signedHeaders,
-    contentHash,
-  ].join('\n')
+  const canonicalRequest = [method, url.pathname, '', canonicalHeaders, signedHeaders, contentHash].join(
+    '\n',
+  )
 
   const scope = `${dateStamp}/${cfg.region}/s3/aws4_request`
   const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256Hex(canonicalRequest)].join('\n')
@@ -107,9 +102,33 @@ async function signedRequest(
   })
 }
 
+// The Worker in edge/ keeps files on Cloudflare and hands them straight to readers. It takes no request
+// that this key has not signed, and an address it signs stops working after a while.
+export function edge(method: 'GET' | 'PUT' | 'POST', path: string, args: Record<string, string> = {}) {
+  const base = process.env.EDGE_URL,
+    key = process.env.EDGE_KEY
+  if (!base || !key) return null
+  // The same address all day, so that a browser keeps the images it has.
+  const until = String((Math.floor(Date.now() / 86400000) + 2) * 86400)
+  const query = '?' + new URLSearchParams({ ...args, until })
+  return base + path + query + '&sig=' + hmac(key, method + ' ' + path + query).toString('hex')
+}
+async function sent(url: string, init?: RequestInit) {
+  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(60000) })
+  if (!res.ok && res.status !== 404) throw new Error(`Edge ${url.split('?')[0]} failed (${res.status})`)
+  return res
+}
 export async function putBlob(sha256: string, data: Uint8Array): Promise<void> {
-  const cfg = bucketConfig()
-  if (!cfg) throw new Error('Object storage bucket is not configured.')
+  const near = edge('PUT', '/blobs/' + sha256),
+    cfg = bucketConfig()
+  if (!near && !cfg) throw new Error('Object storage is not configured.')
+  // With both set, every file is in two companies' hands before it counts as saved.
+  await Promise.all([
+    near && sent(near, { method: 'PUT', body: Buffer.from(data) }),
+    cfg && putInBucket(cfg, sha256, data),
+  ])
+}
+async function putInBucket(cfg: BucketConfig, sha256: string, data: Uint8Array) {
   const res = await signedRequest(cfg, 'PUT', `blobs/${sha256}`, data, sha256)
   if (!res.ok) {
     const detail = await res.text().catch(() => '')
@@ -118,6 +137,9 @@ export async function putBlob(sha256: string, data: Uint8Array): Promise<void> {
 }
 
 export async function getBlob(sha256: string): Promise<Buffer | null> {
+  const near = edge('GET', '/blobs/' + sha256)
+  const found = near ? await sent(near).catch(() => null) : null
+  if (found?.ok) return Buffer.from(await found.arrayBuffer())
   const cfg = bucketConfig()
   if (!cfg) return null
   const res = await signedRequest(cfg, 'GET', `blobs/${sha256}`)

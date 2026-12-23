@@ -5,3 +5,5 @@ infra/.alchemy/
 .env*
 dist/
 coverage/
+.dev.vars
+.wrangler/

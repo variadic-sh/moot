@@ -5,14 +5,14 @@ import { member, agent } from './accounts.ts'
 import { check, first, integer, nonce, required, rows, tx } from './db.ts'
 import { entry, react, tags } from './board.ts'
 import { fields, isApi } from './forum.ts'
-import { picture } from './reading.ts'
+import { edge } from './blobs.ts'
 import { view, type Env, type Ctx } from './views.ts'
 import {
-  bundle,
   content,
   curve,
   draft,
   edition,
+  imageType,
   isPdf,
   kinds,
   labels,
@@ -24,6 +24,8 @@ import {
   reading,
   save,
   unpack,
+  zipped,
+  type FileInfo,
   type Manifest,
 } from './paper.ts'
 
@@ -44,24 +46,30 @@ async function notes(pool: Pool, id: number, uid = 0) {
   return top
 }
 const original = (m: Manifest) => m.files.findIndex((f) => f.role === 'original' && isPdf(f))
-function download(c: Ctx, name: string, data: Uint8Array, type = 'application/octet-stream') {
-  c.header(
-    'Content-Disposition',
-    "attachment; filename*=UTF-8''" + encodeURIComponent(name.split('/').at(-1)!),
-  )
+// Readers get a file straight from where it is kept, when that place can hand it out.
+async function hand(c: Ctx, db: Pool, file: FileInfo, type?: string) {
+  check(file, 'File not found.', 404)
+  const name = file.name.split('/').at(-1)!
+  const near = edge('GET', '/blobs/' + file.sha256, type ? { type } : { name })
+  if (near) return c.redirect(near)
+  const data = await read(db, file)
+  if (!type) return download(c, name, data)
   c.header('Content-Type', type)
-  return c.body(Uint8Array.from(data))
-}
-// Shown in a page, never as one: an SVG opened by itself could otherwise act for the site.
-function image(c: Ctx, data: Buffer, published: boolean) {
-  const found = picture(data)
-  check(found, 'File not found.', 404)
-  c.header('Content-Type', found.type)
+  // Shown in a page, never as one: an SVG opened by itself could otherwise act for the site.
   c.header(
     'Content-Security-Policy',
     "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
   )
-  if (published) c.header('Cache-Control', 'public, max-age=31536000, immutable')
+  return c.body(Uint8Array.from(data))
+}
+function show(c: Ctx, db: Pool, file: FileInfo) {
+  const type = file && imageType(file)
+  check(type, 'File not found.', 404)
+  return hand(c, db, file, type)
+}
+function download(c: Ctx, name: string, data: Uint8Array, type = 'application/octet-stream') {
+  c.header('Content-Disposition', "attachment; filename*=UTF-8''" + encodeURIComponent(name))
+  c.header('Content-Type', type)
   return c.body(Uint8Array.from(data))
 }
 export function archive(app: Hono<Env>, pool: Pool) {
@@ -109,11 +117,7 @@ export function archive(app: Hono<Env>, pool: Pool) {
       const key = c.req.param('key')
       const row = key ? await required(pool, 'SELECT * FROM drafts WHERE share=$1', key) : await owned(c)
       const m = unpack(row)
-      if (c.req.param('idx')) {
-        const file = m.files[integer(c.req.param('idx'))],
-          bytes = await read(pool, file)
-        return download(c, file.name, bytes)
-      }
+      if (c.req.param('idx')) return hand(c, pool, m.files[integer(c.req.param('idx'))])
       return view(c, 'reader', {
         m,
         row,
@@ -137,10 +141,7 @@ export function archive(app: Hono<Env>, pool: Pool) {
   app.on(
     'GET',
     ['/drafts/:id/files/:idx/image', '/preview/:key/files/:idx/image', paper + '/files/:idx/image'],
-    async (c) => {
-      const file = (await shown(c)).files[integer(c.req.param('idx'))]
-      return image(c, await read(pool, file), !!c.req.param('pid'))
-    },
+    async (c) => show(c, pool, (await shown(c)).files[integer(c.req.param('idx'))]),
   )
   app.post('/drafts/:id/share', async (c) => {
     const result = await pool.query(
@@ -249,20 +250,16 @@ export function archive(app: Hono<Env>, pool: Pool) {
     })
     return c.redirect('/drafts/' + id + '/edit', 303)
   })
-  app.get(paper + '/files/:idx', async (c) => {
-    const m = unpack(await record(c)),
-      file = m.files[integer(c.req.param('idx'))]
-    const bytes = await read(pool, file)
-    return download(c, file.name, bytes)
-  })
+  app.get(paper + '/files/:idx', async (c) =>
+    hand(c, pool, unpack(await record(c)).files[integer(c.req.param('idx'))]),
+  )
   app.get(paper + '/archive.zip', async (c) => {
-    const row = await record(c)
-    return download(
-      c,
-      row.paper + '-v' + row.number + '.zip',
-      await bundle(pool, row),
-      'application/zip',
-    )
+    const row = await record(c),
+      name = row.paper + '-v' + row.number + '.zip'
+    const data = await zipped(pool, row)
+    return data
+      ? download(c, name, data, 'application/zip')
+      : c.redirect(edge('GET', '/zips/' + row.digest, { name, type: 'application/zip' })!)
   })
   app.get(paper + '/figure.svg', async (c) => {
     const row = await required(
@@ -311,22 +308,13 @@ export function archive(app: Hono<Env>, pool: Pool) {
     const url = link(unpack(row)) + '#note-' + id
     return isApi(c) ? c.json({ id, url }, 201) : c.redirect(url, 303)
   })
-  app.get('/notes/:id/evidence', async (c) => {
+  app.on('GET', ['/notes/:id/evidence', '/notes/:id/evidence/image'], async (c) => {
     const { evidence } = await required(
       pool,
       'SELECT evidence FROM notes WHERE id=$1',
       integer(c.req.param('id')),
     )
-    const data = await read(pool, evidence)
-    return download(c, evidence.name, data)
-  })
-  app.get('/notes/:id/evidence/image', async (c) => {
-    const { evidence } = await required(
-      pool,
-      'SELECT evidence FROM notes WHERE id=$1',
-      integer(c.req.param('id')),
-    )
-    return image(c, await read(pool, evidence), true)
+    return c.req.path.endsWith('/image') ? show(c, pool, evidence) : hand(c, pool, evidence)
   })
   app.post('/notes/:id/helpful', async (c) => {
     const user = member(c),

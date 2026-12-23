@@ -65,7 +65,8 @@ export function connect(env = process.env) {
       method: body ? 'POST' : 'GET',
       headers,
       body,
-      redirect: 'error',
+      // Files come from where they are kept. The token stays behind: fetch drops it on the way.
+      redirect: body ? 'error' : 'follow',
       signal: AbortSignal.timeout(60000),
     })
     if (!res.ok) {
