@@ -50,8 +50,10 @@ export function verification(app: Hono<Env>, pool: Pool) {
         code,
       }),
       signal: AbortSignal.timeout(15000),
-    }).catch(() => null)
-    const found = res?.ok ? await res.json() : null
+    }).catch((e: Error) => e)
+    const found = res instanceof Response && res.ok ? await res.json().catch(() => null) : null
+    if (!found?.orcid)
+      console.error('ORCID', res instanceof Response ? res.status : (res.cause ?? res.message))
     check(/^(\d{4}-){3}\d{3}[\dX]$/.test(found?.orcid), 'ORCID did not answer. Try again.')
     const name =
       typeof found.name === 'string' && found.name.trim() ? clean(found.name.slice(0, 120), 120) : null

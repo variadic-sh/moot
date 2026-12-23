@@ -7,7 +7,7 @@ import { buffer } from 'node:stream/consumers'
 import { createApp } from '../src/app.ts'
 import { backup, restore } from '../src/backup.ts'
 import { bucketEnabled, deleteFiles, getBlob, putBlob } from '../src/blobs.ts'
-import { database, hash, first } from '../src/db.ts'
+import { database, hash, first, nonce } from '../src/db.ts'
 import { migrate } from '../scripts/migrate.ts'
 import { store, read, draft, publish, zipped, edition } from '../src/paper.ts'
 import worker from '../edge/worker.ts'
@@ -241,9 +241,9 @@ test('the edge keeps files, hands them to readers itself, and takes only what th
     assert.equal((await (await app.request('http://127.0.0.1/healthz')).json()).backup, 0)
 
     // What comes back is what went in, guards and all.
-    await pool.query('DROP DATABASE IF EXISTS okt_restored')
-    await pool.query('CREATE DATABASE okt_restored')
-    const url = process.env.TEST_DATABASE_URL!.replace(/\/\w+(?=\?|$)/, '/okt_restored')
+    const spare = 'restored_' + nonce(4)
+    await pool.query('CREATE DATABASE ' + spare)
+    const url = process.env.TEST_DATABASE_URL!.replace(/\/\w+(?=\?|$)/, '/' + spare)
     const copy = database(url)
     try {
       const day = name.slice(14, 24)
@@ -256,7 +256,7 @@ test('the edge keeps files, hands them to readers itself, and takes only what th
       await assert.rejects(restore(copy, day, url), /not empty/)
     } finally {
       await copy.end()
-      await pool.query('DROP DATABASE okt_restored')
+      await pool.query('DROP DATABASE ' + spare)
     }
 
     const message = JSON.stringify({ to: 'reader@example.com', subject: 'Hi', text: 'Hi', html: 'Hi' })

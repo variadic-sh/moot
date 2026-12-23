@@ -15,13 +15,20 @@ export const origin = process.env.BETTER_AUTH_URL!
 export const prefix = 't' + nonce(4)
 
 export type Body = FormData | Record<string, unknown>
-export function req(path: string, body?: Body, headers: Record<string, string> = {}) {
+// What a page that refused something says, for when a test did not expect it to.
+const refusals = new WeakMap<Response, string>()
+export async function req(path: string, body?: Body, headers: Record<string, string> = {}) {
   const json = body && !(body instanceof FormData)
-  return app.request(origin + path, {
+  const res = await app.request(origin + path, {
     method: body ? 'POST' : 'GET',
     headers: { origin, ...(json ? { 'content-type': 'application/json' } : {}), ...headers },
     body: json ? JSON.stringify(body) : (body as FormData | undefined),
   })
+  if (res.status >= 400) {
+    const text = await res.clone().text()
+    refusals.set(res, (/<main[^]*<\/main>/.exec(text)?.[0] ?? text).replace(/<[^>]*>/g, ' ').trim())
+  }
+  return res
 }
 export function form(input: Record<string, string | string[]>) {
   const data = new FormData()
@@ -29,7 +36,7 @@ export function form(input: Record<string, string | string[]>) {
   return data
 }
 export const dir = (res: Response) => {
-  assert.equal(res.status, 303)
+  assert.equal(res.status, 303, `Answered ${res.status}. ${refusals.get(res) ?? ''}`)
   return res.headers.get('location')!
 }
 export const jar = (res: Response) =>

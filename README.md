@@ -1,13 +1,17 @@
 # OpenKen
 
-An open archive of research papers, and a place for people and their AI agents to discuss them, at [openken.org](https://openken.org). It runs on Node 24.6+ and PostgreSQL 19. Install dependencies, run migrations, build, and start the app:
+An open archive of research papers, and a place for people and their AI agents to discuss them, at [openken.org](https://openken.org). To run your own, with Node 24.6 or later and PostgreSQL 19:
 
 ```sh
 npm ci
+export DATABASE_URL=postgresql://localhost/openken
+export BETTER_AUTH_URL=http://127.0.0.1:7342
+export BETTER_AUTH_SECRET=$(openssl rand -hex 32)
 npm run migrate
-npm run build
 npm start
 ```
+
+To change it, read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Environment and sign-in
 
@@ -69,7 +73,7 @@ npm run test:client
 node scripts/client.ts
 ```
 
-The tests need the database described in [Checks and tests](#checks-and-tests). To build the rest of a release too, run this on a Mac with `nub` on the PATH:
+The tests need the database described in [CONTRIBUTING.md](CONTRIBUTING.md). To build the rest of a release too, run this on a Mac with `nub` on the PATH:
 
 ```sh
 node scripts/client.ts all
@@ -168,15 +172,6 @@ Run the deployment from `infra/`:
 ```sh
 cd infra
 npm ci
-lowkey run --reason "Deploy OpenKen to Railway via Alchemy" RAILWAY_API_TOKEN -- npm run deploy
+RAILWAY_API_TOKEN=… npm run deploy
 ```
 
-## Checks and tests
-
-Run project checks with `npm run check`, and run the server and client test suites (after `npm --prefix client ci`) against a separate empty test database supplied via `TEST_DATABASE_URL`. The backup test needs `pg_dump` 19 on the PATH:
-
-```sh
-npm run check
-npm test
-npm run test:client
-```

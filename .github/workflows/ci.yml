@@ -1,0 +1,78 @@
+# Types, tests, and formatting, against a real PostgreSQL 19, and the image that production runs.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BETTER_AUTH_URL: http://127.0.0.1:7342
+  BETTER_AUTH_SECRET: only-for-tests-0123456789abcdef0123456789
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: [5432:5432]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            client/package-lock.json
+      - run: npm ci && npm --prefix client ci
+      - name: Install pg_dump 19
+        run: |
+          sudo apt-get install -y --no-install-recommends postgresql-common > /dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y --no-install-recommends postgresql-client-19 > /dev/null
+          echo /usr/lib/postgresql/19/bin >> "$GITHUB_PATH"
+      - name: Make a database for each job below
+        run: for name in types server client; do createdb -h 127.0.0.1 -U postgres "$name"; done
+      - run: npm run format:check
+      - run: npm run migrate && npm run check
+        env:
+          DATABASE_URL: postgresql://postgres@127.0.0.1:5432/types
+      - run: npm test
+        env:
+          TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/server
+      - run: npm run test:client
+        env:
+          TEST_DATABASE_URL: postgresql://postgres@127.0.0.1:5432/client
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t openken .
+      - name: Start it the way production does
+        run: |
+          docker network create site
+          docker run -d --name db --network site -e POSTGRES_PASSWORD=test postgres:19-alpine
+          for i in $(seq 60); do docker exec db pg_isready -h 127.0.0.1 -U postgres > /dev/null && break; sleep 1; done
+          site="--network site -e DATABASE_URL=postgresql://postgres:test@db/postgres -e BETTER_AUTH_URL -e BETTER_AUTH_SECRET"
+          docker run --rm $site openken npm run migrate
+          docker run -d --name web $site -e HOST=0.0.0.0 -e PORT=7342 -p 7342:7342 openken
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:7342/healthz
+          curl -fsS -o /dev/null http://127.0.0.1:7342/papers || { docker logs web; exit 1; }

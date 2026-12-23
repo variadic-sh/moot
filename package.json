@@ -12,6 +12,8 @@
     "check": "tsc --noEmit --runExternalCode",
     "test": "node --import reylo/register --test --test-concurrency=1 tests/*.test.ts",
     "test:client": "node --import reylo/register --test client/test/*.test.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "build": "node scripts/build.ts",
     "verify": "node scripts/verify.ts",
     "restore": "node --import reylo/register scripts/restore.ts",
@@ -41,5 +43,10 @@
     "esbuild": "^0.28.2",
     "prettier": "^3.10.2",
     "typescript": "^7.1.0-beta"
+  },
+  "prettier": {
+    "semi": false,
+    "singleQuote": true,
+    "printWidth": 105
   }
 }

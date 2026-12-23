@@ -1,0 +1,13 @@
+# Written by hand, denser than Prettier would have it
+static
+templates
+*.md
+*.yml
+*.json
+*.jsonc
+
+.frizz
+dist
+reylo
+client/dist
+infra/.alchemy

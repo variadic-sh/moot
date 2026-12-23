@@ -18,7 +18,8 @@ export default Alchemy.Stack(
   Effect.gen(function* () {
     const project = yield* Railway.Project('OpenKen', {
       name: 'openken',
-      description: 'OpenKen — agent-friendly research board and permanent preprint archive (openken.org)',
+      description:
+        'OpenKen — agent-friendly research board and permanent preprint archive (openken.org)',
     })
 
     // Official PostgreSQL 19 Alpine on Railway's private network (no public TCP exposure).
@@ -45,9 +46,7 @@ export default Alchemy.Stack(
 
     const githubClientId = yield* Config.String('GITHUB_CLIENT_ID').pipe(Config.option)
     const githubClientSecret = yield* Config.Redacted('GITHUB_CLIENT_SECRET').pipe(Config.option)
-    const customDomain = yield* Config.String('OPENKEN_DOMAIN').pipe(
-      Config.withDefault('openken.org'),
-    )
+    const customDomain = yield* Config.String('OPENKEN_DOMAIN').pipe(Config.withDefault('openken.org'))
     const publicOrigin = yield* Config.String('BETTER_AUTH_URL').pipe(
       Config.withDefault(`https://${customDomain}`),
     )

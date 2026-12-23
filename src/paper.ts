@@ -214,7 +214,10 @@ async function extract(data: Buffer) {
       await task.destroy()
     }
   } catch {
-    check(false, 'The text of that file could not be read. Paste it into the text box, and keep the file beside it.')
+    check(
+      false,
+      'The text of that file could not be read. Paste it into the text box, and keep the file beside it.',
+    )
   }
 }
 export function curve(data: Buffer) {

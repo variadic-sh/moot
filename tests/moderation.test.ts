@@ -265,7 +265,7 @@ test('an ORCID iD is proved by signing in to ORCID, and belongs to one account',
   const server = createServer(async (r, res) => {
     asked = await text(r)
     res.end(JSON.stringify({ orcid, name: 'Josiah Carberry' }))
-  }).listen(0)
+  }).listen(0, '127.0.0.1')
   await once(server, 'listening')
   const [http, other] = await Promise.all(['orcid', 'orcid2'].map((n) => signup(prefix + n)))
   assert.equal((await http('/orcid')).status, 404)
