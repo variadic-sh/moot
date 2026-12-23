@@ -11,3 +11,4 @@ tests
 *.log
 client/*
 !client/archive.mjs
+!client/account.mjs

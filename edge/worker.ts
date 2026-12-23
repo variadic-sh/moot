@@ -1,6 +1,7 @@
 // Holds OpenKen's files in R2 and sends its sign-in mail. The server signs every request with a key
 // the two share, so no Cloudflare token leaves Cloudflare. A file is stored under its own fingerprint
-// and never replaced. Only a file or a zip can be deleted, never a copy of the database.
+// and never replaced. Deleting one puts it in the trash, which nobody can reach or empty from here, for 30 days.
+// A copy of the database cannot be deleted at all.
 interface Bucket {
   head(key: string): Promise<{ size: number } | null>
   get(
@@ -15,7 +16,7 @@ interface Bucket {
   put(
     key: string,
     body: ReadableStream | null,
-    options: { sha256: string; onlyIf: Headers },
+    options?: { sha256: string; onlyIf: Headers },
   ): Promise<unknown>
   delete(key: string): Promise<void>
 }
@@ -54,6 +55,8 @@ async function signed(request: Request, url: URL, env: Env) {
 async function file(request: Request, url: URL, key: string, env: Env) {
   if (request.method === 'DELETE') {
     if (key.startsWith('dumps/')) return new Response('Forbidden', { status: 403 })
+    const found = await env.FILES.get(key, {})
+    if (found?.body && key.startsWith('blobs/')) await env.FILES.put('trash/' + key, found.body)
     await env.FILES.delete(key)
     return new Response(null, { status: 204 })
   }

@@ -160,7 +160,8 @@ say(
   }),
 )
 
-// Files: kept for good. Zips can be made again, and database dumps are only needed for a while.
+// Files are kept until the site erases them, and then for 30 days in the trash. Zips can be made again, and database
+// dumps are only needed for a while.
 if (!(await api('GET', `/accounts/${account}/r2/buckets`)).ok) {
   console.log('... waiting for R2 to be turned on for this account')
   await until('R2 is on', 45, async () => (await api('GET', `/accounts/${account}/r2/buckets`)).ok)
@@ -169,16 +170,15 @@ const buckets = await api('GET', `/accounts/${account}/r2/buckets/${bucket}`)
 if (buckets.ok) say('bucket was there')
 else say('bucket', await api('POST', `/accounts/${account}/r2/buckets`, { name: bucket }))
 say(
-  'files cannot be deleted or replaced',
+  'dumps and what is in the trash cannot be deleted for 30 days',
   await api('PUT', `/accounts/${account}/r2/buckets/${bucket}/lock`, {
     rules: [
-      { id: 'files', enabled: true, prefix: 'blobs/', condition: { type: 'Indefinite' } },
-      {
-        id: 'dumps',
+      ...['dumps', 'trash'].map((id) => ({
+        id,
         enabled: true,
-        prefix: 'dumps/',
+        prefix: id + '/',
         condition: { type: 'Age', maxAgeSeconds: 2592000 },
-      },
+      })),
     ],
   }),
 )
@@ -189,9 +189,9 @@ const expire = (id: string, prefix: string, days: number) => ({
   deleteObjectsTransition: { condition: { type: 'Age', maxAge: days * 86400 } },
 })
 say(
-  'zips go after 30 days and dumps after 90',
+  'zips go after 30 days, and dumps and the trash after 35',
   await api('PUT', `/accounts/${account}/r2/buckets/${bucket}/lifecycle`, {
-    rules: [expire('zips', 'zips/', 30), expire('dumps', 'dumps/', 90)],
+    rules: [expire('zips', 'zips/', 30), expire('dumps', 'dumps/', 35), expire('trash', 'trash/', 35)],
   }),
 )
 

@@ -13,7 +13,7 @@ import { verification } from './orcid.ts'
 import { pdfjs } from './paper.ts'
 import { discovery } from './page.ts'
 import { base, kept, view, type Env } from './views.ts'
-import { database, check } from './db.ts'
+import { database, check, required } from './db.ts'
 
 export function createApp(pool = database()) {
   const app = new Hono<Env>()
@@ -41,8 +41,12 @@ export function createApp(pool = database()) {
   app.use('*', (c, next) => (files.test(c.req.path) ? large : small)(c, next))
   app.get('/healthz', async (c) => {
     try {
-      await pool.query('SELECT 1')
-      return c.json({ ok: true })
+      // How old the newest backup is, for whoever watches this address.
+      const { hours } = await required(
+        pool,
+        'SELECT round(extract(epoch FROM now()-max(created))/3600)::int AS hours FROM backups',
+      )
+      return c.json({ ok: true, backup: hours })
     } catch {
       return c.json({ ok: false }, 503)
     }

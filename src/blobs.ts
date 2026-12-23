@@ -122,46 +122,50 @@ async function sent(url: string, init?: RequestInit) {
   if (!res.ok && res.status !== 404) throw new Error(`Edge ${url.split('?')[0]} failed (${res.status})`)
   return res
 }
-export async function putBlob(sha256: string, data: Uint8Array): Promise<void> {
-  const near = edge('PUT', '/blobs/' + sha256),
+// A key is blobs/ or zips/ and a fingerprint, or dumps/ and a name.
+export async function putFile(key: string, data: Uint8Array): Promise<void> {
+  const near = edge('PUT', '/' + key, key.startsWith('blobs/') ? {} : { sha256: sha256Hex(data) }),
     cfg = bucketConfig()
   if (!near && !cfg) throw new Error('Object storage is not configured.')
   // With both set, every file is in two companies' hands before it counts as saved.
   await Promise.all([
     near && sent(near, { method: 'PUT', body: Buffer.from(data) }),
-    cfg && putInBucket(cfg, sha256, data),
+    cfg && putInBucket(cfg, key, data),
   ])
 }
-async function putInBucket(cfg: BucketConfig, sha256: string, data: Uint8Array) {
-  const res = await signedRequest(cfg, 'PUT', `blobs/${sha256}`, data, sha256)
+export const putBlob = (sha256: string, data: Uint8Array) => putFile('blobs/' + sha256, data)
+async function putInBucket(cfg: BucketConfig, key: string, data: Uint8Array) {
+  const res = await signedRequest(cfg, 'PUT', key, data)
   if (!res.ok) {
     const detail = await res.text().catch(() => '')
-    throw new Error(`Bucket PUT blobs/${sha256} failed (${res.status}): ${detail.slice(0, 200)}`)
+    throw new Error(`Bucket PUT ${key} failed (${res.status}): ${detail.slice(0, 200)}`)
   }
 }
 
-// For what a moderator took down, and files of drafts that nothing else uses.
-export async function deleteFiles(hashes: string[], zips: string[]) {
+// For what a moderator took down, files of drafts that nothing else uses, and old dumps.
+export async function deleteFiles(keys: string[]) {
   const cfg = bucketConfig()
-  for (const path of [...hashes.map((h) => 'blobs/' + h), ...zips.map((d) => 'zips/' + d)]) {
-    const near = edge('DELETE', '/' + path)
+  for (const key of keys) {
+    // The edge keeps every dump until its time is up, whoever asks.
+    const near = key.startsWith('dumps/') ? null : edge('DELETE', '/' + key)
     if (near) await sent(near, { method: 'DELETE' })
-    if (!cfg || path.startsWith('zips/')) continue
-    const res = await signedRequest(cfg, 'DELETE', path)
-    if (!res.ok && res.status !== 404) throw new Error(`Bucket DELETE ${path} failed (${res.status})`)
+    if (!cfg || key.startsWith('zips/')) continue
+    const res = await signedRequest(cfg, 'DELETE', key)
+    if (!res.ok && res.status !== 404) throw new Error(`Bucket DELETE ${key} failed (${res.status})`)
   }
 }
-export async function getBlob(sha256: string): Promise<Buffer | null> {
-  const near = edge('GET', '/blobs/' + sha256)
+export async function getFile(key: string): Promise<Buffer | null> {
+  const near = edge('GET', '/' + key)
   const found = near ? await sent(near).catch(() => null) : null
   if (found?.ok) return Buffer.from(await found.arrayBuffer())
   const cfg = bucketConfig()
   if (!cfg) return null
-  const res = await signedRequest(cfg, 'GET', `blobs/${sha256}`)
+  const res = await signedRequest(cfg, 'GET', key)
   if (res.status === 404) return null
   if (!res.ok) {
     const detail = await res.text().catch(() => '')
-    throw new Error(`Bucket GET blobs/${sha256} failed (${res.status}): ${detail.slice(0, 200)}`)
+    throw new Error(`Bucket GET ${key} failed (${res.status}): ${detail.slice(0, 200)}`)
   }
   return Buffer.from(await res.arrayBuffer())
 }
+export const getBlob = (sha256: string) => getFile('blobs/' + sha256)

@@ -5,7 +5,8 @@ import type { AddressInfo } from 'node:net'
 import { Readable } from 'node:stream'
 import { buffer } from 'node:stream/consumers'
 import { createApp } from '../src/app.ts'
-import { bucketEnabled, getBlob, putBlob } from '../src/blobs.ts'
+import { backup, restore } from '../src/backup.ts'
+import { bucketEnabled, deleteFiles, getBlob, putBlob } from '../src/blobs.ts'
 import { database, hash, first } from '../src/db.ts'
 import { migrate } from '../scripts/migrate.ts'
 import { store, read, draft, publish, zipped, edition } from '../src/paper.ts'
@@ -111,7 +112,7 @@ test('S3 bucket adapter signs requests, stores blobs outside Postgres, and falls
     const app = createApp(pool)
     const health = await app.request('http://127.0.0.1/healthz')
     assert.equal(health.status, 200)
-    assert.deepEqual(await health.json(), { ok: true })
+    assert.deepEqual(await health.json(), { ok: true, backup: null })
   } finally {
     for (const [k, v] of Object.entries(savedEnv)) {
       if (v === undefined) delete process.env[k]
@@ -145,9 +146,9 @@ test('the edge keeps files, hands them to readers itself, and takes only what th
           range: part,
         }
       },
-      async put(key: string, body: ReadableStream | null, options: { sha256: string }) {
+      async put(key: string, body: ReadableStream | null, options?: { sha256: string }) {
         const data = await buffer(Readable.fromWeb(body as never))
-        if (hash(data) !== options.sha256) throw Error('hash mismatch')
+        if (options && hash(data) !== options.sha256) throw Error('hash mismatch')
         puts++
         if (!files.has(key)) files.set(key, data)
       },
@@ -227,6 +228,36 @@ test('the edge keeps files, hands them to readers itself, and takes only what th
     assert.equal((await fetch(good, { method: 'PUT', body: 'x' })).status, 403)
     assert.equal((await fetch(edge('PUT', key)!, { method: 'PUT', body: 'other' })).status, 500)
     assert.deepEqual(files.get(key.slice(1)), svg)
+
+    // Erasing a file leaves a copy in the trash, which no address reaches. A dump cannot be erased.
+    await deleteFiles([key.slice(1)])
+    assert.equal((await fetch(good)).status, 404)
+    assert.deepEqual(files.get('trash' + key), svg)
+    assert.equal((await fetch(edge('GET', '/trash' + key)!)).status, 404)
+    const name = (await backup(pool, process.env.TEST_DATABASE_URL))!
+    assert.match(name, /^dumps\/openken-\d{4}-\d\d-\d\d\.dump$/)
+    assert.equal(await backup(pool, process.env.TEST_DATABASE_URL), null)
+    assert.equal((await fetch(edge('DELETE', '/' + name)!, { method: 'DELETE' })).status, 403)
+    assert.equal((await (await app.request('http://127.0.0.1/healthz')).json()).backup, 0)
+
+    // What comes back is what went in, guards and all.
+    await pool.query('DROP DATABASE IF EXISTS okt_restored')
+    await pool.query('CREATE DATABASE okt_restored')
+    const url = process.env.TEST_DATABASE_URL!.replace(/\/\w+(?=\?|$)/, '/okt_restored')
+    const copy = database(url)
+    try {
+      const day = name.slice(14, 24)
+      await assert.rejects(restore(copy, '2020-01-01', url), /no backup/)
+      await restore(copy, day, url)
+      const kept = 'SELECT paper,number,digest,manifest,search::text FROM editions'
+      assert.deepEqual(await first(copy, kept), await first(pool, kept))
+      await assert.rejects(copy.query("UPDATE editions SET body=''"), /immutable/)
+      await migrate(copy)
+      await assert.rejects(restore(copy, day, url), /not empty/)
+    } finally {
+      await copy.end()
+      await pool.query('DROP DATABASE okt_restored')
+    }
 
     const message = JSON.stringify({ to: 'reader@example.com', subject: 'Hi', text: 'Hi', html: 'Hi' })
     const post = (body: string) =>

@@ -1,4 +1,6 @@
 import type { Pool } from 'pg'
+import { backup } from './backup.ts'
+import { deleteFiles } from './blobs.ts'
 import { rows, tx } from './db.ts'
 import { erase } from './moderation.ts'
 import { dropDraft } from './paper.ts'
@@ -24,4 +26,9 @@ export async function sweep(pool: Pool) {
     await dropDraft(pool, owner, id)
   await pool.query('DELETE FROM logins WHERE expires<now()')
   await pool.query('DELETE FROM rates WHERE until<now()')
+  // What is erased here is gone from the backups 35 days later.
+  const old = await rows(pool, "SELECT name FROM backups WHERE created<now()-interval '35 days'")
+  await deleteFiles(old.map((b) => b.name))
+  await pool.query('DELETE FROM backups WHERE name=ANY($1)', [old.map((b) => b.name)])
+  await backup(pool)
 }

@@ -107,6 +107,17 @@ What a moderator removes is hidden from every page at once, and erased with its 
 - Limits: `src/limits.ts` holds what an account may publish, store, and do in an hour.
 - ORCID: set `ORCID_CLIENT_ID` and `ORCID_CLIENT_SECRET` to let people verify an ORCID iD. The redirect URI is `/orcid/return`.
 
+## Backups
+
+Once a day the server copies the whole database to `dumps/openken-YYYY-MM-DD.dump`, beside the paper files. `GET /healthz` says how many hours old the newest copy is. To fill a new, empty database from one:
+
+```sh
+DATABASE_URL=postgresql://… npm run restore -- 2026-12-31
+```
+
+- Needs: object storage, and `pg_dump` 19 on the PATH, which the container has.
+- Kept for: 35 days. What a moderator erases is gone from the backups by then too.
+
 ## Migrations
 
 `npm run migrate` runs each file in `migrations/` once, in order. To change the schema, add a file. Never edit one that has run.
@@ -128,13 +139,14 @@ npm run catalog -- REVISION PATH HANDLE AUTHORS LICENSE
 
 ## Architecture and storage
 
-The Hono Fetch handler lives in `src/app.ts`, with the Node 24 HTTP server in `src/server.ts` (`GET /healthz` checks PostgreSQL 19 connectivity) and container build in `Dockerfile`.
+The Hono Fetch handler lives in `src/app.ts`, with the Node 24 HTTP server in `src/server.ts` (`GET /healthz` checks that PostgreSQL answers) and container build in `Dockerfile`.
 
 The JSON API is documented on the site itself, at `/api`.
 
-Paper files and evidence attachments use one of two content-addressed storage backends:
+Paper files and evidence attachments are stored by their SHA-256:
 
 - Object storage: when `BUCKET_NAME`, `BUCKET_ENDPOINT`, `BUCKET_ACCESS_KEY_ID`, and `BUCKET_SECRET_ACCESS_KEY` are set (as wired in `infra/alchemy.run.ts`), files are stored at `blobs/<sha256>` in the S3-compatible Railway Bucket ($0 egress) with SHA-256 verification on both write and read.
+- Cloudflare: when `EDGE_URL` and `EDGE_KEY` are set too, the Worker in `edge/worker.ts` keeps a second copy in R2 and sends files to readers. It also sends sign-in mail. A deleted file stays in its trash for 30 days.
 - Local fallback: when bucket variables are unset (local dev and tests), blobs fall back to the PostgreSQL `blobs` table.
 
 ## Deploying to Railway with Alchemy (`alchemy.run`)
@@ -156,7 +168,7 @@ lowkey run --reason "Deploy OpenKen to Railway via Alchemy" RAILWAY_API_TOKEN --
 
 ## Checks and tests
 
-Run project checks with `npm run check`, and run the server and client test suites (after `npm --prefix client ci`) against a separate empty test database supplied via `TEST_DATABASE_URL`:
+Run project checks with `npm run check`, and run the server and client test suites (after `npm --prefix client ci`) against a separate empty test database supplied via `TEST_DATABASE_URL`. The backup test needs `pg_dump` 19 on the PATH:
 
 ```sh
 npm run check

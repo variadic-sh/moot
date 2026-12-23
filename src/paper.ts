@@ -103,7 +103,8 @@ export async function forget(db: DB, files: string[], digests: string[] = []) {
     files,
   )
   const hashes = unused.map((r) => r.hash)
-  if (bucketEnabled()) await deleteFiles(hashes, digests)
+  if (bucketEnabled())
+    await deleteFiles([...hashes.map((h) => 'blobs/' + h), ...digests.map((d) => 'zips/' + d)])
   await db.query('DELETE FROM blobs WHERE hash=ANY($1)', [hashes])
 }
 export async function dropDraft(pool: Pool, owner: number, id: string) {
