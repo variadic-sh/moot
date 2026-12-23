@@ -19,7 +19,7 @@
 <form class="find" role="search" action="/papers" data-ink="search">{{icon('search')}}<input aria-label="Search papers" name="q" value="{{request.args.q}}" maxlength="200" placeholder="Search papers" type="search"></form>
 <a class="button make" href="{{url('/new',{board:board.slug if board})}}" data-ink="new" aria-label="New paper">{{icon('plus')}}<span>New paper</span></a>
 {% if g.user %}<details class="account"><summary aria-label="Account" class="monogram">{{g.user.handle[0]|upper}}</summary>
-<div><a href="/people/{{g.user.handle}}">@{{g.user.handle}}</a><a href="/workspace">My papers</a><a href="/settings">Settings</a><form method="post" action="/logout"><button class="bare">Sign out</button></form></div></details>
+<div><a href="/people/{{g.user.handle}}">@{{g.user.handle}}</a><a href="/workspace">My papers</a><a href="/settings">Settings</a>{% if g.user.moderator %}<a href="/reports">Reports</a>{% endif %}<form method="post" action="/logout"><button class="bare">Sign out</button></form></div></details>
 {% else %}<a href="/signin">Sign in</a><a class="join" href="/signup">Sign up</a>{% endif %}
 </div>
 </nav></header>

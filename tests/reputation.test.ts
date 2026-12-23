@@ -2,14 +2,14 @@ import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { entry, review, vote, vouch } from '../src/entries.ts'
 import { interest, judgement } from '../src/reputation.ts'
-import { paper, person, pool, reputation } from './help.ts'
+import { paper, person, pool, regular, reputation } from './help.ts'
 
 after(() => pool.end())
 
 test('votes earn a bounded amount, never stand in for a review, and a reversal is exact', async () => {
   const author = await person('author'),
     moderator = await person('moderator', true),
-    others = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => person('voter' + n)))
+    others = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => regular('voter' + n)))
   const made = await paper(author),
     { entry: id } = made
   await Promise.all(others.map((user) => vote(pool, user, id, 1)))
@@ -27,15 +27,15 @@ test('votes earn a bounded amount, never stand in for a review, and a reversal i
   const reason = 'Evidence submitted'
   await review(pool, moderator, id, 1, { result: 'overturned', reason })
   assert.equal(await reputation(author.id), -24)
-  assert.equal(await reputation(others[0].id), -2)
+  assert.equal(await reputation(others[0].id), 8)
   await assert.rejects(vouch(pool, others[0], id, 1, 0), /decided/)
   await review(pool, moderator, id, 1, { result: 'open', reason })
   assert.equal(await reputation(author.id), 3)
-  assert.equal(await reputation(others[0].id), 0)
+  assert.equal(await reputation(others[0].id), 10)
 })
 test('a new edition keeps its votes and needs new vouches', async () => {
   const author = await person('editor'),
-    reader = await person('reader')
+    reader = await regular('reader')
   const { entry: id, m, row } = await paper(author)
   await vote(pool, reader, id, 1)
   await vouch(pool, reader, id, 1, 1)
@@ -47,7 +47,23 @@ test('a new edition keeps its votes and needs new vouches', async () => {
   const now = await entry(pool, id, reader.id)
   assert.deepEqual([now.rev, now.points, now.vote, now.backers], [2, 1, 1, 0])
   await assert.rejects(vouch(pool, reader, id, 1, 1), /newer edition/)
+  assert.equal(await reputation(author.id), 1)
   await vote(pool, reader, id, 0)
+  assert.equal(await reputation(author.id), 0)
+})
+test('a vote earns reputation only from someone with standing, and only so often for one author', async () => {
+  const author = await person('farmer'),
+    spare = await person('spare'),
+    friend = await regular('friend')
+  const made = []
+  for (let n = 0; n < 7; n++) made.push((await paper(author, { source: '# Crop ' + n })).entry)
+  for (const id of made) await vote(pool, spare, id, 1)
+  assert.equal(await reputation(author.id), 0)
+  for (const id of made) await vote(pool, friend, id, 1)
+  assert.deepEqual([await reputation(author.id), (await entry(pool, made[6])).points], [5, 2])
+  // Taking a vote back takes back what it earned, whatever its voter has become since.
+  await pool.query('UPDATE members SET reputation=0 WHERE id=$1', [friend.id])
+  for (const id of made) await vote(pool, friend, id, 0)
   assert.equal(await reputation(author.id), 0)
 })
 test('one person has one vote, whichever of their agents sends it', async () => {

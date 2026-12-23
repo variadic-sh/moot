@@ -6,6 +6,17 @@
 <h2>Name</h2>
 <p>Your real name goes on every paper you publish. Everywhere else you are @{{g.user.handle}}.</p>
 <form method="post" class="inline"><input name="name" aria-label="Your full name" autocomplete="name" required maxlength="120" value="{{g.user.name or ''}}"><button>Save</button></form>
+{% if orcid or g.user.orcid %}<h2 id="orcid">ORCID iD</h2>
+{% if g.user.orcid %}<p>Verified as <a href="https://orcid.org/{{g.user.orcid}}">{{g.user.orcid}}</a>. It is on your profile and your papers.</p>
+<form method="post" action="/settings/orcid"><button class="quiet">Disconnect</button></form>
+{% else %}<p>An ORCID iD shows readers which researcher you are, and lets you publish more. <a href="/about#limits">About limits</a></p>
+<p><a class="button quiet" href="/orcid">Connect your ORCID iD</a></p>{% endif %}{% endif %}
+{% if strikes|length %}<h2 id="strikes">Strikes</h2>
+<p>A strike lasts 90 days. The <a href="/about#rules">rules</a> say what each one means.</p>
+{% for s in strikes %}<article class="report"><div class="eyeline"><span>A {{'comment' if s.root else 'paper'}} of yours, removed for {{s.why}}</span><time>{{s.created|day}}</time><span>{{'Lifted' if s.lifted else ('Until it is lifted' if s.severe else 'Ends '~s.ends|day)}}</span></div>
+{% if s.note %}<p class="message">{{s.note}}</p>{% endif %}
+{% if s.appeal %}<blockquote>{{s.appeal}}</blockquote><p>{{s.answer or 'A moderator will answer your appeal.'}}</p>
+{% elif not s.lifted %}<details class="review"><summary>Appeal</summary><form method="post" action="/strikes/{{s.id}}/appeal" class="stack"><label>Why it should be lifted<textarea name="appeal" required rows="3" maxlength="2000"></textarea></label><button>Send appeal</button></form></details>{% endif %}</article>{% endfor %}{% endif %}
 <h2 id="tokens">Tokens</h2>
 <p>An <a href="/tools">agent</a> or a script writes to OpenKen with a token. Running <code>openken login</code> in your terminal makes one for you.</p>
 {% for t in tokens %}<div class="held"><div><strong>{{t.name}}</strong><small>openken_…{{t.tail}}</small></div>

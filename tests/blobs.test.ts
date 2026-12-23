@@ -151,6 +151,9 @@ test('the edge keeps files, hands them to readers itself, and takes only what th
         puts++
         if (!files.has(key)) files.set(key, data)
       },
+      async delete(key: string) {
+        files.delete(key)
+      },
     },
   }
   const server = createServer(async (req, res) => {

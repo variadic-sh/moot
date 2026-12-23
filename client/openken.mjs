@@ -82,7 +82,7 @@ async function files(paths) {
     const info = await stat(path)
     size += info.size
     if (!info.isFile() || size > 48 * 1024 * 1024)
-      throw Error('Choose regular files totalling at most 48 MiB.')
+      throw Error('Choose regular files totalling at most 48 MB.')
     result.push(new File([await readFile(path)], basename(path)))
   }
   return result

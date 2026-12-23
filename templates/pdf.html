@@ -5,7 +5,7 @@
 {% block main %}
 <div class="viewer whole">
 <a class="backlink" href="{{back}}">{{icon('return')}}{{m.title}}</a>
-<div class="headline"><h1>{{name}}</h1><span class="score">{{file.bytes|filesizeformat}}</span></div>
+<div class="headline"><h1>{{name}}</h1><span class="score">{{file.bytes|size}}</span></div>
 {{viewer(src)}}
 </div>
 {% endblock %}

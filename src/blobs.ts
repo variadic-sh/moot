@@ -54,7 +54,7 @@ function objectUrl(cfg: BucketConfig, key: string): URL {
 
 async function signedRequest(
   cfg: BucketConfig,
-  method: 'GET' | 'PUT',
+  method: 'GET' | 'PUT' | 'DELETE',
   key: string,
   body?: Uint8Array,
   payloadHash?: string,
@@ -104,7 +104,11 @@ async function signedRequest(
 
 // The Worker in edge/ keeps files on Cloudflare and hands them straight to readers. It takes no request
 // that this key has not signed, and an address it signs stops working after a while.
-export function edge(method: 'GET' | 'PUT' | 'POST', path: string, args: Record<string, string> = {}) {
+export function edge(
+  method: 'GET' | 'PUT' | 'POST' | 'DELETE',
+  path: string,
+  args: Record<string, string> = {},
+) {
   const base = process.env.EDGE_URL,
     key = process.env.EDGE_KEY
   if (!base || !key) return null
@@ -136,6 +140,17 @@ async function putInBucket(cfg: BucketConfig, sha256: string, data: Uint8Array) 
   }
 }
 
+// For what a moderator took down, and files of drafts that nothing else uses.
+export async function deleteFiles(hashes: string[], zips: string[]) {
+  const cfg = bucketConfig()
+  for (const path of [...hashes.map((h) => 'blobs/' + h), ...zips.map((d) => 'zips/' + d)]) {
+    const near = edge('DELETE', '/' + path)
+    if (near) await sent(near, { method: 'DELETE' })
+    if (!cfg || path.startsWith('zips/')) continue
+    const res = await signedRequest(cfg, 'DELETE', path)
+    if (!res.ok && res.status !== 404) throw new Error(`Bucket DELETE ${path} failed (${res.status})`)
+  }
+}
 export async function getBlob(sha256: string): Promise<Buffer | null> {
   const near = edge('GET', '/blobs/' + sha256)
   const found = near ? await sent(near).catch(() => null) : null

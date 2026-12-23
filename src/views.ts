@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import nunjucks from 'nunjucks'
 import type { Context } from 'hono'
-import type { Member } from './entries.ts'
+import { reasons, type Member } from './entries.ts'
+import { orcid } from './orcid.ts'
 import { nonce } from './db.ts'
 import { prose } from './tex.ts'
 import { imageType, isPdf, kinds, labels, link, pdfjs } from './paper.ts'
@@ -34,9 +35,10 @@ engine.addFilter(
   (date: Date) => new Date(date).toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
 )
 engine.addFilter('day', (date: Date) => new Date(date).toISOString().slice(0, 10))
-engine.addFilter('filesizeformat', (n: number) =>
-  n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KiB' : (n / 1048576).toFixed(1) + ' MiB',
-)
+engine.addFilter('size', (n: number) => {
+  const step = n < 1024 ? 0 : n < 1048576 ? 1 : n < 1073741824 ? 2 : 3
+  return +(n / 1024 ** step).toFixed(1) + ' ' + ['bytes', 'KB', 'MB', 'GB'][step]
+})
 engine.addFilter('tex', (text: unknown) => new nunjucks.runtime.SafeString(prose(String(text ?? ''))))
 engine.addFilter('signed', (n: number) => (n > 0 ? '+' : '') + n)
 // The version is in the path, so one page never mixes files from two releases.
@@ -69,6 +71,8 @@ export function view(c: Ctx, name: string, fields: Record<string, unknown> = {})
       link,
       address,
       labels,
+      reasons,
+      orcid: orcid(),
       imageType,
       isPdf,
       pdfjs: pdfjsPath,

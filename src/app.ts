@@ -5,25 +5,39 @@ import { compress } from 'hono/compress'
 import { readFile } from 'node:fs/promises'
 import { accounts, resume } from './accounts.ts'
 import { archive } from './archive.ts'
+import { address } from './auth.ts'
 import { forum, isApi } from './forum.ts'
+import { limit } from './limits.ts'
+import { moderation } from './moderation.ts'
+import { verification } from './orcid.ts'
 import { pdfjs } from './paper.ts'
 import { base, view, type Env } from './views.ts'
 import { database, check } from './db.ts'
 
 export function createApp(pool = database()) {
   const app = new Hono<Env>()
-  const files = process.env.EDGE_URL ? ' ' + new URL(process.env.EDGE_URL).origin : ''
+  const near = process.env.EDGE_URL ? ' ' + new URL(process.env.EDGE_URL).origin : ''
   app.use('*', async (c, next) => {
     c.header('X-Content-Type-Options', 'nosniff')
     c.header('Referrer-Policy', 'same-origin')
     c.header('Cache-Control', 'private, no-store')
     c.header(
       'Content-Security-Policy',
-      `default-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:${files}; connect-src 'self'${files}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+      `default-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:${near}; connect-src 'self'${near}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     )
     await next()
   })
-  app.use('*', bodyLimit({ maxSize: 52 * 1024 * 1024 }))
+  // Only a draft and a comment carry files.
+  const files = /^(\/api)?\/(new$|drafts$|drafts\/\w+\/edit$|papers\/\w+\/v\d+\/comments$)/
+  const [large, small] = [52, 1].map((n) =>
+    bodyLimit({
+      maxSize: n * 1024 * 1024,
+      onError: () => {
+        throw new HTTPException(413, { message: `Send at most ${n} MB at a time.` })
+      },
+    }),
+  )
+  app.use('*', (c, next) => (files.test(c.req.path) ? large : small)(c, next))
   app.get('/healthz', async (c) => {
     try {
       await pool.query('SELECT 1')
@@ -83,6 +97,13 @@ export function createApp(pool = database()) {
   app.get('/:script{install\\.(?:sh|ps1)}', async (c) =>
     c.text(await readFile(new URL('static/' + c.req.param('script'), base), 'utf8')),
   )
+  // The two things a page can ask for that take real work.
+  app.use('*', async (c, next) => {
+    const zip = c.req.path.endsWith('/archive.zip')
+    if (c.req.method === 'GET' && (zip || c.req.query('q')))
+      await limit(pool, (zip ? 'zip ' : 'search ') + address(c), zip ? 200 : 1200, 3600)
+    await next()
+  })
   app.onError((e, c) => {
     const conflict = 'code' in e && e.code === '23505'
     const status = e instanceof HTTPException ? e.status : conflict ? 409 : 500
@@ -95,6 +116,8 @@ export function createApp(pool = database()) {
           .slice(0, 5)
           .join('\n'),
       )
+    const { wait } = (e.cause ?? {}) as { wait?: number }
+    if (wait) c.header('Retry-After', String(wait))
     const description =
       e instanceof HTTPException
         ? e.message
@@ -105,7 +128,18 @@ export function createApp(pool = database()) {
     if (status === 401) return c.redirect('/signin?next=' + encodeURIComponent(resume(c)), 303)
     c.status(status)
     return view(c, 'error', {
-      error: { name: status === 404 ? 'Not found' : 'Request error', description },
+      error: {
+        name:
+          {
+            403: 'Not allowed',
+            404: 'Not found',
+            410: 'Removed',
+            413: 'Too large',
+            429: 'Slow down',
+            500: 'Something broke',
+          }[status as number] ?? 'That did not work',
+        description,
+      },
     })
   })
   app.notFound(() => {
@@ -114,5 +148,7 @@ export function createApp(pool = database()) {
   accounts(app, pool)
   forum(app, pool)
   archive(app, pool)
+  moderation(app, pool)
+  verification(app, pool)
   return app
 }

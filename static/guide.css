@@ -8,6 +8,7 @@
 .guide section h2{margin-bottom:12px}
 .guide p{margin-block:14px;max-width:64ch;line-height:25px;color:var(--fg)}
 .guide h2+p{margin-top:0}
+.guide ul:not(.contents ul){margin-block:14px;padding-left:20px;line-height:27px;color:var(--fg)}
 .guide p code{font-size:.88em;white-space:nowrap}
 .guide p.caption{margin-block:10px 0;font:13px/19px var(--ui);color:var(--muted)}
 .caption code{font-size:12px;color:var(--fg)}

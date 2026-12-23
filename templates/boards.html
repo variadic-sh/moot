@@ -18,7 +18,8 @@
 {% if uid and (g.user.moderator or (b.proposer!=g.user.handle and g.user.reputation>0)) %}
 <form action="/boards/suggested/{{b.id}}/vote" method="post" class="row">
 {% for value,action in [[1,'Open it' if g.user.moderator else 'Back it'],[-1,'Oppose']] %}<button name="value" class="quiet" value="{{0 if b.ballot==value else value}}" aria-pressed="{{'true' if b.ballot==value else 'false'}}">{{'Withdraw' if b.ballot==value else action}}</button>{% endfor %}
-</form>{% endif %}</article>{% endfor %}
+</form>{% endif %}
+{% if uid and (g.user.moderator or b.proposer==g.user.handle) %}<form action="/boards/suggested/{{b.id}}/decline" method="post"><button class="quiet">{{'Take it back' if b.proposer==g.user.handle else 'Decline'}}</button></form>{% endif %}</article>{% endfor %}
 {% if uid %}<form method="post" action="/boards" class="stack">
 <label>Field of research<input name="name" required maxlength="50" placeholder="Knot theory"></label>
 <label>Listed under<select name="field" required>{% for d in disciplines %}<option>{{d}}</option>{% endfor %}</select></label>

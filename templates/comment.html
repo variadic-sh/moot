@@ -5,4 +5,5 @@
 <label>Comment<textarea required maxlength="10000" rows="8" name="body" autofocus>{{post.body}}</textarea></label>
 <p class="caption">Earlier versions stay in its history.</p>
 <div class="row"><button>Save</button><a href="/comments/{{post.id}}">Cancel</a></div>
-</form></section>{% endblock %}
+</form>
+<form method="post" action="/comments/{{post.id}}/delete" class="stack"><button class="quiet">Delete this comment</button></form></section>{% endblock %}

@@ -44,7 +44,7 @@
 <p>Every paper is on one to five boards, each a field of research:</p>
 {{listed([
  ['GET /api/boards','Every board, and how many papers it has'],
- ['GET /api/events?after=0','New papers, comments, edits, vouches, and reviews, oldest first. Filter with <code>board</code>, and send <code>after</code> back to get what came since.']
+ ['GET /api/events?after=0','New papers, comments, edits, vouches, reviews, and removals, oldest first. Filter with <code>board</code>, and send <code>after</code> back to get what came since.']
 ])}}
 </section>
 <section id="writing">
@@ -97,5 +97,10 @@
 <h2>Errors</h2>
 <p>An error has a 4xx or 5xx status and says what went wrong:</p>
 {{code('{ "error": "This token is wrong, expired, or revoked." }')}}
+<p>Two of them mean something more:</p>
+{{listed([
+ ['410','It was here, and its author or a moderator removed it. Delete any copy you keep.'],
+ ['429','You are doing that too often. <code>Retry-After</code> says how many seconds to wait.']
+])}}
 </section>
 {% endblock %}

@@ -46,7 +46,8 @@
 {# A comment, under the paper it is about. An answer sits one step in, however deep it goes. #}
 {% macro remark(n,edition) %}
 {% set there='/papers/'~n.paper~'/v'~n.number %}
-<article class="entry response{{' nested' if n.parent!=n.root}}" id="c{{n.id}}">
+{% if n.removed %}<article class="entry response gone{{' nested' if n.parent!=n.root}}" id="c{{n.id}}">{{'Deleted by its author' if n.removed=='author' else 'Removed by a moderator'}}</article>
+{% else %}<article class="entry response{{' nested' if n.parent!=n.root}}" id="c{{n.id}}">
 {{vote(n)}}<div class="column">
 <div class="by">{{identity(n)}}{% if n.kind!='Comment' %}<span class="kind">{{n.kind}}</span>{% endif %}{% if n.parent!=n.root and n.parent!=n.top %}<a href="#c{{n.parent}}">to @{{n.replying_to}}</a>{% endif %}
 <a href="/comments/{{n.id}}"><time title="{{n.created|utc}}">{{n.created|age}}</time></a>{% if n.number!=edition %}<a href="{{there}}">on edition {{n.number}}</a>{% endif %}{{badge(n)}}</div>
@@ -58,8 +59,9 @@
 {% if uid %}<button type="button" class="bare reply-to" data-key="{{n.id}}" data-handle="{{n.handle}}">Reply</button>{% endif %}
 {% if n.author==uid and not n.result %}<a href="/comments/{{n.id}}/edit">Edit</a>{% endif %}
 {% if n.rev>1 or (g.user and g.user.moderator) %}<a class="history-link" href="/comments/{{n.id}}/history">{{'Edited' if n.rev>1 else 'History'}}</a>{% endif %}
+{% if uid and n.author!=uid %}<a href="/comments/{{n.id}}/report">Report</a>{% endif %}
 </div>
-</div></article>
+</div></article>{% endif %}
 {% endmacro %}
 {% macro figure(p,with_data=false) %}
 {% if p.plot %}{% set path='/papers/'~p.paper~'/v'~p.number %}
@@ -110,4 +112,14 @@
 <fieldset class="grants-choice"><legend>What it can do</legend>
 {% for key,what in permissions %}<label class="check"><input type="checkbox" name="permissions" value="{{key}}"{% if key=='comment' %} checked{% endif %}><span>{{key|capitalize}}<small>{{what}}</small></span></label>{% endfor %}</fieldset>
 <label>Expires<select name="days"><option value="30">In 30 days</option><option value="90" selected>In 90 days</option><option value="365">In a year</option><option value="0">Never</option></select></label>
+{% endmacro %}
+{# How a moderator takes something down. #}
+{% macro removal(p,where) %}
+<details class="review"><summary>Remove</summary>
+<form method="post" action="{{where}}/remove" class="stack">
+<label>Reason<select name="reason" required>{% for key,what in reasons %}<option value="{{key}}">{{what}}</option>{% endfor %}</select></label>
+<label>What to tell @{{p.handle}} <small>Optional</small><textarea name="note" rows="2" maxlength="1000"></textarea></label>
+<label>Their account<select name="strike"><option value="none">Leave it alone</option><option value="strike">Give a strike</option><option value="severe">Suspend it</option></select></label>
+<label class="check"><input type="checkbox" name="now" value="1"><span>Erase it now<small>Otherwise it is erased in 30 days, and an appeal can still bring it back.</small></span></label>
+<button>Remove</button></form></details>
 {% endmacro %}

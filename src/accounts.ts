@@ -4,10 +4,11 @@ import { address, authentication } from './auth.ts'
 import { local, mailing } from './mail.ts'
 import { check, clean, first, integer, required, rows } from './db.ts'
 import { view, type Ctx, type Env } from './views.ts'
-import { unpack } from './paper.ts'
+import { dropDraft, unpack } from './paper.ts'
 import { agent, held, issue, permissions, revoke } from './tokens.ts'
 import { answer, collect, spelled, start, waiting } from './logins.ts'
-import { limit } from './limits.ts'
+import { allowance, limit, often, welcome } from './limits.ts'
+import { standing } from './moderation.ts'
 import type { Member } from './entries.ts'
 
 export function member(c: Ctx) {
@@ -45,7 +46,8 @@ export function accounts(app: Hono<Env>, pool: Pool) {
       cookies(c, headers)
       if (session) {
         const { id, name } = session.user
-        const lookup = 'SELECT id,handle,name,reputation,moderator FROM members WHERE auth_id=$1'
+        const lookup =
+          'SELECT id,handle,name,reputation,moderator,orcid,barred(id) AS until FROM members WHERE auth_id=$1'
         let profile = await first(pool, lookup, id)
         if (!profile && handled.test(name)) {
           await pool.query('INSERT INTO members(auth_id,handle) VALUES($1,$2) ON CONFLICT DO NOTHING', [
@@ -57,6 +59,12 @@ export function accounts(app: Hono<Env>, pool: Pool) {
         // A new account picks its handle before anything else.
         if (!profile && !['/handle', '/logout'].includes(c.req.path))
           return c.redirect('/handle?next=' + encodeURIComponent(resume(c)), 303)
+        // Someone who may not post can still sign out, change settings, appeal, and delete what is theirs.
+        if (
+          c.req.method === 'POST' &&
+          !/^\/(logout|settings|tokens|strikes)\b|\/delete$/.test(c.req.path)
+        )
+          welcome(profile?.until ?? null)
         c.set('newcomer', profile ? undefined : id)
         c.set('member', profile as Member | undefined)
       }
@@ -265,16 +273,30 @@ export function accounts(app: Hono<Env>, pool: Pool) {
   })
   app.get('/workspace', async (c) => {
     const user = member(c)
-    const drafts = await rows(pool, 'SELECT * FROM drafts WHERE owner=$1', user.id)
-    const papers = await rows(pool, 'SELECT * FROM editions WHERE owner=$1 ORDER BY id DESC', user.id)
+    const drafts = await rows(
+      pool,
+      "SELECT *,updated+interval '90 days' AS until FROM drafts WHERE owner=$1 ORDER BY updated DESC",
+      user.id,
+    )
+    const papers = await rows(
+      pool,
+      "SELECT * FROM editions WHERE owner=$1 AND manifest<>'{}' ORDER BY id DESC",
+      user.id,
+    )
     return view(c, 'workspace', {
       drafts: drafts.map((r) => [r, unpack(r)]),
+      allowed: await allowance(pool, user),
       papers: papers.map((r) => ({ ...unpack(r), posted: r.created.toISOString().slice(0, 10) })),
     })
   })
+  app.post('/drafts/:id/delete', async (c) => {
+    await dropDraft(pool, member(c).id, c.req.param('id'))
+    return c.redirect('/workspace', 303)
+  })
   app.get('/settings', async (c) => {
-    const user = member(c)
-    return view(c, 'settings', { permissions, tokens: await held(pool, user.id) })
+    const user = member(c),
+      strikes = await standing(pool, user.id)
+    return view(c, 'settings', { permissions, tokens: await held(pool, user.id), strikes })
   })
   app.post('/settings', async (c) => {
     const name = clean((await c.req.formData()).get('name'), 120)
@@ -284,6 +306,7 @@ export function accounts(app: Hono<Env>, pool: Pool) {
   app.post('/tokens', async (c) => {
     const user = member(c),
       form = await c.req.formData()
+    await often(pool, user, 'token')
     const token = await issue(pool, user.id, {
       name: form.get('name'),
       permissions: form.getAll('permissions'),

@@ -1,9 +1,30 @@
 import type { Pool, PoolClient } from 'pg'
 import { first, required, check, integer, clean, tx, hash, type DB } from './db.ts'
+import { established } from './limits.ts'
 import { interest, judgement } from './reputation.ts'
 import feedQuery from './queries/feed.sql'
 import getEntry from './queries/entry.sql'
 import thread from './queries/comments.sql'
+
+// Why something can be reported or removed. The key is what the database keeps.
+export const reasons = {
+  spam: 'Spam or advertising',
+  abuse: 'Harassment or hate',
+  private: 'Someone’s private information',
+  copyright: 'Copyright',
+  illegal: 'Illegal content',
+  other: 'Something else',
+}
+// What a removed thing's address says.
+export const gone = (reason: string, when: Date | string) =>
+  reason === 'author'
+    ? 'Its author deleted this.'
+    : `A moderator removed this on ${new Date(when).toISOString().slice(0, 10)}.` +
+      (reason === 'other' ? '' : ` Reason: ${reasons[reason as keyof typeof reasons].toLowerCase()}.`)
+// Refuses what a removed thing's address is asked for.
+export function here(reason: string | null | undefined, when: Date | string | null | undefined) {
+  if (when) check(false, gone(reason ?? 'other', when), 410)
+}
 
 export type Member = {
   id: number
@@ -11,6 +32,7 @@ export type Member = {
   name: string | null
   reputation: number
   moderator: boolean
+  orcid?: string | null
   agent?: string | null
 }
 export type Fields = Record<string, unknown>
@@ -18,6 +40,7 @@ export type Fields = Record<string, unknown>
 export async function entry(db: DB, id: number, uid = 0) {
   const post = await getEntry.run(db, { id, uid })
   check(post, 'Nothing is at this address.', 404)
+  here(post.removed, post.hidden)
   return post
 }
 export async function paperEntry(db: DB, paper: string, uid = 0) {
@@ -54,7 +77,10 @@ export async function comments(db: DB, root: number, after = 0, uid = 0) {
   const list = await thread.run(db, { root, after, uid, size: 101 })
   const tops = [...new Set(list.map((c) => c.top))],
     next = tops.length > 100 ? tops[99] : null
-  return { comments: next ? list.filter((c) => c.top! <= next) : list, next }
+  // A removed comment keeps its place only while something under it is left.
+  const kept = new Set<number | null>()
+  for (const c of list.toReversed()) if (!c.removed || kept.has(c.id)) kept.add(c.id).add(c.parent)
+  return { comments: list.filter((c) => kept.has(c.id) && !(next && c.top! > next)), next }
 }
 // Where a comment is on its paper's page, on the page of comments that has it.
 export async function place(db: DB, id: number) {
@@ -72,12 +98,12 @@ export async function place(db: DB, id: number) {
 
 // Allocate cursor IDs at the transaction tail in commit order. A plain sequence
 // could make a late commit invisible to a client that already advanced past it.
-async function activity(
+export async function activity(
   db: PoolClient,
   id: number,
   rev: number,
   user: Member,
-  kind: 'paper' | 'comment' | 'edit' | 'vote' | 'vouch' | 'review',
+  kind: 'paper' | 'comment' | 'edit' | 'vote' | 'vouch' | 'review' | 'removal',
   data: Fields = {},
 ) {
   await db.query('SELECT pg_advisory_xact_lock(74123)')
@@ -95,7 +121,7 @@ async function activity(
     )
   ).id as number
 }
-const award = (db: PoolClient, event: number, account: number, delta: number) =>
+export const award = (db: PoolClient, event: number, account: number, delta: number) =>
   db.query('INSERT INTO reputation_log(event,account,delta) VALUES($1,$2,$3)', [event, account, delta])
 export async function insertEntry(
   db: PoolClient,
@@ -145,7 +171,7 @@ export async function revise(
     content.body,
   ])
   await db.query(
-    'INSERT INTO reactions(entry,rev,actor,vote) SELECT entry,$2,actor,vote FROM reactions WHERE entry=$1 AND rev=$3 AND vote<>0',
+    'INSERT INTO reactions(entry,rev,actor,vote,counts) SELECT entry,$2,actor,vote,counts FROM reactions WHERE entry=$1 AND rev=$3 AND vote<>0',
     [post.id, rev, post.rev],
   )
   await activity(db, post.id, rev, user, content.edition ? 'paper' : 'edit')
@@ -186,6 +212,12 @@ export async function once(
 }
 async function open(db: PoolClient, id: number) {
   const post = await required(db, 'SELECT * FROM entries WHERE id=$1 FOR UPDATE', id)
+  const removed = await first(
+    db,
+    'SELECT reason,created FROM removals WHERE entry=$1 OR entry=$2 LIMIT 1',
+    ...[id, post.root],
+  )
+  here(removed?.reason, removed?.created)
   check(
     !(await first(db, 'SELECT FROM decisions WHERE entry=$1 AND rev=$2 AND result<>0', id, post.rev)),
     'A moderator has decided on this already.',
@@ -203,6 +235,23 @@ export async function edit(pool: Pool, user: Member, id: number, fields: Fields)
       body: clean(fields.body, 10000),
     })
   })
+}
+// A vote always moves its paper or comment. It earns the author reputation when the voter has some standing here, and is
+// not doing it for the same author over and over.
+async function weighs(db: PoolClient, user: Member, post: Fields) {
+  const { reputation, orcid, moderator } = await required(
+    db,
+    'SELECT reputation,orcid,moderator FROM members WHERE id=$1',
+    user.id,
+  )
+  if (!established({ id: user.id, reputation, orcid, moderator })) return false
+  const { count } = await required(
+    db,
+    `SELECT count(DISTINCT e.id)::int FROM reactions r JOIN entries e ON e.id=r.entry AND e.rev=r.rev
+ WHERE r.actor=$1 AND e.author=$2 AND r.counts AND r.vote<>0 AND e.id<>$3`,
+    ...[user.id, post.author, post.id],
+  )
+  return count < 5
 }
 async function react(
   pool: Pool,
@@ -228,15 +277,21 @@ async function react(
     )
     const delta = value - (old?.[kind] ?? 0)
     if (delta) {
+      const counts = kind === 'vote' && value ? await weighs(db, user, post) : (old?.counts ?? false)
       await db.query(
-        `INSERT INTO reactions(entry,rev,actor,${kind}) VALUES($1,$2,$3,$4)
-     ON CONFLICT(entry,rev,actor) DO UPDATE SET ${kind}=excluded.${kind}`,
-        [id, post.rev, user.id, value],
+        `INSERT INTO reactions(entry,rev,actor,${kind},counts) VALUES($1,$2,$3,$4,$5)
+     ON CONFLICT(entry,rev,actor) DO UPDATE SET ${kind}=excluded.${kind},counts=excluded.counts`,
+        [id, post.rev, user.id, value, counts],
       )
       const field = kind === 'vote' ? 'points' : 'backers'
-      await db.query(`UPDATE entries SET ${field}=${field}+$1 WHERE id=$2`, [delta, id])
+      const earned = kind === 'vote' ? (counts ? value : 0) - (old?.counts ? old.vote : 0) : 0
+      await db.query(`UPDATE entries SET ${field}=${field}+$1,credit=credit+$3 WHERE id=$2`, [
+        delta,
+        id,
+        earned,
+      ])
       const event = await activity(db, id, post.rev, user, kind, { value })
-      const credit = kind === 'vote' ? interest(post.points + delta) - interest(post.points) : 0
+      const credit = interest(post.credit + earned) - interest(post.credit)
       if (credit) await award(db, event, post.author, credit)
     }
     const { points, vote, backers, vouched } = await entry(db, id, user.id)
@@ -288,7 +343,7 @@ export async function review(pool: Pool, user: Member, id: number, rev: number, 
       return
     }
     // What votes earned is taken back once, with the first edition to be overturned.
-    const score = judgement(!!post.paper, result, overturned ? 0 : post.points)
+    const score = judgement(!!post.paper, result, overturned ? 0 : post.credit)
     await award(db, event, post.author, score.author)
     await db.query(
       'INSERT INTO reputation_log SELECT $1,actor,$2 FROM reactions WHERE entry=$3 AND rev=$4 AND vouch=1',

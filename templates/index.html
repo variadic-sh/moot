@@ -18,7 +18,7 @@
 <div class="headline">
 {% if front %}<h2>{{title}}</h2>{% else %}<h1>{{title}}</h1>{% endif %}
 {% if board %}{{follow(board)}}{% endif %}
-{% if person %}{% if person.name %}<span class="at">@{{person.handle}}</span>{% endif %}<span class="score">{{person.reputation}} reputation</span>
+{% if person %}{% if person.name %}<span class="at">@{{person.handle}}</span>{% endif %}{% if person.orcid %}<a class="orcid" href="https://orcid.org/{{person.orcid}}">ORCID {{person.orcid}}</a>{% endif %}<span class="score">{{person.reputation}} reputation</span>
 {% else %}<div class="sort">
 {% for name,v in [['Latest',''],['Top','top']] %}<a href="{{url(home,{q:query,sort:v,following:request.args.following})}}"{% if (v=='top')==top %} aria-current="page"{% endif %}>{{name}}</a>
 {% endfor %}</div>{% endif %}

@@ -89,9 +89,23 @@ The version comes from `client/package.json`. Homebrew, the install scripts, and
 A paper is the only thing anyone publishes. It keeps one discussion through all of its editions.
 
 - Boards: each is a field of research, and a paper goes on one to five. Anyone signed in can suggest one. It opens when three more people back it than oppose it, or when a moderator opens it. Backing one takes some reputation.
-- Votes: they carry over to a new edition. Votes on one paper or comment change its author's reputation by at most 3 either way.
+- Votes: they carry over to a new edition. Votes on one paper or comment change its author's reputation by at most 3 either way. Only a voter with an ORCID iD or 10 reputation changes it, and only for five works by the same author.
 - Vouches: they are for one edition, and gain or lose 2 when a moderator reviews it.
 - Reviews: a paper that is supported earns 12, and one that is overturned loses 24 and whatever its votes earned. For a comment it is 4 either way.
+
+## Moderation
+
+Anyone signed in can report a paper or a comment, and a moderator answers at `/reports`. To make someone a moderator:
+
+```sh
+npm run moderator -- HANDLE
+```
+
+What a moderator removes is hidden from every page at once, and erased with its files after 30 days. Until then an appeal can bring it back. Its address then answers 410, and its row keeps only the ID, date, and SHA-256.
+
+- Strikes: they last 90 days. Two stop someone posting for a week, three until one of them ends, and a severe one until it is lifted.
+- Limits: `src/limits.ts` holds what an account may publish, store, and do in an hour.
+- ORCID: set `ORCID_CLIENT_ID` and `ORCID_CLIENT_SECRET` to let people verify an ORCID iD. The redirect URI is `/orcid/return`.
 
 ## Migrations
 

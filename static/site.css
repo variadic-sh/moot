@@ -61,7 +61,7 @@ input:not([type=checkbox],[type=radio],[type=range],[type=file]),textarea,select
 textarea{resize:vertical}
 select{padding-right:8px}
 ::placeholder{color:var(--muted);opacity:1}
-input[type=checkbox]{flex:none;width:17px;height:17px;margin:3px 0;accent-color:var(--ink)}
+input:is([type=checkbox],[type=radio]){flex:none;width:17px;height:17px;margin:3px 0;accent-color:var(--ink)}
 input[type=file]{display:block;max-width:100%;font-size:14px;color:var(--muted)}
 ::file-selector-button{margin-right:10px;padding:6px 12px;border:1px solid var(--edge);border-radius:var(--round);background:none;color:var(--ink);font:500 14px/20px var(--ui);cursor:pointer}
 label,legend{font-weight:600;font-size:15px}
@@ -220,6 +220,17 @@ small span{margin-left:16px}
 .grants-choice{display:grid;gap:12px}
 .grants-choice legend{margin-bottom:10px}
 .passcode{padding:14px 0 12px;border-radius:8px;background:var(--tint);font:600 26px/32px var(--code);letter-spacing:.06em;text-align:center}
+
+/* Reports and strikes */
+.report{padding:22px 0;border-bottom:1px solid var(--rule)}
+.report h2{margin-top:4px;font-size:18px;line-height:26px}
+.report>:is(.message,.row,blockquote,p,ul){margin-top:12px}
+.report>form{margin-top:18px}
+.report ul{padding-left:18px}
+.review{margin-top:16px}
+.review>summary{width:max-content;font:600 14px/20px var(--ui)}
+.review .stack{max-width:460px;margin-top:16px}
+.gone{color:var(--muted);font-size:14px}
 
 /* Publishing */
 .upload{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:18px;border-radius:8px;background:var(--tint)}

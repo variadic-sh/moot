@@ -4,7 +4,8 @@ import { dir, form, json, page, pool, prefix, req, signup } from './help.ts'
 
 after(() => pool.end())
 
-const start = () => json(req('/api/login', { name: 'openken on a laptop' }))
+// Every run is a visitor of its own, so that none is refused for what an earlier one did.
+const start = () => json(req('/api/login', { name: 'openken on a laptop' }, { 'x-real-ip': prefix }))
 const poll = (device: string) => req('/api/login/token', { device })
 
 test('the command gets a token once someone signed in allows its code, and only once', async () => {
@@ -49,7 +50,7 @@ test('codes cannot be guessed or asked for without end', async () => {
   const tries = []
   for (let n = 0; n < 31; n++) tries.push((await http('/login?code=BBBB-BBBB')).status)
   assert.deepEqual([tries[0], tries[29], tries[30]], [200, 200, 429])
-  const from = { 'x-real-ip': '203.0.113.' + Math.floor(Math.random() * 250) }
+  const from = { 'x-real-ip': prefix + '-2' }
   const asks = []
   for (let n = 0; n < 21; n++) asks.push((await req('/api/login', { name: 'x' }, from)).status)
   assert.deepEqual([asks[0], asks[19], asks[20]], [201, 201, 429])

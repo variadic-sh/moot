@@ -1,7 +1,7 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { ballot, boards, follow, opened, suggest } from '../src/boards.ts'
+import { ballot, boards, decline, follow, opened, suggest } from '../src/boards.ts'
 import { feed, vote } from '../src/entries.ts'
 import {
   dir,
@@ -13,6 +13,7 @@ import {
   person,
   pool,
   prefix,
+  regular,
   reputation,
   req,
   signup,
@@ -136,7 +137,8 @@ test('a board opens on three more for than against, once, or on a moderator’s 
     /discipline/,
   )
   await assert.rejects(ballot(pool, id, proposer, 1), /Someone else/)
-  const [fan, a, b, c, d] = await Promise.all(['fan2', 'a', 'b', 'c', 'd'].map((n) => person(n)))
+  const fan = await regular('fan2'),
+    [a, b, c, d] = await Promise.all(['a', 'b', 'c', 'd'].map((n) => person(n)))
   await assert.rejects(ballot(pool, id, a, 1), /reputation/)
   await assert.rejects(opened(pool, [name]), /no board called/)
   for (const p of [a, b, c, d]) await vote(pool, fan, (await paper(p)).entry, 1)
@@ -155,6 +157,11 @@ test('a board opens on three more for than against, once, or on a moderator’s 
   const quick = await suggest(pool, proposer.id, { ...ask, name: 'Clouds ' + prefix })
   assert.equal((await ballot(pool, quick, await person('mod', true), 1)).opened, true)
   assert((await boards(pool)).some((x) => x.name === 'Clouds ' + prefix && x.opened))
+  const poor = await suggest(pool, proposer.id, { ...ask, name: 'Fog ' + prefix })
+  await assert.rejects(decline(pool, a, poor), /Moderator/)
+  await decline(pool, proposer, poor)
+  await assert.rejects(decline(pool, await person('mod2', true), quick), /Unknown/)
+  await suggest(pool, a.id, { ...ask, name: 'Fog ' + prefix })
 })
 test('someone can suggest a board from the page', async () => {
   const http = await signup(prefix + 'suggests')

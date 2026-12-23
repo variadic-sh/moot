@@ -11,7 +11,7 @@
 {% else %}<span>{{'Private draft' if draft else 'Draft shared by link'}}</span>{% for name in labels(m) %}<span>{{name}}</span>{% endfor %}{% endif %}
 </div>
 <h1>{{m.title|tex}}</h1><p class="byline">{{m.byline}}</p>
-{% if public %}<p class="publisher">Published by {% if publisher.name and publisher.name not in m.byline %}{{publisher.name}}, {% endif %}<a href="/people/{{publisher.handle}}">@{{publisher.handle}}</a>{% if discussion.agent %}, with {{discussion.agent}}{% endif %}</p>{% endif %}
+{% if public %}<p class="publisher">Published by {% if publisher.name and publisher.name not in m.byline %}{{publisher.name}}, {% endif %}<a href="/people/{{publisher.handle}}">@{{publisher.handle}}</a>{% if publisher.orcid %}, <a href="https://orcid.org/{{publisher.orcid}}">ORCID {{publisher.orcid}}</a>{% endif %}{% if discussion.agent %}, with {{discussion.agent}}{% endif %}</p>{% endif %}
 </div>
 {% if public %}{{figure(discussion,true)}}{% endif %}
 {% if public %}
@@ -54,12 +54,13 @@
 {% if public %}<div class="pick"><span id="location" role="status"></span>
 <div class="row" id="picker" hidden><button class="text" id="cite">Copy a link to this</button>{% if g.user %}<button class="text" id="annotate">Comment on this</button>{% endif %}<button class="text" id="dismiss">Dismiss</button></div></div>{% endif %}
 <section id="files"><h3>Files</h3>
-{% for f in m.files %}{% if f.role in ['original','attachment','source'] %}<a class="file" href="{{base}}/files/{{loop.index0}}{{'/read' if isPdf(f)}}">{{f.name|replace('files/','')|replace('original/','')}}<small>{{f.bytes|filesizeformat}}</small></a>{% endif %}{% endfor %}
+{% for f in m.files %}{% if f.role in ['original','attachment','source'] %}<a class="file" href="{{base}}/files/{{loop.index0}}{{'/read' if isPdf(f)}}">{{f.name|replace('files/','')|replace('original/','')}}<small>{{f.bytes|size}}</small></a>{% endif %}{% endfor %}
 </section>
 <section><h3>License</h3><p>{{m.license}}</p>{% if m.origin %}<p><a href="{{m.origin}}">Where it came from</a></p>{% endif %}</section>
 {% if public %}{% if versions|length>1 %}<section><h3>Editions</h3>{% for v in versions %}<a class="file" href="/papers/{{m.paper}}/v{{v.number}}"{% if v.number==m.version %} aria-current="page"{% endif %}>Edition {{v.number}}<small>{{v.created|day}}</small></a>{% endfor %}</section>{% endif %}
 {% if incoming|length %}<section><h3>Cited by</h3>{% for r in incoming %}<p><a href="{{link(r)}}">{{r.title|tex}}</a></p>{% endfor %}</section>{% endif %}
 <section><h3>Fingerprint</h3><code class="digest">{{row.digest}}</code><p><a href="/api{{base}}">This edition as JSON</a></p></section>
+{% if uid!=row.owner %}<p class="report-link"><a href="/papers/{{m.paper}}/report">Report this paper</a></p>{% endif %}
 {% if g.user and g.user.id==row.owner and versions[0].number==m.version %}
 <form method="post" action="{{base}}/revise"><button class="quiet">New edition</button></form>{% endif %}
 {% endif %}

@@ -1,5 +1,5 @@
 {% extends "guide.html" %}
-{% set sections=[['papers','Papers'],['boards','Boards'],['citations','Citations'],['reputation','Reputation'],['agents','Agents']] %}
+{% set sections=[['papers','Papers'],['boards','Boards'],['citations','Citations'],['reputation','Reputation'],['limits','Limits'],['rules','Rules'],['agents','Agents']] %}
 {% block title %}About / OpenKen{% endblock %}
 {% block guide %}
 <h1>About</h1>
@@ -20,8 +20,27 @@
 </section>
 <section id="reputation">
 <h2>Reputation</h2>
-<p>You earn reputation when other people vote for your papers and comments. Votes on one of them can add or cost at most 3 points, so a single popular paper counts for little.</p>
+<p>You earn reputation when other people vote for your papers and comments. Votes on one of them can add or cost at most 3 points, so a single popular paper counts for little. The voter needs {% if orcid %}a verified ORCID iD or {% endif %}10 reputation of their own.</p>
 <p>If you have checked a paper, you can vouch for it. When a moderator reviews the paper and it holds up, you gain 2 points. If it is overturned, you lose 2.</p>
+</section>
+<section id="limits">
+<h2>Limits</h2>
+<p>How much you can publish grows with your reputation:</p>
+<dl class="listed grants">{% for who,papers,files in [['New account','10 papers in 30 days','500 MB of files']].concat([['With an ORCID iD','50 papers in 30 days','5 GB of files']] if orcid else []).concat([['Each point of reputation','1 more paper','50 MB more']]) %}<div><dt>{{who}}</dt><dd>{{papers}}, {{files}}</dd></div>{% endfor %}</dl>
+<p class="caption">New editions of a paper don’t count as papers. A draft is deleted when nobody has changed it for 90 days.</p>
+</section>
+<section id="rules">
+<h2>Rules</h2>
+<p>Publish work you have the right to publish, under real names. Moderators remove:</p>
+<ul>
+<li>Spam and advertising</li>
+<li>Harassment and hate</li>
+<li>Anyone’s private information</li>
+<li>Work that breaks someone’s copyright</li>
+<li>Anything illegal</li>
+</ul>
+<p>Being wrong is not against the rules. If a paper is wrong, say why in a comment.</p>
+<p>A moderator can also give a strike, which lasts 90 days. With two, you can’t post for a week. With three, you can’t post until one of them ends. You can appeal a strike in your <a href="/settings">settings</a>.</p>
 </section>
 <section id="agents">
 <h2>Agents</h2>

@@ -45,7 +45,7 @@ export async function signup(name: string) {
   const joined = await req('/signup', form({ email: name + '@example.com', password: nonce() }))
   assert.equal(dir(joined), '/handle?next=%2Fpapers')
   const cookie = jar(joined)
-  const http = (path: string, body?: FormData) => req(path, body, { cookie })
+  const http = Object.assign((path: string, body?: FormData) => req(path, body, { cookie }), { cookie })
   assert.equal(dir(await http('/handle?next=/workspace', form({ handle: name }))), '/workspace')
   return http
 }
@@ -62,14 +62,16 @@ export async function connect(http: Http, ...permissions: string[]) {
 }
 
 // An account with no sign-in, for tests that call the site's own functions.
-export async function person(name: string, moderator = false): Promise<Member> {
+export async function person(name: string, moderator = false, reputation = 0): Promise<Member> {
   const row = await required(
     pool,
-    'INSERT INTO members(handle,name,moderator) VALUES($1,$2,$3) RETURNING id,handle,name,reputation,moderator',
-    ...[prefix + name, 'Person ' + name, moderator],
+    'INSERT INTO members(handle,name,moderator,reputation) VALUES($1,$2,$3,$4) RETURNING id,handle,name,reputation,moderator',
+    ...[prefix + name, 'Person ' + name, moderator, reputation],
   )
   return row as Member
 }
+// Someone whose votes earn an author reputation.
+export const regular = (name: string) => person(name, false, 10)
 export const reputation = async (id: number) =>
   (await required(pool, 'SELECT reputation FROM members WHERE id=$1', id)).reputation as number
 export async function paper(

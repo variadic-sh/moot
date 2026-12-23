@@ -13,7 +13,7 @@
 <textarea name="source" spellcheck="true" rows="{{16 if m else 9}}">{{source}}</textarea>
 <small class="caption">Formulas: <code>$x^2$</code> or <code>$$\int f$$</code>. Figures: <code>![Caption](plot.png)</code>, with the image among the files.</small></label>
 {% include "picker.html" %}
-<label>Data, code, and figures <small>Up to 48 MiB</small><input type="file" name="files" multiple></label>
+<label>Data, code, and figures <small>Up to 48 MB</small><input type="file" name="files" multiple></label>
 {% if m %}{% for f in m.files %}{% if f.role in ['attachment','original'] %}
 <label class="check"><input type="checkbox" name="remove" value="{{f.name}}">Remove {{f.name|replace('files/','')|replace('original/','')}}</label>
 {% endif %}{% endfor %}{% endif %}

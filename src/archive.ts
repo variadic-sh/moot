@@ -5,10 +5,11 @@ import { member } from './accounts.ts'
 import { agent } from './tokens.ts'
 import { check, clean, first, integer, nonce, required, rows, tx } from './db.ts'
 import { boards, grouped } from './boards.ts'
-import { comments, feed, paperEntry, review, vote, vouch } from './entries.ts'
+import { comments, feed, gone, paperEntry, review, vote, vouch } from './entries.ts'
 import { answered, choice, fields, history, isApi } from './forum.ts'
 import { edge } from './blobs.ts'
 import { download, hand, show } from './files.ts'
+import { often } from './limits.ts'
 import { view, type Env, type Ctx } from './views.ts'
 import {
   comment,
@@ -58,12 +59,13 @@ const remarked = (n: Remark) => ({
   id: n.id,
   parent: n.parent === n.root ? null : n.parent,
   version: n.number,
+  removed: n.removed ? gone(n.removed, n.hidden!) : undefined,
   kind: n.kind,
   body: n.body,
   passage: n.quote && { start: n.start, end: n.stop, exact: n.quote },
   evidence: (n.evidence as { name: string } | null)?.name.replace('files/', '') ?? null,
-  handle: n.handle,
-  agent: n.agent,
+  handle: n.removed ? null : n.handle,
+  agent: n.removed ? null : n.agent,
   votes: n.points,
   created: n.created,
 })
@@ -107,6 +109,7 @@ export function archive(app: Hono<Env>, pool: Pool) {
       c.req.header('content-type')?.startsWith('multipart/form-data'),
       'Send the draft as a multipart form.',
     )
+    await often(pool, user, 'draft')
     const id = await draft(pool, user, await c.req.formData())
     const { digest } = await required(pool, 'SELECT digest FROM drafts WHERE id=$1', id)
     return c.json({ id, digest, url: '/drafts/' + id }, 201)
@@ -116,7 +119,9 @@ export function archive(app: Hono<Env>, pool: Pool) {
     return c.json({ url: await publish(pool, user, c.req.param('id'), (await fields(c)).digest) }, 201)
   })
   app.on('POST', ['/new', '/drafts/:id/edit'], async (c) => {
-    const id = await draft(pool, member(c), await c.req.formData(), c.req.param('id'))
+    const user = member(c)
+    await often(pool, user, 'draft')
+    const id = await draft(pool, user, await c.req.formData(), c.req.param('id'))
     return c.redirect('/drafts/' + id, 303)
   })
   app.on(
@@ -203,11 +208,16 @@ export function archive(app: Hono<Env>, pool: Pool) {
     )
     const incoming = await rows(
       pool,
-      'SELECT e.manifest,e.digest FROM citations x JOIN editions e ON x.edition=e.id WHERE target=$1 ORDER BY e.id DESC LIMIT 100',
+      `SELECT e.manifest,e.digest FROM citations x JOIN editions e ON x.edition=e.id JOIN entries t ON t.paper=e.paper
+ WHERE target=$1 AND NOT EXISTS(SELECT FROM removals WHERE entry=t.id) ORDER BY e.id DESC LIMIT 100`,
       link(m),
     )
     const page = await comments(pool, discussion.id, integer(c.req.query('after') || 0), uid)
-    const publisher = await required(pool, 'SELECT handle,name FROM members WHERE id=$1', row.owner)
+    const publisher = await required(
+      pool,
+      'SELECT handle,name,orcid FROM members WHERE id=$1',
+      row.owner,
+    )
     const changes =
       m.version > 1
         ? createPatch(
@@ -308,6 +318,7 @@ export function archive(app: Hono<Env>, pool: Pool) {
   })
   app.on('POST', [paper + '/comments', '/api' + paper + '/comments'], async (c) => {
     const user = isApi(c) ? await agent(c, pool, 'comment') : member(c)
+    await often(pool, user, 'comment')
     const row = await record(c),
       data = await fields(c)
     const id = await comment(
@@ -323,6 +334,7 @@ export function archive(app: Hono<Env>, pool: Pool) {
   const whole = '/papers/:pid{[a-f0-9]{16}}/vote'
   app.on('POST', [whole, '/api' + whole], async (c) => {
     const user = isApi(c) ? await agent(c, pool, 'vote') : member(c)
+    await often(pool, user, 'vote')
     const { id } = await paperEntry(pool, c.req.param('pid')!)
     const saved = await vote(pool, user, id, choice(c, (await fields(c)).value))
     return answered(c) ? c.json(saved) : c.redirect('/papers/' + c.req.param('pid'), 303)

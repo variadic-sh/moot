@@ -3,6 +3,7 @@ import { crc32 } from 'node:zlib'
 import type { Pool } from 'pg'
 import type { Member } from './entries.ts'
 import type { Ctx } from './views.ts'
+import { welcome } from './limits.ts'
 import { check, clean, first, hash, rows, type DB } from './db.ts'
 
 // What each permission lets an agent do for the account that made the token.
@@ -79,7 +80,7 @@ export async function agent(c: Ctx, db: Pool, needs?: Permission) {
     body && check6(body) === sum
       ? await first(
           db,
-          `SELECT t.id AS token,t.name AS agent,t.version,t.permissions,t.expires,t.used,m.id,m.handle,m.name,m.reputation
+          `SELECT t.id AS token,t.name AS agent,t.version,t.permissions,t.expires,t.used,m.id,m.handle,m.name,m.reputation,m.orcid,barred(m.id) AS until
  FROM tokens t JOIN members m ON m.id=t.account
  WHERE t.hash=$1 AND t.revoked IS NULL AND (t.expires IS NULL OR t.expires>now())`,
           hash(token),
@@ -92,6 +93,7 @@ export async function agent(c: Ctx, db: Pool, needs?: Permission) {
     `This token does not have the "${needs}" permission. Run openken login again, or make a token at /settings#tokens.`,
     403,
   )
+  if (needs) welcome(row.until)
   if (!row.used || Date.now() - row.used.getTime() > 60000)
     await db.query('UPDATE tokens SET used=now() WHERE id=$1', [row.token])
   const user: Member = {
@@ -99,6 +101,7 @@ export async function agent(c: Ctx, db: Pool, needs?: Permission) {
     handle: row.handle,
     name: row.name,
     reputation: row.reputation,
+    orcid: row.orcid,
     moderator: false,
     agent: row.agent,
   }

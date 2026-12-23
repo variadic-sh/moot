@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "ui.html" import removal with context %}
+{% block title %}Reports / OpenKen{% endblock %}
+{% block main %}
+<section class="page"><h1>Reports</h1>
+{% for p in reported %}{% set where='/comments/'~p.id if p.root else '/papers/'~p.paper %}
+<article class="report"><div class="eyeline"><span>{{'Comment' if p.root else 'Paper'}} by <a href="/people/{{p.handle}}">@{{p.handle}}</a></span><time>{{p.created|age}}</time></div>
+<h2><a href="{{where}}">{{(p.thread_title if p.root else p.title)|tex}}</a></h2>
+<p class="message">{{p.body|tex}}</p>
+<ul>{% for r in p.reports %}<li><strong>{{reasons[r.reason]}}</strong>{% if r.detail %} {{r.detail}}{% endif %} <small>@{{r.handle}}</small></li>{% endfor %}</ul>
+<div class="row"><form method="post" action="{{where}}/dismiss"><button class="quiet">Nothing wrong</button></form></div>
+{{removal(p,where)}}</article>
+{% else %}<p>No open reports.</p>{% endfor %}
+{% if appeals|length %}<h2>Appeals</h2>
+{% for s in appeals %}<article class="report"><div class="eyeline"><span>{{'Comment' if s.root else 'Paper'}} by <a href="/people/{{s.handle}}">@{{s.handle}}</a></span><span>Removed by @{{s.by}} for {{reasons[s.reason]|lower}}</span></div>
+{% if s.title %}<h2>{{s.title|tex}}</h2>{% endif %}
+<p class="message">{{s.body|tex if not s.erased else 'What it said has been erased.'}}</p>
+{% if s.note %}<p class="muted">{{s.note}}</p>{% endif %}
+<blockquote>{{s.appeal}}</blockquote>
+<form method="post" action="/strikes/{{s.id}}/decide" class="stack"><label>Answer<textarea name="answer" required rows="2" maxlength="1000"></textarea></label>
+<div class="row"><button name="decision" value="keep">Keep the strike</button><button class="quiet" name="decision" value="lift">{{'Lift it' if s.erased else 'Lift it and put this back'}}</button></div></form></article>{% endfor %}{% endif %}
+</section>{% endblock %}

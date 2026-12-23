@@ -14,6 +14,7 @@
     "test:client": "node --import reylo/register --test client/test/*.test.mjs",
     "build": "node scripts/build.ts",
     "verify": "node scripts/verify.ts",
+    "moderator": "node --import reylo/register scripts/moderator.ts",
     "catalog": "node --import reylo/register scripts/catalog.ts"
   },
   "dependencies": {

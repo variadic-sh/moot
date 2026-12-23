@@ -104,3 +104,13 @@ export async function follow(db: DB, uid: number, slug: unknown, state: unknown)
   )
   return { following: state }
 }
+// Takes a suggestion off the list. Its name can be suggested again.
+export async function decline(pool: Pool, user: { id: number; moderator: boolean }, id: number) {
+  await tx(pool, async (db) => {
+    const board = await proposal.run(db, { id })
+    check(board && !board.opened, 'Unknown suggestion.', 404)
+    check(user.moderator || board.proposer === user.id, 'Moderator required.', 403)
+    await db.query('DELETE FROM ballots WHERE board=$1', [id])
+    await db.query('DELETE FROM boards WHERE id=$1', [id])
+  })
+}

@@ -2,9 +2,11 @@ import type { Hono } from 'hono'
 import type { Pool } from 'pg'
 import { member } from './accounts.ts'
 import { agent, permissions } from './tokens.ts'
-import { ballot, boards, disciplines, follow, grouped, suggest } from './boards.ts'
+import { ballot, boards, decline, disciplines, follow, grouped, suggest } from './boards.ts'
 import { edit, entry, feed, place, review, vote, type Fields } from './entries.ts'
 import { hand, show } from './files.ts'
+import { often } from './limits.ts'
+import type { FileInfo } from './paper.ts'
 import { view, url, type Env, type Ctx } from './views.ts'
 import { integer, first, required, rows, check } from './db.ts'
 
@@ -90,7 +92,9 @@ export function forum(app: Hono<Env>, pool: Pool) {
     }),
   )
   app.post('/boards', async (c) => {
-    const id = await suggest(pool, member(c).id, await fields(c))
+    const user = member(c)
+    await often(pool, user, 'suggestion')
+    const id = await suggest(pool, user.id, await fields(c))
     return c.redirect('/boards#suggested-' + id, 303)
   })
   app.post('/boards/suggested/:id/vote', async (c) => {
@@ -101,6 +105,10 @@ export function forum(app: Hono<Env>, pool: Pool) {
       choice(c, (await fields(c)).value) as number,
     )
     return c.redirect('/boards' + (opened ? '' : '#suggested-' + num(c)), 303)
+  })
+  app.post('/boards/suggested/:id/decline', async (c) => {
+    await decline(pool, member(c), num(c))
+    return c.redirect('/boards#suggest', 303)
   })
   app.on('POST', ['/boards/:slug/follow', '/api/boards/:slug/follow'], async (c) => {
     const user = isApi(c) ? await agent(c, pool, 'vote') : member(c),
@@ -121,17 +129,20 @@ export function forum(app: Hono<Env>, pool: Pool) {
     const person = c.req.param('handle')
       ? await required(
           pool,
-          'SELECT id,handle,name,reputation FROM members WHERE lower(handle)=lower($1)',
+          'SELECT id,handle,name,reputation,orcid FROM members WHERE lower(handle)=lower($1)',
           c.req.param('handle'),
         )
       : null
     const { items, next } = await feed(pool, { ...args, board: slug }, uid, person?.id)
-    const recent = await rows(pool, 'SELECT * FROM feed WHERE root IS NOT NULL ORDER BY id DESC LIMIT 4')
+    const recent = await rows(
+      pool,
+      'SELECT * FROM feed WHERE root IS NOT NULL AND hidden IS NULL ORDER BY id DESC LIMIT 4',
+    )
     const ledger =
       person && uid === person.id
         ? await rows(
             pool,
-            `SELECT k.delta,a.rev,f.id,f.root,f.paper,coalesce(f.thread_title,f.title) AS title FROM reputation_log k
+            `SELECT k.delta,a.rev,f.id,f.root,f.paper,CASE WHEN f.hidden IS NULL THEN coalesce(f.thread_title,f.title) ELSE 'Removed' END AS title FROM reputation_log k
     JOIN activity a ON k.event=a.id JOIN feed f ON f.id=a.entry WHERE k.account=$1 ORDER BY k.event DESC LIMIT 15`,
             uid,
           )
@@ -173,7 +184,7 @@ export function forum(app: Hono<Env>, pool: Pool) {
   app.get('/comments', async (c) => {
     const list = await rows(
       pool,
-      `SELECT * FROM feed WHERE root IS NOT NULL AND ($1='' OR kind=$1) AND id<$2 ORDER BY id DESC LIMIT 51`,
+      `SELECT * FROM feed WHERE root IS NOT NULL AND hidden IS NULL AND ($1='' OR kind=$1) AND id<$2 ORDER BY id DESC LIMIT 51`,
       c.req.query('kind') || '',
       integer(c.req.query('before') || 2147483647),
     )
@@ -193,7 +204,7 @@ export function forum(app: Hono<Env>, pool: Pool) {
     return c.redirect(await place(pool, num(c)), 303)
   })
   app.on('GET', [comment + '/evidence', comment + '/evidence/image'], async (c) => {
-    const { evidence } = await required(pool, 'SELECT evidence FROM entries WHERE id=$1', num(c))
+    const evidence = (await written(c)).evidence as FileInfo
     return c.req.path.endsWith('/image') ? show(c, pool, evidence) : hand(c, pool, evidence)
   })
   app.get(comment + '/history', async (c) => {
@@ -212,6 +223,7 @@ export function forum(app: Hono<Env>, pool: Pool) {
   app.on('POST', [comment + '/vote', '/api' + comment + '/vote'], async (c) => {
     const user = isApi(c) ? await agent(c, pool, 'vote') : member(c)
     await written(c)
+    await often(pool, user, 'vote')
     const saved = await vote(pool, user, num(c), choice(c, (await fields(c)).value))
     return answered(c) ? c.json(saved) : c.redirect('/comments/' + num(c), 303)
   })
