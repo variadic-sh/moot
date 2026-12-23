@@ -1,0 +1,141 @@
+# Builds the openken command for every system and installs each one the way a person would. Run by
+# hand with `stage` ticked, it also puts the version in npm's approval queue, where nobody can
+# install it until it is approved: npm lets this workflow stage a version and nothing more.
+name: client
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Put this version in npm's approval queue
+        type: boolean
+        default: false
+  pull_request:
+    paths: [client/**, static/install.*, scripts/client.ts, .github/scripts/**, .github/workflows/client.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: client-${{ github.ref }}
+
+env:
+  OPENKEN_DOWNLOAD_URL: http://127.0.0.1:7391
+
+jobs:
+  build:
+    # A Mac builds every system's program. The Mac ones need Apple's codesign.
+    runs-on: macos-15
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      - uses: nubjs/setup-nub@c7b970ec04655a2f0a111cd436cc182a3b660e7a # v0.6.0
+        with:
+          nub-version: 0.11.6
+          provision-node: false
+      - run: npm ci && npm --prefix client ci
+      - id: build
+        run: |
+          node scripts/client.ts all
+          echo "version=$(cat client/dist/release/VERSION)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client
+          path: |
+            client/dist/release
+            client/dist/npm
+          retention-days: 30
+
+  install:
+    needs: build
+    name: Install on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm]
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: client
+          path: built
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22.13.0
+      - name: npm
+        run: |
+          npm install --global ./built/npm
+          case "$RUNNER_OS" in Windows) npx=cmd bin="$(npm prefix -g)/openken" ;; *) npx=npx bin="$(npm prefix -g)/bin/openken" ;; esac
+          sh .github/scripts/smoke.sh "$bin" "$VERSION" "$npx"
+      - name: install.sh
+        if: runner.os != 'Windows'
+        run: |
+          python3 -m http.server 7391 --bind 127.0.0.1 --directory built/release & sleep 2
+          sh static/install.sh
+          sh .github/scripts/smoke.sh "$HOME/.local/bin/openken" "$VERSION"
+          if [ "$RUNNER_OS" = Linux ]; then
+            docker run --rm --network host -v "$PWD:/w" -w /w -e OPENKEN_DOWNLOAD_URL alpine:3 sh -c \
+              "apk add -q libstdc++ && sh static/install.sh && sh .github/scripts/smoke.sh /root/.local/bin/openken $VERSION"
+          fi
+      - name: Homebrew
+        if: runner.os != 'Windows'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+        run: |
+          python3 -m http.server 7391 --bind 127.0.0.1 --directory built/release & sleep 2
+          command -v brew > /dev/null || eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew tap-new --no-git openken/check > /dev/null
+          sed "s#https://github.com/.*/download/v$VERSION#$OPENKEN_DOWNLOAD_URL#; s#^  license#  version \"$VERSION\"\n  license#" \
+            built/release/openken.rb > "$(brew --repository)/Library/Taps/openken/homebrew-check/Formula/openken.rb"
+          brew install openken/check/openken
+          brew test openken/check/openken
+          sh .github/scripts/smoke.sh "$(brew --prefix)/bin/openken" "$VERSION"
+      - name: install.ps1
+        if: runner.os == 'Windows'
+        run: |
+          python -m http.server 7391 --bind 127.0.0.1 --directory built/release & sleep 4
+          for shell in powershell pwsh; do
+            "$shell" -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -Raw static/install.ps1 | Invoke-Expression"
+            exe="$USERPROFILE\\.local\\bin\\openken.exe"
+            sh .github/scripts/smoke.sh "$exe" "$VERSION" "${exe//\\/\\\\}"
+          done
+
+  stage:
+    needs: [build, install]
+    if: inputs.stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: npm
+    permissions:
+      id-token: write
+    steps:
+      - name: Refuse any branch but main
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::npm releases come from main, not $GITHUB_REF"; exit 1; }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: client
+          path: built
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org/
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/npm" --global npm@11
+          cd built/npm
+          "$RUNNER_TEMP/npm/bin/npm" stage publish --access public --loglevel verbose
