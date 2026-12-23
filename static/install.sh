@@ -10,7 +10,7 @@ set -eu
 
 # One function, called on the last line, so a download cut short runs nothing.
 main() {
-  releases=https://github.com/variadic-sh/homebrew-tap/releases
+  releases=https://github.com/variadic-sh/openken/releases
   dir="${OPENKEN_INSTALL_DIR:-$HOME/.local/bin}"
   version="${OPENKEN_VERSION:-}"
   version="${version#v}"

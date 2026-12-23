@@ -23,7 +23,7 @@ const platforms = [
   'win32-x64',
 ]
 const description = 'Read, cite, and discuss OpenKen research papers from a terminal or AI agent'
-const repository = 'variadic-sh/homebrew-tap'
+const repository = 'variadic-sh/openken'
 const { version, engines } = JSON.parse(await readFile('client/package.json', 'utf8'))
 const chosen = process.argv[2] === 'all' ? platforms : process.argv.slice(2)
 for (const p of chosen) if (!platforms.includes(p)) throw Error('Unknown platform ' + p)

@@ -12,7 +12,7 @@
   # Windows PowerShell 5.1 starts without TLS 1.2, which GitHub requires.
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-  $releases = 'https://github.com/variadic-sh/homebrew-tap/releases'
+  $releases = 'https://github.com/variadic-sh/openken/releases'
   $dir = if ($env:OPENKEN_INSTALL_DIR) { $env:OPENKEN_INSTALL_DIR } else { Join-Path $HOME '.local\bin' }
   $dir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($dir)
   $version = $env:OPENKEN_VERSION -replace '^v', ''

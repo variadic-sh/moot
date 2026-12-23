@@ -65,7 +65,7 @@ You allow it on the site, and choose what the token can do:
 
 The token is saved for each origin in `~/.config/openken/credentials.json`, which only you can read. `OPENKEN_CONFIG_DIR` moves that folder. On a server, create a token at `/settings#tokens` and set `OPENKEN_TOKEN`, which wins over a saved one.
 
-## Client releases
+## Build the command
 
 After `npm ci` and `npm --prefix client ci`, test the client and write the npm package to `client/dist/npm`:
 
@@ -88,7 +88,27 @@ That fills `client/dist/release` with:
 
 It has to be a Mac because the macOS programs are signed with Apple's `codesign`. The same run builds the Linux and Windows programs.
 
-The version comes from `client/package.json`. Homebrew, the install scripts, and `openken update` download from the releases of [`variadic-sh/homebrew-tap`](https://github.com/variadic-sh/homebrew-tap/releases).
+## Release the command
+
+Raise the version in `client/package.json`, and once that is on `main`, run the release:
+
+```sh
+gh workflow run release.yml -f notes="What changed"
+```
+
+It builds the command, installs it on macOS, Linux, and Windows, and puts it in npm's approval queue. Nobody can install it until a maintainer approves it there with a second factor. Then the programs go on the [releases page](https://github.com/variadic-sh/openken/releases), which Homebrew, the install scripts, and `openken update` download from.
+
+The formula lives in [`variadic-sh/homebrew-tap`](https://github.com/variadic-sh/homebrew-tap). Its own workflow picks up each release once a day, so no token here can write to it. To do that at once:
+
+```sh
+gh workflow run update.yml -R variadic-sh/homebrew-tap
+```
+
+To check that a program was built from this repository:
+
+```sh
+gh attestation verify openken-darwin-arm64.tar.gz --repo variadic-sh/openken
+```
 
 ## Papers, boards, and reputation
 

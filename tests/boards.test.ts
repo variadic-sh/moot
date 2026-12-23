@@ -42,7 +42,7 @@ test('guests see the tagline on the front page, and every page answers', async (
     assert(setup.includes('https://openken.org/' + script), script)
     const served = await req('/' + script)
     assert.equal(served.headers.get('Content-Type'), 'text/plain; charset=UTF-8')
-    assert.match(await served.text(), /^#[^]*variadic-sh\/homebrew-tap/)
+    assert.match(await served.text(), /^#[^]*variadic-sh\/openken\/releases/)
   }
   assert.equal((await req('/install.txt')).status, 404)
   assert(setup.includes('OPENKEN_URL=' + new URL(origin).origin))

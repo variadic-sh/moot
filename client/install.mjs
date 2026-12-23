@@ -4,7 +4,7 @@ import { gunzipSync } from 'node:zlib'
 import { readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
-const releases = 'https://github.com/variadic-sh/homebrew-tap/releases'
+const releases = 'https://github.com/variadic-sh/openken/releases'
 const cellar = /\/Cellar\/openken\/[^/]+(?=\/bin\/openken$)/
 
 // How this copy was installed decides what an agent's configuration names and how it updates.
