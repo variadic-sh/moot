@@ -77,11 +77,12 @@ jobs:
           node-version: 22.13.0
       - name: npm
         run: |
-          npm install --global ./built/npm
+          # Packed first: npm links a folder instead of installing it.
+          npm install --global "./$(npm pack --silent ./built/npm)"
           case "$RUNNER_OS" in Windows) npx=cmd bin="$(npm prefix -g)/openken" ;; *) npx=npx bin="$(npm prefix -g)/bin/openken" ;; esac
           sh .github/scripts/smoke.sh "$bin" "$VERSION" "$npx"
       - name: install.sh
-        if: runner.os != 'Windows'
+        if: ${{ !cancelled() && runner.os != 'Windows' }}
         run: |
           python3 -m http.server 7391 --bind 127.0.0.1 --directory built/release & sleep 2
           sh static/install.sh
@@ -91,7 +92,7 @@ jobs:
               "apk add -q libstdc++ && sh static/install.sh && sh .github/scripts/smoke.sh /root/.local/bin/openken $VERSION"
           fi
       - name: Homebrew
-        if: runner.os != 'Windows'
+        if: ${{ !cancelled() && runner.os != 'Windows' }}
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
         run: |
@@ -104,7 +105,7 @@ jobs:
           brew test openken/check/openken
           sh .github/scripts/smoke.sh "$(brew --prefix)/bin/openken" "$VERSION"
       - name: install.ps1
-        if: runner.os == 'Windows'
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
         run: |
           python -m http.server 7391 --bind 127.0.0.1 --directory built/release & sleep 4
           for shell in powershell pwsh; do
