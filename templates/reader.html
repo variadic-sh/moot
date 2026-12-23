@@ -84,7 +84,7 @@
 <form method="post" class="stack" action="{{base}}/publish">
 <input type="hidden" name="digest" value="{{row.digest}}">
 {% if not g.user.name %}<label>Your full name <small>Shown on every paper you publish</small><input name="name" required autocomplete="name" maxlength="120" value="{{m.byline if ',' not in m.byline and ' and ' not in m.byline}}"></label>{% endif %}
-<label class="check"><input required type="checkbox" name="approve" value="yes"> I may publish all of these files, and everyone who did the work is credited.</label>
+<label class="check"><input required type="checkbox" name="approve" value="yes"> I may publish all of these files, and everyone who did the work is credited.{% if legal %} OpenKen may keep and share them for good, as the <a href="/terms">terms</a> say.{% endif %}</label>
 <button>Publish</button></form>{% endif %}</section>
 {% endif %}
 {% if public %}<section id="discussion">

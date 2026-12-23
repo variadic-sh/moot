@@ -8,6 +8,7 @@ dist
 coverage
 infra
 tests
+reylo
 *.log
 client/*
 !client/archive.mjs

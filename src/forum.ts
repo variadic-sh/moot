@@ -7,7 +7,7 @@ import { edit, entry, feed, place, review, vote, type Fields } from './entries.t
 import { hand, show } from './files.ts'
 import { often } from './limits.ts'
 import type { FileInfo } from './paper.ts'
-import { view, url, type Env, type Ctx } from './views.ts'
+import { legal, view, url, type Env, type Ctx } from './views.ts'
 import { integer, first, required, rows, check } from './db.ts'
 
 export async function fields(c: Ctx): Promise<Fields> {
@@ -76,6 +76,11 @@ export function forum(app: Hono<Env>, pool: Pool) {
       view(c, name, { permissions, elsewhere: origin === 'https://openken.org' ? '' : origin }),
     )
 
+  for (const name of ['terms', 'privacy'])
+    app.get('/' + name, (c) => {
+      check(legal(), 'Nothing is at this address.', 404)
+      return view(c, name, { github: !!process.env.GITHUB_CLIENT_ID })
+    })
   app.get('/boards', async (c) => {
     const all = await boards(pool, viewer(c))
     return view(c, 'boards', {

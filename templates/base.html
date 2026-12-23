@@ -28,5 +28,5 @@
 </nav></header>
 <div role="status" id="notice" hidden></div>
 <main class="wrap" id="main">{% block main %}{% endblock %}</main>
-<footer class="wrap"><a href="/about">About</a><a href="/boards">Boards</a><a href="/comments">Comments</a><a href="/tools">Agents</a><a href="/api">API</a></footer>
+<footer class="wrap"><a href="/about">About</a><a href="/boards">Boards</a><a href="/comments">Comments</a><a href="/tools">Agents</a><a href="/api">API</a>{% if legal %}<a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:{{legal.contact}}">Contact</a>{% endif %}</footer>
 </body></html>

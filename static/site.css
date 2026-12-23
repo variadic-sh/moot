@@ -124,6 +124,13 @@ footer a:hover{color:var(--ink)}
 .page{max-width:720px;margin:56px auto 0}
 .narrow{max-width:400px;margin:64px auto 0}
 .page>:is(h2,.subhead){margin-top:44px}
+.legal{color:var(--fg)}
+.legal>:is(h1,h2){color:var(--ink)}
+.legal>h2+p{margin-top:12px}
+.legal>p+p{margin-top:12px}
+.legal>ul{margin-top:12px;padding-left:20px}
+.legal li+li{margin-top:4px}
+@media(min-width:621px){.legal .listed>div{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}}
 .page>:is(p,form,.caption,.row),.narrow>:is(p,form){margin-top:18px}
 .narrow>form{margin-top:26px}
 .narrow .button{width:100%}

@@ -4,7 +4,7 @@ import { check, rows } from './db.ts'
 import { feed } from './entries.ts'
 import { edition, link, unpack, type Manifest } from './paper.ts'
 import { escape } from './tex.ts'
-import type { Ctx, Env } from './views.ts'
+import { legal, type Ctx, type Env } from './views.ts'
 
 const origin = () => new URL(process.env.BETTER_AUTH_URL!).origin
 const authors = (m: Manifest) =>
@@ -72,7 +72,15 @@ export function discovery(app: Hono<Env>, pool: Pool) {
       'SELECT slug FROM boards b WHERE opened IS NOT NULL AND EXISTS(SELECT FROM listings WHERE board=b.id) ORDER BY slug',
     )
     const at = [
-      ...['/', '/papers', '/boards', '/about', '/tools', '/api'].map((path) => ({ path, day: '' })),
+      ...[
+        '/',
+        '/papers',
+        '/boards',
+        '/about',
+        '/tools',
+        '/api',
+        ...(legal() ? ['/terms', '/privacy'] : []),
+      ].map((path) => ({ path, day: '' })),
       ...boards.map((b) => ({ path: '/boards/' + b.slug, day: '' })),
       ...papers.map((p) => ({
         path: `/papers/${p.paper}/v${p.number}`,

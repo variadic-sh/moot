@@ -20,6 +20,7 @@ Set required environment variables from your shell before running migrations or 
 - Database (`DATABASE_URL`): connection string for a dedicated empty PostgreSQL 19 database.
 - Origin (`BETTER_AUTH_URL`): application origin for Better Auth email and password sign-in; use a loopback origin locally.
 - Session secret (`BETTER_AUTH_SECRET`): secret provided from the process environment (at least 32 characters) for Better Auth sessions.
+- Operator (`OPERATOR` and `CONTACT`): who runs this copy, and their email address. With both set, the site has the terms and the privacy policy in `templates`, which speak for them. Read those first.
 - Optional GitHub OAuth: set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in the process environment and configure `/api/auth/callback/github` as the callback path.
 
 ## CLI and MCP

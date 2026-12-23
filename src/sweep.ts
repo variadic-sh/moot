@@ -25,6 +25,19 @@ export async function sweep(pool: Pool) {
   ))
     await dropDraft(pool, owner, id)
   await pool.query('DELETE FROM logins WHERE expires<now()')
+  for (const table of ['session', 'verification'])
+    await pool.query(`DELETE FROM "${table}" WHERE "expiresAt"<now()`)
+  // Someone who signed up a month ago and never confirmed their email or chose a handle.
+  await tx(pool, async (db) => {
+    const never = await rows(
+      db,
+      `SELECT id FROM "user" u WHERE "createdAt"<now()-interval '30 days' AND NOT EXISTS(SELECT FROM members WHERE auth_id=u.id)`,
+    )
+    const ids = never.map((u) => u.id)
+    for (const table of ['session', 'account'])
+      await db.query(`DELETE FROM "${table}" WHERE "userId"=ANY($1)`, [ids])
+    await db.query('DELETE FROM "user" WHERE id=ANY($1)', [ids])
+  })
   await pool.query('DELETE FROM rates WHERE until<now()')
   // What is erased here is gone from the backups 35 days later.
   const old = await rows(pool, "SELECT name FROM backups WHERE created<now()-interval '35 days'")

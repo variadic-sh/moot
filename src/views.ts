@@ -13,6 +13,11 @@ export type Env = {
   Variables: { member: Member | undefined; newcomer: string | undefined; unread: number | undefined }
 }
 export type Ctx = Context<Env>
+// Who runs this copy of the site. Its terms and privacy policy speak for them, so without a name it has neither.
+export const legal = () =>
+  process.env.OPERATOR && process.env.CONTACT
+    ? { operator: process.env.OPERATOR, contact: process.env.CONTACT, changed: '2026-12-22' }
+    : null
 export const base = existsSync(new URL('./templates', import.meta.url))
   ? new URL('./', import.meta.url)
   : new URL('../', import.meta.url)
@@ -91,6 +96,7 @@ export function view(c: Ctx, name: string, fields: Record<string, unknown> = {})
       site: new URL(process.env.BETTER_AUTH_URL!).origin,
       unread: c.get('unread'),
       orcid: orcid(),
+      legal: legal(),
       imageType,
       isPdf,
       pdfjs: pdfjsPath,

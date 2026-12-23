@@ -20,6 +20,15 @@ import {
 after(() => pool.end())
 
 const word = (n: number) => 'q' + nonce(n).replace(/\d/g, (d) => 'ghijklmnop'[+d])
+test('a copy of the site has terms and a privacy policy once it says who runs it', async (t) => {
+  assert.equal((await req('/terms')).status, 404)
+  assert.doesNotMatch(await page(req('/signup')), /you agree/)
+  Object.assign(process.env, { OPERATOR: 'Example, Inc.', CONTACT: 'hello@example.com' })
+  t.after(() => ['OPERATOR', 'CONTACT'].forEach((name) => delete process.env[name]))
+  for (const path of ['/terms', '/privacy'])
+    assert.match(await page(req(path)), /Example, Inc\. runs OpenKen[^]*mailto:hello@example\.com/)
+  assert.match(await page(req('/signup')), /you agree to the <a href="\/terms">/)
+})
 test('a search finds words in any order, without their accents, with the best match first', async () => {
   const author = await person('scholar'),
     rare = word(5)

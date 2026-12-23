@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net'
 import { text } from 'node:stream/consumers'
 import { createApp } from '../src/app.ts'
 import { nonce, required } from '../src/db.ts'
+import { sweep } from '../src/sweep.ts'
 import { app, dir, form, jar, origin, pool, prefix, req, signup } from './help.ts'
 
 after(() => pool.end())
@@ -181,4 +182,25 @@ test('a real name goes on papers, and everywhere else someone is their handle', 
     form({ digest: row.digest, approve: 'yes', name: 'B. Example' }),
   )
   assert.equal(refused.status, 400)
+})
+test('old sign-ins, and people who signed up and never came back, are not kept', async () => {
+  const kept = await signup(prefix + 'stays')
+  const email = prefix + 'left@example.com'
+  await req('/signup', form({ email, password: nonce() }))
+  const count = async (sql: string, ...args: unknown[]) => (await pool.query(sql, args)).rowCount
+  const left = 'SELECT FROM "user" WHERE email=$1'
+  await sweep(pool)
+  assert.equal(await count(left, email), 1)
+  await pool.query(`UPDATE "user" SET "createdAt"=now()-interval '31 days' WHERE email = ANY($1)`, [
+    [email, prefix + 'stays@example.com'],
+  ])
+  await sweep(pool)
+  assert.equal(await count(left, email), 0)
+  assert.equal((await kept('/settings')).status, 200)
+  const mine = `FROM session s JOIN members m ON m.auth_id=s."userId" WHERE m.handle='${prefix}stays'`
+  await pool.query(
+    `UPDATE session SET "expiresAt"=now()-interval '1 minute' WHERE id IN (SELECT s.id ${mine})`,
+  )
+  await sweep(pool)
+  assert.equal(await count('SELECT ' + mine), 0)
 })
