@@ -336,6 +336,8 @@ export async function harvest(pool: Pool, from?: string, say: (line: string) => 
         await load(row.through, until)
         await pool.query('UPDATE harvests SET through=$2 WHERE source=$1', [source, until])
         if (until === today) return
+        // A long load shows how full the boards are as it goes. Only one source does, so that two never count at once.
+        if (source === 'arXiv') await count(pool)
       }
     }
     await Promise.all([
