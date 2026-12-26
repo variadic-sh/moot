@@ -18,7 +18,7 @@ export function database(url = process.env.DATABASE_URL) {
 export function check(
   condition: unknown,
   message: string,
-  status: 400 | 401 | 403 | 404 | 409 | 410 | 413 | 429 = 400,
+  status: 400 | 401 | 403 | 404 | 409 | 410 | 413 | 429 | 503 = 400,
 ): asserts condition {
   if (!condition) throw new HTTPException(status, { message })
 }

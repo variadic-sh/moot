@@ -27,7 +27,7 @@ export async function sweep(pool: Pool) {
   await pool.query('DELETE FROM logins WHERE expires<now()')
   for (const table of ['session', 'verification'])
     await pool.query(`DELETE FROM "${table}" WHERE "expiresAt"<now()`)
-  // Someone who signed up a month ago and never confirmed their email or chose a handle.
+  // Someone who signed up a month ago and never chose a handle.
   await tx(pool, async (db) => {
     const never = await rows(
       db,

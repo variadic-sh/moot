@@ -18,7 +18,7 @@ To change it, read [CONTRIBUTING.md](CONTRIBUTING.md).
 Set required environment variables from your shell before running migrations or starting the server locally (production runs at `https://openken.org` via `infra/alchemy.run.ts`):
 
 - Database (`DATABASE_URL`): connection string for a dedicated empty PostgreSQL 19 database.
-- Origin (`BETTER_AUTH_URL`): application origin for Better Auth email and password sign-in; use a loopback origin locally.
+- Origin (`BETTER_AUTH_URL`): application origin for sign-in; use a loopback origin locally, where the page shows the code that would be emailed.
 - Session secret (`BETTER_AUTH_SECRET`): secret provided from the process environment (at least 32 characters) for Better Auth sessions.
 - Operator (`OPERATOR` and `CONTACT`): who runs this copy, and their email address. With both set, the site has the terms and the privacy policy in `templates`, which speak for them. Read those first.
 - Optional GitHub OAuth: set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in the process environment and configure `/api/auth/callback/github` as the callback path.

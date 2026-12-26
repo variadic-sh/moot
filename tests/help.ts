@@ -47,11 +47,17 @@ export const jar = (res: Response) =>
 export const page = async (res: Response | Promise<Response>) => (await res).text()
 export const json = async (res: Response | Promise<Response>) => (await res).json()
 
+// Asks for a code on one of the two pages, and enters it. With no email set up, the site shows the code itself.
+export async function enter(email: string, at = '/signin') {
+  const code = /code <code>(\d{6})</.exec(await page(req(at, form({ email }))))
+  assert(code, 'No code for ' + email)
+  const entered = await req('/code', form({ email, code: code[1] }))
+  assert.equal(dir(entered), '/papers')
+  return entered
+}
 // Someone in a browser, signed up under a handle.
 export async function signup(name: string) {
-  const joined = await req('/signup', form({ email: name + '@example.com', password: nonce() }))
-  assert.equal(dir(joined), '/handle?next=%2Fpapers')
-  const cookie = jar(joined)
+  const cookie = jar(await enter(name + '@example.com', '/signup'))
   const http = Object.assign((path: string, body?: FormData) => req(path, body, { cookie }), { cookie })
   assert.equal(dir(await http('/handle?next=/workspace', form({ handle: name }))), '/workspace')
   return http

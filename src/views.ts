@@ -16,7 +16,7 @@ export type Ctx = Context<Env>
 // Who runs this copy of the site. Its terms and privacy policy speak for them, so without a name it has neither.
 export const legal = () =>
   process.env.OPERATOR && process.env.CONTACT
-    ? { operator: process.env.OPERATOR, contact: process.env.CONTACT, changed: '2026-12-22' }
+    ? { operator: process.env.OPERATOR, contact: process.env.CONTACT, changed: '2026-12-25' }
     : null
 export const base = existsSync(new URL('./templates', import.meta.url))
   ? new URL('./', import.meta.url)

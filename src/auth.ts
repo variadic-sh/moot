@@ -1,7 +1,8 @@
 import { betterAuth } from 'better-auth'
+import { emailOTP } from 'better-auth/plugins'
 import type { Context } from 'hono'
 import type { Pool } from 'pg'
-import { mail, mailing } from './mail.ts'
+import { mail } from './mail.ts'
 
 // Limits are counted per visitor. Railway reports the address that reached it, which behind Cloudflare
 // is Cloudflare's own, so Cloudflare's report counts when the request really came that way.
@@ -24,7 +25,6 @@ export function options(database: Pool) {
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean)
-  const site = new URL(baseURL).origin
   return {
     database,
     baseURL,
@@ -32,42 +32,26 @@ export function options(database: Pool) {
     ...(trustedOrigins.length ? { trustedOrigins } : {}),
     advanced: { ipAddress: { ipAddressHeaders: ['x-real-ip'] } },
     rateLimit: { enabled: process.env.NODE_ENV === 'production' },
-    emailAndPassword: {
-      enabled: true,
-      minPasswordLength: 10,
-      maxPasswordLength: 256,
-      requireEmailVerification: mailing(),
-      revokeSessionsOnPasswordReset: true,
-      sendResetPassword: ({ user, token }: { user: { email: string }; token: string }) =>
-        mail(
-          user.email,
-          'Reset your OpenKen password',
-          'Choose a new password for your OpenKen account. The link works for one hour.',
-          'Choose a new password',
-          site + '/reset?token=' + encodeURIComponent(token),
-        ),
-      onExistingUserSignUp: ({ user }: { user: { email: string } }) =>
-        mail(
-          user.email,
-          'You already have an OpenKen account',
-          'Someone tried to sign up with this email, which already has an account. If you forgot your password, you can reset it.',
-          'Reset password',
-          site + '/forgot',
-        ),
-    },
-    emailVerification: {
-      autoSignInAfterVerification: true,
-      sendOnSignIn: true,
-      expiresIn: 86400,
-      sendVerificationEmail: ({ user, token }: { user: { email: string }; token: string }) =>
-        mail(
-          user.email,
-          'Confirm your email for OpenKen',
-          'Confirm this email to finish signing up. The link works for one day.',
-          'Confirm email',
-          site + '/confirm?token=' + encodeURIComponent(token),
-        ),
-    },
+    // Reading a new email costs more than typing a password, so a sign-in lasts longer than the usual week.
+    session: { expiresIn: 30 * 86400, updateAge: 86400 },
+    plugins: [
+      emailOTP({
+        expiresIn: 15 * 60,
+        allowedAttempts: 5,
+        storeOTP: 'encrypted',
+        rateLimit: { window: 60, max: 10 },
+        changeEmail: { enabled: true },
+        // Signing in sends its own message, from accounts.ts, which knows the page to come back to.
+        sendVerificationOTP: ({ email, otp }) =>
+          mail({
+            to: email,
+            subject: otp + ' is your OpenKen code',
+            about:
+              'Enter this code in your OpenKen settings to use this email there. It works for 15 minutes.',
+            code: otp,
+          }),
+      }),
+    ],
     socialProviders: github
       ? {
           github: {

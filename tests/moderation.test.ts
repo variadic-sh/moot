@@ -256,7 +256,7 @@ test('doing something too often is refused, with how long to wait', async () => 
   assert.equal(res.status, 429)
   assert(Number(res.headers.get('Retry-After')) > 3500)
   assert.equal((await req('/papers', undefined, from)).status, 200)
-  const big = await req('/signin', form({ email: 'x', password: 'x'.repeat(2 ** 21) }))
+  const big = await req('/signin', form({ email: 'x'.repeat(2 ** 21) }))
   assert.equal(big.status, 413)
 })
 test('an ORCID iD is proved by signing in to ORCID, and belongs to one account', async (t) => {

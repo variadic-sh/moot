@@ -62,7 +62,9 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   }
   async function account(...permissions) {
     const handle = 'user' + nonce(6)
-    const joined = await ask('/signup', { email: handle + '@example.com', password: nonce() })
+    const email = handle + '@example.com'
+    const [, code] = /code <code>(\d{6})</.exec(await (await ask('/signup', { email })).text())
+    const joined = await ask('/code', { email, code })
     assert.equal(joined.status, 303)
     const cookie = joined.headers
       .getSetCookie()

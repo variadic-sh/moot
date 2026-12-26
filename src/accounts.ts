@@ -1,9 +1,10 @@
 import type { Hono } from 'hono'
+import { HTTPException } from 'hono/http-exception'
 import type { Pool } from 'pg'
 import { address, authentication } from './auth.ts'
-import { local, mailing } from './mail.ts'
+import { local, mail, mailing, undelivered } from './mail.ts'
 import { check, clean, first, integer, required, rows, tx } from './db.ts'
-import { view, type Ctx, type Env } from './views.ts'
+import { legal, view, type Ctx, type Env } from './views.ts'
 import { dropDraft, unpack } from './paper.ts'
 import { download } from './files.ts'
 import { agent, held, issue, permissions, revoke } from './tokens.ts'
@@ -167,24 +168,19 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     return view(c, 'login', { done: allow ? 'allowed' : 'denied' })
   })
   const failed: Record<string, string> = {
-    account_not_linked: 'That GitHub email already has an account here. Sign in with your password.',
+    account_not_linked: 'That GitHub email already has an account here. Sign in with the email.',
     github: 'GitHub sign-in did not finish. Try again.',
     robot: 'The bot check did not pass. Try again.',
-    INVALID_EMAIL_OR_PASSWORD: 'Wrong email or password.',
-    INVALID_PASSWORD: 'That is not your current password.',
-    USER_ALREADY_EXISTS: 'That email already has an account.',
-    USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: 'That email already has an account.',
-    EMAIL_NOT_VERIFIED: 'Confirm your email first. We just sent you a new link.',
     INVALID_EMAIL: 'Check the email address.',
-    PASSWORD_TOO_SHORT: 'Use at least 10 characters.',
-    INVALID_TOKEN: 'That link has expired. Ask for a new one.',
-    TOKEN_EXPIRED: 'That link has expired. Ask for a new one.',
+    INVALID_OTP: 'That code is wrong, or it was used already.',
+    OTP_EXPIRED: 'That code has expired. Send a new one.',
+    TOO_MANY_ATTEMPTS: 'That was too many wrong codes. Send a new one.',
     429: 'Too many attempts. Wait a minute and try again.',
   }
   const sitekey = process.env.TURNSTILE_SITE_KEY
   function form(c: Ctx, name: string, fields: Record<string, unknown> = {}) {
     // Cloudflare's bot check runs from its own address.
-    if (sitekey && ['signup', 'forgot'].includes(name)) {
+    if (sitekey && ['signup', 'signin'].includes(name)) {
       const from = 'https://challenges.cloudflare.com'
       c.header(
         'Content-Security-Policy',
@@ -192,7 +188,7 @@ export function accounts(app: Hono<Env>, pool: Pool) {
       )
     }
     const next = c.req.query('next')
-    return view(c, name, { github, sitekey, forgettable: mailing() || local(), next, ...fields })
+    return view(c, name, { github, sitekey, next, ...fields })
   }
   async function human(c: Ctx, data: FormData) {
     if (!process.env.TURNSTILE_SECRET_KEY) return true
@@ -227,45 +223,83 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     c.status(res.status === 429 ? 429 : 400)
     return { res, problem: failed[code] ?? failed[res.status] ?? 'Check your details and try again.' }
   }
-  const credentials = (data: FormData) => {
-    const password = data.get('password')
-    check(typeof password === 'string', 'Enter a password.')
-    return { email: clean(data.get('email'), 254), password }
+  // Sends one message with a link and a code, either of which signs its reader in. Someone new gets an account
+  // from it, so a page never says whether an email has one.
+  async function send(c: Ctx, email: string, joining: boolean) {
+    check(
+      mailing() || local(),
+      'This copy of OpenKen has no email set up yet, so nobody can sign in.',
+      503,
+    )
+    const from = address(c)
+    if (from) await limit(pool, 'mail from ' + from, 20, 3600, busy)
+    const often = 'We already sent several emails there. Use the newest one, or wait an hour.'
+    await limit(pool, 'mail to ' + email, 5, 3600, often)
+    const known = await first(pool, 'SELECT FROM "user" WHERE email=$1', email)
+    const code = await auth.api.createVerificationOTP({ body: { email, type: 'sign-in' } })
+    const link = new URL('/code', baseURL)
+    for (const [key, value] of Object.entries({ email, code, next: c.req.query('next') }))
+      if (value) link.searchParams.set(key, value)
+    const how = 'open the link or enter the code. They work once, for 15 minutes.'
+    await mail({
+      to: email,
+      subject: code + ' is your OpenKen code',
+      about: known
+        ? 'To sign in to OpenKen, ' + how
+        : joining
+          ? 'To finish signing up for OpenKen, ' + how
+          : 'This email has no OpenKen account yet. To make one, ' + how,
+      link: link.href,
+      label: known ? 'Sign in' : 'Sign up',
+      code,
+    })
+  }
+  // A page that sends the message, and then the page to enter its code on.
+  function entrance(name: 'signin' | 'signup') {
+    app.get('/' + name, (c) => {
+      const error = c.req.query('error')
+      const problem = error && failed[error === 'account_not_linked' ? error : 'github']
+      return form(c, name, { problem, email: c.req.query('email') })
+    })
+    app.post('/' + name, async (c) => {
+      const data = await c.req.formData(),
+        email = clean(data.get('email'), 254).toLowerCase()
+      const refuse = (problem: string, status: 400 | 429 = 400) => {
+        c.status(status)
+        return form(c, name, { problem, email })
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return refuse(failed.INVALID_EMAIL)
+      if (!(await human(c, data))) return refuse(failed.robot)
+      try {
+        await send(c, email, name === 'signup')
+      } catch (error) {
+        if (error instanceof HTTPException && error.status === 429) return refuse(error.message, 429)
+        throw error
+      }
+      return form(c, 'enter', { email, back: name, undelivered: undelivered(email) })
+    })
   }
   const onward = (c: Ctx) => target(c.req.query('next'))
   app.get('/account', (c) =>
     c.redirect(c.req.url.replace('/account', '/signin').replace(baseURL, ''), 301),
   )
-  app.get('/signin', (c) => {
-    const error = c.req.query('error')
-    const problem = error && (failed[error === 'account_not_linked' ? error : 'github'] as string)
-    return form(c, 'signin', { problem })
+  entrance('signin')
+  entrance('signup')
+  // The link in the message. Mail scanners open links too, so it takes a click on the page to use the code up.
+  app.get('/code', (c) => {
+    if (c.get('member')) return c.redirect(onward(c), 303)
+    const email = c.req.query('email'),
+      code = c.req.query('code')
+    return email ? form(c, 'enter', { email, code }) : c.redirect('/signin', 303)
   })
-  app.post('/signin', async (c) => {
-    const { email, password } = credentials(await c.req.formData())
-    const { res, problem } = await ask(c, '/sign-in/email', { email, password })
-    if (problem) return form(c, 'signin', { problem, email })
+  app.post('/code', async (c) => {
+    const data = await c.req.formData(),
+      email = clean(data.get('email'), 254).toLowerCase(),
+      otp = clean(data.get('code'), 40).replace(/\s/g, '')
+    const { res, problem } = await ask(c, '/sign-in/email-otp', { email, otp })
+    if (problem) return form(c, 'enter', { problem, email })
     cookies(c, res.headers)
     return c.redirect(onward(c), 303)
-  })
-  app.get('/signup', (c) => form(c, 'signup'))
-  app.post('/signup', async (c) => {
-    const data = await c.req.formData(),
-      { email, password } = credentials(data)
-    if (!(await human(c, data))) return form(c, 'signup', { problem: failed.robot, email })
-    const { res, problem } = await ask(c, '/sign-up/email', { email, password, name: '' })
-    if (problem) return form(c, 'signup', { problem, email })
-    cookies(c, res.headers)
-    if (!res.headers.getSetCookie().length)
-      return form(c, 'sent', { email, purpose: 'Open the link in it to finish signing up.' })
-    return c.redirect('/handle?next=' + encodeURIComponent(onward(c)), 303)
-  })
-  app.get('/confirm', async (c) => {
-    const token = encodeURIComponent(c.req.query('token') ?? '')
-    const { res, problem } = await ask(c, '/verify-email?token=' + token)
-    if (problem) return form(c, 'signin', { problem: problem + ' Signing in sends one.' })
-    cookies(c, res.headers)
-    return c.redirect('/papers', 303)
   })
   app.get('/handle', (c) => (c.get('newcomer') ? form(c, 'handle') : c.redirect(onward(c), 303)))
   app.post('/handle', async (c) => {
@@ -287,26 +321,6 @@ export function accounts(app: Hono<Env>, pool: Pool) {
         ? 'Someone already has that handle.'
         : 'Use 2 to 40 letters, numbers, hyphens, or underscores.',
     })
-  })
-  app.get('/forgot', (c) => form(c, 'forgot'))
-  app.post('/forgot', async (c) => {
-    const data = await c.req.formData(),
-      email = clean(data.get('email'), 254)
-    if (!(await human(c, data))) return form(c, 'forgot', { problem: failed.robot, email })
-    const { problem } = await ask(c, '/request-password-reset', { email })
-    if (problem) return form(c, 'forgot', { problem, email })
-    return form(c, 'sent', {
-      email,
-      purpose: 'If that email has an account, the link in it sets a new password.',
-    })
-  })
-  app.get('/reset', (c) => form(c, 'reset', { token: c.req.query('token') }))
-  app.post('/reset', async (c) => {
-    const data = await c.req.formData(),
-      token = clean(data.get('token'), 200)
-    const { problem } = await ask(c, '/reset-password', { newPassword: data.get('password'), token })
-    if (problem) return form(c, 'reset', { problem, token })
-    return form(c, 'signin', { notice: 'Your password is changed. Sign in with the new one.' })
   })
   if (github)
     app.get('/github', async (c) => {
@@ -356,7 +370,7 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     const user = member(c)
     const login = await required(
       pool,
-      `SELECT u.email,EXISTS(SELECT FROM account WHERE "userId"=u.id AND "providerId"='credential') AS password
+      `SELECT u.email,EXISTS(SELECT FROM account WHERE "userId"=u.id AND "providerId"='github') AS github
  FROM "user" u JOIN members m ON m.auth_id=u.id WHERE m.id=$1`,
       user.id,
     )
@@ -368,21 +382,37 @@ export function accounts(app: Hono<Env>, pool: Pool) {
       ...fields,
     })
   }
-  app.post('/settings/password', async (c) => {
-    const data = await c.req.formData()
-    const { res, problem } = await ask(
-      c,
-      '/change-password',
-      {
-        currentPassword: data.get('current'),
-        newPassword: data.get('password'),
-        revokeOtherSessions: true,
-      },
-      c.req.header('cookie'),
+  app.post('/settings/email', async (c) => {
+    const user = member(c),
+      data = await c.req.formData(),
+      email = clean(data.get('email'), 254).toLowerCase()
+    await limit(pool, 'mail by ' + user.id, 5, 3600, busy)
+    const cookie = c.req.header('cookie')
+    const { problem } = await ask(c, '/email-otp/request-email-change', { newEmail: email }, cookie)
+    if (problem) return settings(c, { problem, wanted: email })
+    return view(c, 'enter', { email, changing: true, undelivered: undelivered(email) })
+  })
+  app.post('/settings/email/code', async (c) => {
+    const user = member(c),
+      data = await c.req.formData(),
+      email = clean(data.get('email'), 254).toLowerCase(),
+      otp = clean(data.get('code'), 40).replace(/\s/g, '')
+    const before = await required(
+      pool,
+      'SELECT u.email FROM "user" u JOIN members m ON m.auth_id=u.id WHERE m.id=$1',
+      user.id,
     )
-    if (problem) return settings(c, { problem })
+    const body = { newEmail: email, otp }
+    const { res, problem } = await ask(c, '/email-otp/change-email', body, c.req.header('cookie'))
+    if (problem) return view(c, 'enter', { problem, email, changing: true })
     cookies(c, res.headers)
-    return settings(c, { notice: 'Your password is changed, and you are signed out everywhere else.' })
+    await mail({
+      to: before.email,
+      subject: 'Your OpenKen email was changed',
+      about: `@${user.handle} on OpenKen now signs in with ${email}, and not with this address.`,
+      ignore: legal() ? `If this wasn't you, write to ${legal()!.contact} at once.` : '',
+    }).catch((e) => console.error('Mail', e.message))
+    return settings(c, { notice: 'You sign in with ' + email + ' now.' })
   })
   app.post('/settings/sessions', async (c) => {
     member(c)

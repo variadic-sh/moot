@@ -63,14 +63,16 @@ export async function remove(
     )
     const what = post.root ? 'comment' : 'paper'
     if (to)
-      await mail(
-        to.email,
-        `A moderator removed your ${what}`,
-        `A moderator removed a ${what} of yours from OpenKen. Reason: ${reasons[reason].toLowerCase()}.${note && ' ' + note}` +
+      await mail({
+        to: to.email,
+        subject: `A moderator removed your ${what}`,
+        about:
+          `A moderator removed a ${what} of yours from OpenKen. Reason: ${reasons[reason].toLowerCase()}.${note && ' ' + note}` +
           (strike === 'none' ? '' : ' You can appeal within 30 days.'),
-        'See the details',
-        site() + '/settings#strikes',
-      ).catch((e) => console.error('Mail', e.message))
+        label: 'See the details',
+        link: site() + '/settings#strikes',
+        ignore: '',
+      }).catch((e) => console.error('Mail', e.message))
   }
 }
 // Erases what an entry said, in every revision of it, and the files nothing else uses.

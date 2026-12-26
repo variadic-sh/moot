@@ -81,6 +81,7 @@ textarea[name=source]{font:15px/1.5 var(--code)}
 .check span small{display:block;margin:0}
 .stack{display:flex;flex-direction:column;gap:22px}
 .stack>button{align-self:flex-start}
+.digits{max-width:200px;font:500 20px/28px var(--code);letter-spacing:.16em}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
 /* One of a few choices in a row: the one you are on sits on a tint. */
 .sort,.views,.tabs{display:flex;gap:2px}
@@ -253,6 +254,7 @@ small span{margin-left:16px}
 .report ul{padding-left:18px}
 .review{margin-top:16px}
 .review>summary{width:max-content;font:600 14px/20px var(--ui)}
+.review[open]+.row{margin-top:32px}
 .review .stack{max-width:460px;margin-top:16px}
 .gone{color:var(--muted);font-size:14px}
 

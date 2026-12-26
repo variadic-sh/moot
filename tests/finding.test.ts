@@ -5,7 +5,9 @@ import { feed, inbox, review, vouch } from '../src/entries.ts'
 import {
   connect,
   dir,
+  enter,
   form,
+  jar,
   json,
   origin,
   page,
@@ -87,40 +89,24 @@ test('an inbox has what others did about someone’s work, and counts what is ne
   assert.deepEqual([answer.kind, answer.body, answer.handle], ['answer', 'My own words', me.handle])
   assert.equal((await req('/api/inbox')).status, 401)
 })
-test('someone can change their password, and close their account without taking their papers', async () => {
+test('someone can sign out everywhere else, and close their account without taking their papers', async () => {
   const name = prefix + 'leaver',
     email = name + '@example.com',
     http = await signup(name)
   const me = await required(pool, 'SELECT * FROM members WHERE handle=$1', name)
-  const signin = (password: string) => req('/signin', form({ email, password }))
   assert.match(await page(http('/settings')), new RegExp(email))
-  const change = (current: string) =>
-    http('/settings/password', form({ current, password: 'a brand new one' }))
-  assert.match(await page(change('not the old one')), /That is not your current password/)
-  // Give the account a password the test knows, the way a reset does.
-  const { hashPassword } = await import('better-auth/crypto')
-  await pool.query('UPDATE account SET password=$2 WHERE "userId"=$1', [
-    me.auth_id,
-    await hashPassword('an old password'),
-  ])
-  const elsewhere = await signin('an old password')
-  assert.equal(elsewhere.status, 303)
-  const changed = await change('an old password')
-  assert.match(await changed.text(), /Your password is changed/)
-  const cookie = changed.headers
-    .getSetCookie()
-    .map((c) => c.split(';')[0])
-    .join('; ')
-  assert.equal((await signin('an old password')).status, 400)
-  assert.equal((await req('/settings', undefined, { cookie: http.cookie })).status, 303)
+  const cookie = jar(await enter(email))
   const again = (path: string, body?: FormData) => req(path, body, { cookie })
+  assert.match(await page(again('/settings/sessions', form({}))), /signed out everywhere else/)
+  assert.equal((await http('/settings')).status, 303)
+  assert.equal((await again('/settings')).status, 200)
 
   const { url } = await paper({ ...me, name: 'Lee Example' } as never)
   const agent = await connect(Object.assign(again, { cookie }), 'comment')
   await again('/new', form({ source: 'A draft', boards: 'Physics' }))
   assert.match(await page(again('/settings/close', form({ handle: 'someone' }))), /Type your handle/)
   assert.match(await page(again('/settings/close', form({ handle: '@' + name }))), /is closed/)
-  assert.equal((await signin('a brand new one')).status, 400)
+  assert.equal((await again('/settings')).status, 303)
   assert.equal((await agent('/api/me')).status, 401)
   assert.equal((await req('/people/' + name)).status, 404)
   assert.match(await page(req(url)), new RegExp('/people/closed-' + me.id))
@@ -130,10 +116,8 @@ test('someone can change their password, and close their account without taking 
     ...[email, me.id],
   )
   assert.equal(Number(left), 0)
-  assert.equal(
-    dir(await req('/signup', form({ email, password: 'and back again' }))),
-    '/handle?next=%2Fpapers',
-  )
+  const back = jar(await enter(email, '/signup'))
+  assert.equal(dir(await req('/papers', undefined, { cookie: back })), '/handle?next=%2Fpapers')
 })
 test('search engines, feed readers, and reference managers find what they look for', async () => {
   const author = await person('cited'),

@@ -1,137 +1,200 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
+import type { Hono } from 'hono'
 import type { AddressInfo } from 'node:net'
 import { text } from 'node:stream/consumers'
 import { createApp } from '../src/app.ts'
-import { nonce, required } from '../src/db.ts'
+import { required } from '../src/db.ts'
 import { sweep } from '../src/sweep.ts'
-import { app, dir, form, jar, origin, pool, prefix, req, signup } from './help.ts'
+import { dir, enter, form, jar, origin, pool, prefix, req, signup } from './help.ts'
 
 after(() => pool.end())
 
-test('sign-in limits one visitor at a time and says what went wrong', async () => {
-  const mode = process.env.NODE_ENV
-  process.env.NODE_ENV = 'production'
-  const live = createApp(pool)
-  process.env.NODE_ENV = mode
-  const email = prefix + 'limits@example.com',
-    password = nonce()
-  const send = (from: string, path: string, fields: Record<string, string> = {}) =>
-    live.request(origin + path + '?next=' + encodeURIComponent('/papers?q=a%20b'), {
-      method: 'POST',
-      headers: { origin, 'x-real-ip': from },
-      body: form({ email, password, ...fields }),
-    })
-  const joined = await send('203.0.113.1', '/signup')
-  assert.equal(joined.headers.get('location'), '/handle?next=%2Fpapers%3Fq%3Da%2520b')
-  const { ipAddress } = await required(
-    pool,
-    'SELECT s."ipAddress" FROM session s JOIN "user" u ON u.id=s."userId" WHERE u.email=$1',
-    email,
-  )
-  assert.equal(ipAddress, '203.0.113.1')
-  assert.match(await (await send('203.0.113.2', '/signup')).text(), /already has an account/)
-  let last
-  for (let n = 0; n < 4; n++)
-    last = await send('203.0.113.3', '/signin', { password: 'wrong ' + password })
-  assert.equal(last?.status, 429)
-  assert.match(await last!.text(), /Too many attempts/)
-  const inside = await send('203.0.113.4', '/signin')
-  assert.equal(inside.headers.get('location'), '/papers?q=a%20b')
-  assert.equal(
-    (await send('203.0.113.5', '/signup', { email: 'w' + email, password: 'x'.repeat(256) })).status,
-    303,
-  )
-  assert.match(
-    await (await req('/signin?error=account_not_linked')).text(),
-    /already has an account here/,
-  )
-})
-
-test('signing in and signing up are separate, and neither asks for more than an email and a password', async () => {
-  const fields = async (path: string) =>
-    [...(await (await req(path)).text()).matchAll(/<input name="(\w+)" type="(?:email|password)"/g)].map(
-      ([, name]) => name,
-    )
-  assert.deepEqual(await fields('/signin'), ['email', 'password'])
-  assert.deepEqual(await fields('/signup'), ['email', 'password'])
-  assert.equal((await req('/account?next=/new')).headers.get('location'), '/signin?next=/new')
-  for (const path of ['sign-up/email', 'sign-in/email', 'request-password-reset'])
-    assert.equal(
-      (await req('/api/auth/' + path, { email: 'a@example.com', password: nonce() })).status,
-      404,
-    )
-})
-
-test('with mail set up, a new account confirms its email, and a forgotten password is replaced', async () => {
+// Visitors, at addresses no earlier run used.
+const net = '10.' + randomBytes(2).join('.') + '.'
+// A site that sends email, and what it sent.
+async function mailed(
+  run: (live: Hono<any>, mail: { to: string; subject: string; text: string }[]) => Promise<void>,
+) {
   const mail: { to: string; subject: string; text: string }[] = []
   const post = createServer(async (r, res) => {
     mail.push(JSON.parse(await text(r)))
     res.end('{}')
   })
   await new Promise<void>((done) => post.listen(0, '127.0.0.1', () => done()))
+  const mode = process.env.NODE_ENV
   process.env.EDGE_URL = 'http://127.0.0.1:' + (post.address() as AddressInfo).port
   process.env.EDGE_KEY = 'key'
+  process.env.NODE_ENV = 'production'
   try {
     const live = createApp(pool)
-    const send = (path: string, body?: FormData, cookie = '') =>
-      live.request(origin + path, { method: body ? 'POST' : 'GET', headers: { origin, cookie }, body })
-    const email = prefix + 'mail@example.com',
-      password = nonce()
-    const link = () => /^http\S+$/m.exec(mail.at(-1)!.text)![0].slice(origin.length)
-    const joined = await send('/signup', form({ email, password }))
-    assert.match(await joined.text(), /Check your email/)
-    assert.match(
-      await (await send('/signin', form({ email, password }))).text(),
-      /Confirm your email first/,
-    )
-    const confirmed = await send(link())
-    assert.equal(confirmed.headers.get('location'), '/papers')
-    assert.equal(dir(await send('/papers', undefined, jar(confirmed))), '/handle?next=%2Fpapers')
-    assert.match(
-      await (await send('/signup', form({ email, password: nonce() }))).text(),
-      /Check your email/,
-    )
-    assert.equal(mail.at(-1)!.subject, 'You already have an OpenKen account')
-
-    await send('/forgot', form({ email }))
-    const token = new URL(link(), origin).searchParams.get('token')!
-    const chosen = nonce()
-    assert.match(
-      await (await send('/reset', form({ token, password: chosen }))).text(),
-      /password is changed/,
-    )
-    assert.match(await (await send('/reset', form({ token, password: nonce() }))).text(), /expired/)
-    assert.match(
-      await (await send('/signin', form({ email, password }))).text(),
-      /Wrong email or password/,
-    )
-    assert.equal((await send('/signin', form({ email, password: chosen }))).status, 303)
-    const sent = mail.length
-    assert.match(
-      await (await send('/forgot', form({ email: 'nobody@example.com' }))).text(),
-      /Check your email/,
-    )
-    assert.equal(mail.length, sent)
-    assert(mail.every((m) => m.to === email))
+    process.env.NODE_ENV = mode
+    await run(live, mail)
   } finally {
+    process.env.NODE_ENV = mode
     delete process.env.EDGE_URL
     delete process.env.EDGE_KEY
     post.close()
   }
+}
+
+test('signing in and signing up are separate pages, and each asks for an email and nothing else', async () => {
+  for (const path of ['/signin', '/signup']) {
+    const html = await (await req(path)).text()
+    const [main] = /<main[^]*<\/main>/.exec(html)!
+    assert.deepEqual(
+      [...main.matchAll(/<input[^>]* name="(\w+)"/g)].map(([, name]) => name),
+      ['email'],
+    )
+  }
+  assert.equal((await req('/account?next=/new')).headers.get('location'), '/signin?next=/new')
+  for (const path of ['sign-up/email', 'sign-in/email-otp', 'email-otp/send-verification-otp'])
+    assert.equal((await req('/api/auth/' + path, { email: 'a@example.com', otp: '1' })).status, 404)
+  assert.match(
+    await (await req('/signin?error=account_not_linked')).text(),
+    /already has an account here/,
+  )
 })
+
+test('an emailed link or code signs someone in once, and makes an account for someone new', () =>
+  mailed(async (live, mail) => {
+    const send = (path: string, body?: FormData, cookie = '') =>
+      live.request(origin + path, {
+        method: body ? 'POST' : 'GET',
+        headers: { origin, cookie, 'x-real-ip': net + '1' },
+        body,
+      })
+    const email = prefix + 'mail@example.com',
+      next = '?next=' + encodeURIComponent('/papers?q=a%20b')
+    const link = () => /^http\S+$/m.exec(mail.at(-1)!.text)![0].slice(origin.length)
+    const code = () => /^Code: (\d{6})$/m.exec(mail.at(-1)!.text)![1]
+    const page = async (path: string, body?: FormData) => (await send(path, body)).text()
+
+    const joined = await page('/signup' + next, form({ email: email.toUpperCase() }))
+    assert.match(joined, /Check your email/)
+    assert(!joined.includes(code()), 'The page gives the code away.')
+    assert.match(mail[0].text, /finish signing up/)
+    assert.equal(mail[0].subject, code() + ' is your OpenKen code')
+    // A mail scanner that opens the link does not use it up.
+    for (let n = 0; n < 2; n++) assert.match(await page(link()), new RegExp('signing in as <b>' + email))
+    const used = form({ email, code: code().replace(/(...)/, '$1 ') })
+    const target = link().replace(/email=[^&]*&code=\d+&/, '')
+    const entered = await send(target, used)
+    assert.equal(entered.headers.get('location'), '/papers?q=a%20b')
+    const mine = jar(entered)
+    assert.equal(dir(await send('/papers', undefined, mine)), '/handle?next=%2Fpapers')
+    await send('/handle', form({ handle: prefix + 'mail' }), mine)
+    assert.equal(dir(await send(link(), undefined, mine)), '/papers?q=a%20b')
+    assert.match(await page('/code', used), /wrong, or it was used already/)
+    const { ipAddress } = await required(
+      pool,
+      'SELECT s."ipAddress" FROM session s JOIN "user" u ON u.id=s."userId" WHERE u.email=$1',
+      email,
+    )
+    assert.equal(ipAddress, net + '1')
+
+    // The pages say the same whether or not there is an account. Only the message differs.
+    const strip = (html: string) =>
+      /<main[^]*<\/main>/.exec(html)![0].replaceAll(/t\w+(@|%40)example\.com/g, '')
+    const known = strip(await page('/signin', form({ email })))
+    assert.match(mail.at(-1)!.text, /^To sign in to OpenKen/)
+    const unknown = strip(await page('/signin', form({ email: prefix + 'new@example.com' })))
+    assert.match(mail.at(-1)!.text, /no OpenKen account yet/)
+    assert.equal(known, unknown)
+    assert.match(await page('/signin', form({ email: 'nobody' })), /Check the email address/)
+    assert.deepEqual([...new Set(mail.map((m) => m.to))], [email, prefix + 'new@example.com'])
+  }))
+
+test('codes run out, and nobody can guess one or flood an inbox', () =>
+  mailed(async (live, mail) => {
+    const send = (from: string, path: string, fields: Record<string, string>) =>
+      live.request(origin + path, {
+        method: 'POST',
+        headers: { origin, 'x-real-ip': net + from },
+        body: form(fields),
+      })
+    const email = prefix + 'guess@example.com'
+    const code = () => /^Code: (\d{6})$/m.exec(mail.at(-1)!.text)![1]
+    const wrong = () => String((Number(code()) + 1) % 1e6).padStart(6, '0')
+    const says = async (res: Response | Promise<Response>) =>
+      /role="alert">([^<]*)/.exec(await (await res).text())?.[1]
+
+    await send('2', '/signin', { email })
+    for (let n = 0; n < 5; n++)
+      assert.match((await says(send('3', '/code', { email, code: wrong() })))!, /wrong/)
+    assert.match((await says(send('3', '/code', { email, code: code() })))!, /too many wrong codes/)
+
+    await send('2', '/signin', { email })
+    await pool.query(
+      `UPDATE verification SET "expiresAt"=now()-interval '1 second' WHERE identifier LIKE $1`,
+      ['%' + email],
+    )
+    assert.match((await says(send('4', '/code', { email, code: code() })))!, /expired/)
+
+    for (let n = 0; n < 3; n++) await send('2', '/signin', { email })
+    const sent = mail.length
+    const flood = await send('5', '/signup', { email })
+    assert.equal(flood.status, 429)
+    assert.match((await says(flood))!, /already sent several emails/)
+    assert.equal(mail.length, sent)
+    // The newest code still works for whoever has the inbox.
+    assert.equal((await send('6', '/code', { email, code: code() })).status, 303)
+
+    let last
+    for (let n = 0; n < 11; n++) last = await send('7', '/code', { email, code: '000000' })
+    assert.equal(last!.status, 429)
+  }))
+
+test('someone can move their account to another email, and the old one hears about it', () =>
+  mailed(async (live, mail) => {
+    const old = prefix + 'old@example.com',
+      fresh = prefix + 'fresh@example.com',
+      taken = prefix + 'taken@example.com'
+    let cookie = ''
+    const send = (path: string, fields: Record<string, string>) =>
+      live.request(origin + path, {
+        method: 'POST',
+        headers: { origin, cookie, 'x-real-ip': net + '8' },
+        body: form(fields),
+      })
+    const code = () => /^Code: (\d{6})$/m.exec(mail.at(-1)!.text)![1]
+    for (const email of [taken, old]) {
+      cookie = ''
+      await send('/signup', { email })
+      cookie = jar(await send('/code', { email, code: code() }))
+      await send('/handle', { handle: email.split('@')[0] })
+    }
+    const sent = mail.length
+    assert.match(await (await send('/settings/email', { email: taken })).text(), /Check your email/)
+    assert.equal(mail.length, sent)
+
+    await send('/settings/email', { email: fresh })
+    assert.equal(mail.at(-1)!.to, fresh)
+    const right = code(),
+      wrong = String((Number(right) + 1) % 1e6).padStart(6, '0')
+    const change = (code: string) => send('/settings/email/code', { email: fresh, code })
+    assert.match(await (await change(wrong)).text(), /That code is wrong/)
+    assert.match(await (await change(right)).text(), new RegExp('You sign in with ' + fresh))
+    assert.equal(mail.at(-1)!.to, old)
+    assert.match(mail.at(-1)!.text, new RegExp('now signs in with ' + fresh))
+    const emails = await pool.query('SELECT email FROM "user" WHERE email=ANY($1)', [
+      [old, fresh, taken],
+    ])
+    assert.deepEqual(emails.rows.map((r) => r.email).sort(), [fresh, taken])
+  }))
 
 test('an active session is renewed in the browser, and signing in returns to the page it interrupted', async () => {
   const handle = prefix + 'renew'
   const member = await signup(handle)
   await pool.query(
-    `UPDATE session SET "expiresAt"=now()+interval '5 days' WHERE "userId"=(SELECT auth_id FROM members WHERE handle=$1)`,
+    `UPDATE session SET "expiresAt"=now()+interval '28 days' WHERE "userId"=(SELECT auth_id FROM members WHERE handle=$1)`,
     [handle],
   )
   assert.match(
     (await member('/papers')).headers.get('set-cookie') ?? '',
-    /session_token=.*Max-Age=604800/i,
+    /session_token=.*Max-Age=2592000/i,
   )
   assert.equal((await member('/papers')).headers.get('set-cookie'), null)
   const next = async (path: string, body?: FormData, referer?: string) =>
@@ -186,7 +249,7 @@ test('a real name goes on papers, and everywhere else someone is their handle', 
 test('old sign-ins, and people who signed up and never came back, are not kept', async () => {
   const kept = await signup(prefix + 'stays')
   const email = prefix + 'left@example.com'
-  await req('/signup', form({ email, password: nonce() }))
+  await enter(email, '/signup')
   const count = async (sql: string, ...args: unknown[]) => (await pool.query(sql, args)).rowCount
   const left = 'SELECT FROM "user" WHERE email=$1'
   await sweep(pool)

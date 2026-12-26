@@ -30,16 +30,16 @@
 {{grants(permissions)}}
 <button>Create token</button></form>
 <h2 id="account">Account</h2>
-<p>You sign in with {{login.email}}{{'' if login.password else ', through GitHub'}}.</p>
-{% if login.password %}<form method="post" action="/settings/password#account" class="stack limited">
+<p>You sign in with {{login.email}}{{', or through GitHub' if login.github}}.</p>
+<details class="review"{% if problem %} open{% endif %}><summary>Change your email</summary>
+<form method="post" action="/settings/email" class="stack">
 {% if problem %}<p class="problem" role="alert">{{problem}}</p>{% endif %}
-<label>Current password<input name="current" type="password" required maxlength="256" autocomplete="current-password"></label>
-<label>New password <small>At least 10 characters</small><input name="password" type="password" required minlength="10" maxlength="256" autocomplete="new-password"></label>
-<button>Change password</button></form>{% endif %}
+<label>New email<input name="email" type="email" required autocomplete="email" value="{{wanted}}"></label>
+<button>Send a code</button></form></details>
 <div class="row"><form method="post" action="/settings/sessions"><button class="quiet">Sign out everywhere else</button></form><a class="button quiet" href="/settings/export">Download your data</a></div>
 <details class="review"{% if closing %} open{% endif %}><summary>Close your account</summary>
 <form method="post" action="/settings/close" class="stack">
-<p>This deletes your email, password, drafts, and tokens, and cannot be undone. Your papers and comments stay, without your handle.</p>
+<p>This deletes your email, drafts, and tokens, and cannot be undone. Your papers and comments stay, without your handle.</p>
 {% if closing %}<p class="problem" role="alert">{{closing}}</p>{% endif %}
 <label>Your handle, to confirm<input name="handle" required autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="{{g.user.handle}}"></label>
 <button>Close account</button></form></details>

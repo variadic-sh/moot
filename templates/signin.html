@@ -1,10 +1,11 @@
-{% extends "base.html" %}{% block title %}Sign in / OpenKen{% endblock %}{% block main %}
+{% extends "base.html" %}{% block title %}Sign in / OpenKen{% endblock %}
+{% block head %}{% if sitekey %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}{% endblock %}{% block main %}
 <section class="narrow"><h1>Sign in</h1>
-{% if problem %}<p class="problem" role="alert">{{problem}}</p>{% endif %}{% if notice %}<p role="status">{{notice}}</p>{% endif %}
+{% if problem %}<p class="problem" role="alert">{{problem}}</p>{% endif %}
 <form class="stack" method="post" action="{{url('/signin',{next:next})}}">
 <label>Email<input name="email" type="email" required autocomplete="email" value="{{email}}"></label>
-<label>Password<input name="password" type="password" maxlength="256" required autocomplete="current-password"></label>
-<div class="row"><button>Sign in</button>{% if forgettable %}<a href="/forgot">Forgot password?</a>{% endif %}</div>
+{% if sitekey %}<div class="cf-turnstile" data-sitekey="{{sitekey}}" data-size="flexible"></div>{% endif %}
+<button>Email me a link</button>
 </form>
 {% if github %}<p><a class="button quiet" href="{{url('/github',{next:next})}}">Sign in with GitHub</a></p>{% endif %}
 <p class="aside">New to OpenKen? <a href="{{url('/signup',{next:next})}}">Sign up</a></p>
