@@ -71,7 +71,7 @@ label,legend{font-weight:600;font-size:15px}
 label :is(small,input,textarea,select),legend small{font-weight:400}
 :is(label,legend) small{margin-left:5px}
 label>:is(input,textarea,select){margin-top:6px}
-label .caption{display:block;margin:7px 0 0}
+label .caption{display:block;margin:7px 0 0;font-weight:400}
 fieldset{min-width:0;margin:0;padding:0;border:0}
 legend{padding:0}
 textarea[name=source]{font:15px/1.5 var(--code)}
@@ -136,7 +136,7 @@ footer a:hover{color:var(--ink)}
 .narrow>form{margin-top:26px}
 .narrow .button{width:100%}
 .narrow .stack>button{align-self:stretch}
-.narrow code{white-space:nowrap}
+.narrow :is(code,.id){white-space:nowrap}
 .line{display:flex;align-items:baseline;justify-content:space-between;gap:18px;padding:13px 0;border-bottom:1px solid var(--rule)}
 .line small{white-space:nowrap}
 small span{margin-left:16px}
