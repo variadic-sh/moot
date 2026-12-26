@@ -3,7 +3,7 @@
 {% block title %}Reports / OpenKen{% endblock %}
 {% block main %}
 <section class="page"><h1>Reports</h1>
-{% for p in reported %}{% set where='/comments/'~p.id if p.root else '/papers/'~p.paper %}
+{% for p in reported %}{% set where=address(p) %}
 <article class="report"><div class="eyeline"><span>{{'Comment' if p.root else 'Paper'}} by <a href="/people/{{p.handle}}">@{{p.handle}}</a></span><time>{{p.created|age}}</time></div>
 <h2><a href="{{where}}">{{(p.thread_title if p.root else p.title)|tex}}</a></h2>
 <p class="message">{{p.body|tex}}</p>

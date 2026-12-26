@@ -2,7 +2,7 @@
 {% block title %}Report / OpenKen{% endblock %}
 {% block main %}
 {% if done %}<section class="narrow"><h1>Thank you</h1><p>A moderator will look at it.</p><p><a href="/papers">Back to papers</a></p></section>
-{% else %}{% set where='/comments/'~post.id if post.root else '/papers/'~post.paper %}
+{% else %}{% set where=address(post) %}
 <section class="narrow"><h1>Report this {{'comment' if post.root else 'paper'}}</h1>
 <p>{% if post.root %}@{{post.handle}}’s comment on {% endif %}<a class="about" href="{{where}}">{{(post.thread_title if post.root else post.title)|tex}}</a></p>
 <form method="post" class="stack">

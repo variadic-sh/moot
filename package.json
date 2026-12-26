@@ -16,6 +16,7 @@
     "format:check": "prettier --check .",
     "build": "node scripts/build.ts",
     "verify": "node scripts/verify.ts",
+    "harvest": "node --import reylo/register scripts/harvest.ts",
     "restore": "node --import reylo/register scripts/restore.ts",
     "moderator": "node --import reylo/register scripts/moderator.ts",
     "catalog": "node --import reylo/register scripts/catalog.ts"

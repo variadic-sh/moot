@@ -99,11 +99,13 @@ export function prose(text: string) {
     rest = 0,
     left = 200
   for (const { index } of text.matchAll(/\\?\$+|\\[([]|\\begin\{|\\(?:eq)?ref\{/g)) {
-    if (index < rest || text.startsWith('\\$', index) || !left) continue
-    const tex = formula(text.slice(index, index + 8000)),
-      math = tex && page.draw(tex)
+    if (index < rest || text.startsWith('\\$', index) || left <= 0) continue
+    const tex = formula(text.slice(index, index + 8000))
+    if (!tex) continue
+    const math = page.draw(tex)
+    // One that cannot be drawn may be read again from every formula inside it.
+    left -= math ? 1 : 10
     if (!math) continue
-    left--
     html += escape(text.slice(rest, index)) + drawn(tex, math)
     rest = index + tex.length
   }

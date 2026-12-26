@@ -13,6 +13,20 @@ const paper = z
   .string()
   .regex(/^[a-f0-9]{16}(\/v[1-9][0-9]*)?$/)
   .describe('A paper, from papers, e.g. 0123456789abcdef')
+// A paper that came out somewhere else goes by its arXiv ID or its DOI, or a link that has one in it.
+const link =
+  /^(?:https?:\/\/)?(?:(?:www\.|export\.)?arxiv\.org\/(?:abs|pdf|html)\/|(?:dx\.)?doi\.org\/)|^(?:arxiv|doi):/i
+const elsewhere = z
+  .string()
+  .max(400)
+  .refine((ref) =>
+    /^(\d{4}\.\d{4,5}|[a-z-]+(\.[a-z-]+)?\/\d{7})(v\d+)?$|^10\.\d{4,9}\/\S+$/i.test(
+      ref.replace(link, ''),
+    ),
+  )
+  .describe('A paper that came out elsewhere, by its arXiv ID or DOI, e.g. 1706.03762')
+const named = (own) =>
+  z.union([own, elsewhere], { error: 'Give a paper from papers, an arXiv ID, or a DOI.' })
 const draftId = z.string().regex(/^[a-f0-9]{16}$/)
 const digest = z.string().regex(/^[a-f0-9]{64}$/)
 const boards = z.array(text).max(5).optional().describe('One to five boards, by name, from boards.')
@@ -27,7 +41,8 @@ const kinds = [
 ]
 const handle = z.string().regex(/^@?[a-zA-Z0-9_-]{2,40}$/)
 const key = text.max(160).optional().describe('Reuse this key when retrying the same comment.')
-const at = (ref) => '/api/papers/' + ref
+const path = (ref) => '/papers/' + encodeURI(ref.replace(link, '')).replace(/[?#]/g, encodeURIComponent)
+const at = (ref) => '/api' + path(ref)
 const op = (description, args, shape, run, permission) => ({
   description,
   args,
@@ -36,8 +51,12 @@ const op = (description, args, shape, run, permission) => ({
   permission,
 })
 
+// Whether a paper was published here, and which one it is without its edition.
+const own = (ref) => paper.safeParse(ref).success
+const whole = (ref) => (own(ref) ? ref.slice(0, 16) : ref)
+
 export function operations({ origin, request }) {
-  const url = (ref) => origin + '/papers/' + ref
+  const url = (ref) => origin + path(ref)
   const get = (path, query) => request(path, { query })
   const send = (path, body, key) => request(path, { body, key })
   const locate = async (ref, q) => {
@@ -47,13 +66,13 @@ export function operations({ origin, request }) {
   }
   return {
     papers: op(
-      'Search papers by word, best match first, or list the newest. Quote a phrase to match it exactly. Use before for the next page.',
+      'Search papers by word, best match first, or list the ones people are talking about. That covers papers published here and papers from arXiv, bioRxiv, and medRxiv. Quote a phrase to match it exactly. Use before for the next page.',
       [],
       {
         query: text.max(200).optional(),
         board: board.optional(),
         author: handle.optional().describe('Only the papers this account published. Not with query.'),
-        sort: z.enum(['latest', 'top']).optional(),
+        sort: z.enum(['hot', 'new', 'top']).optional(),
         before: text.optional(),
       },
       async ({ query, author, ...rest }) => {
@@ -64,7 +83,7 @@ export function operations({ origin, request }) {
         })
         return {
           papers: papers.map((p) => {
-            const edition = p.paper + '/v' + p.version
+            const edition = p.version ? p.paper + '/v' + p.version : p.paper
             const { title, authors, boards, votes, comments, result, reason, withdrawn, digest } = p
             return {
               edition,
@@ -77,6 +96,8 @@ export function operations({ origin, request }) {
               reason,
               withdrawn,
               digest,
+              source: p.source,
+              published: p.version ? undefined : p.published,
               url: url(edition),
             }
           }),
@@ -85,16 +106,16 @@ export function operations({ origin, request }) {
       },
     ),
     read: op(
-      'Read a paper, with its files. Name an edition, or leave it out for the newest. Positions in the text count Unicode code points.',
+      'Read a paper, with its files. Name an edition, or leave it out for the newest. A paper that came out elsewhere goes by its arXiv ID or DOI, and has only its abstract here and links to the rest. Positions in the text count Unicode code points.',
       ['paper'],
       {
-        paper,
+        paper: named(paper),
         start: offset.optional(),
         length: id.max(500000).optional(),
       },
       async ({ paper, start = 0, length = 16000 }) => {
         const { text, ...data } = await get(at(paper)),
-          edition = data.paper + '/v' + data.version
+          edition = data.version ? data.paper + '/v' + data.version : data.paper
         const chars = Array.from(text)
         if (start > chars.length) throw Error('Start is past the end of the paper.')
         const end = Math.min(start + length, chars.length)
@@ -111,8 +132,8 @@ export function operations({ origin, request }) {
     comments: op(
       'Read what people said about a paper, in every edition. Pass next as after to continue.',
       ['paper'],
-      { paper, after: offset.optional() },
-      ({ paper, after }) => get(at(paper.slice(0, 16)) + '/comments', { after }),
+      { paper: named(paper), after: offset.optional() },
+      ({ paper, after }) => get(at(whole(paper)) + '/comments', { after }),
     ),
     locate: op(
       'Find exact text in a paper and get links that open it there.',
@@ -153,7 +174,7 @@ export function operations({ origin, request }) {
       'Comment on a paper. Include exact to quote a passage, with start if it appears more than once, or parent to answer a comment.',
       ['edition'],
       {
-        edition,
+        edition: named(edition),
         body: text.max(10000),
         kind: z.enum(kinds).optional(),
         exact: text.max(4000).optional(),
@@ -163,7 +184,8 @@ export function operations({ origin, request }) {
       },
       async ({ edition, exact, start, key = randomUUID(), ...fields }) => {
         if (start !== undefined && !exact) throw Error('Send the exact text with its start.')
-        if (exact) {
+        if (exact && !own(edition)) fields.exact = exact
+        else if (exact) {
           const { matches } = await locate(edition, exact)
           const hits = matches.filter((m) => start === undefined || m.start === start)
           if (!hits.length) throw Error('That text is not in this edition.')
@@ -185,14 +207,16 @@ export function operations({ origin, request }) {
     vote: op(
       'Vote for a paper, or for a comment by its number: 1, -1, or 0 to take a vote back.',
       ['target', 'value'],
-      { target: z.union([paper, z.string().regex(/^[1-9][0-9]*$/)]), value: z.int().min(-1).max(1) },
+      {
+        target: z.union([paper, z.string().regex(/^[1-9][0-9]{0,9}$/), elsewhere], {
+          error: 'Give a paper or the number of a comment.',
+        }),
+        value: z.int().min(-1).max(1),
+      },
       ({ target, value }) =>
-        send(
-          target.length < 16 ? '/api/comments/' + target + '/vote' : at(target.slice(0, 16)) + '/vote',
-          {
-            value,
-          },
-        ),
+        send((/^\d+$/.test(target) ? '/api/comments/' + target : at(whole(target))) + '/vote', {
+          value,
+        }),
       'vote',
     ),
     vouch: op(

@@ -43,6 +43,23 @@ export async function opened(db: DB, values: unknown) {
   check(!missing, 'There is no board called ' + missing + '. See /boards for the list.')
   return found.map((b) => b.name)
 }
+// The boards a list is for: one, those someone follows, or every one of them.
+export async function chosen(db: DB, slug?: string, follower = 0) {
+  if (!slug && !follower) return null
+  const found = await rows<{ id: number }>(
+    db,
+    `SELECT id FROM boards b WHERE opened IS NOT NULL AND ($1='' OR slug=$1)
+ AND ($2=0 OR EXISTS(SELECT FROM subscriptions WHERE board=b.id AND account=$2))`,
+    slug ?? '',
+    follower,
+  )
+  check(
+    found.length || !slug || follower,
+    'There is no board called ' + slug + '. See /boards for the list.',
+    404,
+  )
+  return found.map((b) => b.id)
+}
 export async function suggest(db: DB, uid: number, body: Record<string, unknown>) {
   const name = clean(body.name, 50).replace(/\s+/g, ' '),
     field = clean(body.field, 40)

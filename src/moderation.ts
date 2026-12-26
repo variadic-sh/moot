@@ -6,7 +6,9 @@ import { activity, award, entry, reasons, type Fields, type Member } from './ent
 import { fields } from './forum.ts'
 import { often } from './limits.ts'
 import { mail, mailing } from './mail.ts'
+import { at, called, outside } from './names.ts'
 import { forget, type Manifest } from './paper.ts'
+import { recorded, taken } from './records.ts'
 import { interest } from './reputation.ts'
 import { view, type Ctx, type Env } from './views.ts'
 
@@ -46,6 +48,7 @@ export async function remove(
     if (post.root) await db.query('UPDATE entries SET replies=replies-1 WHERE id=$1', [post.root])
     const event = await activity(db, id, post.rev, by, 'removal', { reason })
     if (interest(post.credit)) await award(db, event, post.author, -interest(post.credit))
+    check(strike === 'none' || post.author, 'Nobody here published this paper.')
     await db.query('UPDATE reports SET closed=now() WHERE entry=$1 AND closed IS NULL', [id])
     if (strike !== 'none')
       await db.query(
@@ -104,6 +107,8 @@ export async function erase(db: PoolClient, id: number) {
       [id],
     )
   await db.query('UPDATE removals SET erased=now() WHERE entry=$1', [id])
+  // One from elsewhere is not read again after this.
+  if (post.paper) await db.query('DELETE FROM records WHERE paper=$1', [post.paper])
   await forget(
     db,
     files,
@@ -175,13 +180,20 @@ export async function standing(db: DB, id: number) {
 
 export function moderation(app: Hono<Env>, pool: Pool) {
   const paper = '/papers/:pid{[a-f0-9]{16}}',
+    elsewhere = `/papers/:name{${outside}}`,
     comment = '/comments/:id{[0-9]+}'
   // The paper or comment an address names.
   const named = async (c: Ctx) =>
-    c.req.param('pid')
-      ? ((await required(pool, 'SELECT id FROM entries WHERE paper=$1', c.req.param('pid')))
-          .id as number)
-      : integer(c.req.param('id'))
+    c.req.param('name')
+      ? tx(pool, async (db) => {
+          const record = await recorded(db, called(c.req.param('name')!) ?? '')
+          check(record, 'Nothing is at this address.', 404)
+          return taken(db, record.paper)
+        })
+      : c.req.param('pid')
+        ? ((await required(pool, 'SELECT id FROM entries WHERE paper=$1', c.req.param('pid')))
+            .id as number)
+        : integer(c.req.param('id'))
   const moderator = (c: Ctx) => {
     const user = member(c)
     check(user.moderator, 'Nothing is at this address.', 404)
@@ -201,7 +213,7 @@ export function moderation(app: Hono<Env>, pool: Pool) {
     await report(pool, user, await named(c), await fields(c))
     return c.redirect(c.req.path + '?sent=1', 303)
   })
-  app.on('POST', [paper + '/remove', comment + '/remove'], async (c) => {
+  app.on('POST', [paper + '/remove', elsewhere + '/remove', comment + '/remove'], async (c) => {
     const data = await fields(c),
       strike = data.strike ?? 'none'
     check(
@@ -220,7 +232,7 @@ export function moderation(app: Hono<Env>, pool: Pool) {
     const id = await named(c),
       post = await entry(pool, id)
     await remove(pool, member(c), id, { reason: 'author' })
-    return c.redirect('/papers/' + post.paper + '#discussion', 303)
+    return c.redirect(at(post.paper!) + '#discussion', 303)
   })
   app.get('/reports', async (c) => {
     moderator(c)

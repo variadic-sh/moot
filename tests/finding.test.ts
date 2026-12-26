@@ -1,8 +1,9 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { nonce, required } from '../src/db.ts'
-import { feed, inbox, review, vouch } from '../src/entries.ts'
+import { inbox, review, vouch } from '../src/entries.ts'
 import {
+  listed,
   connect,
   dir,
   enter,
@@ -42,20 +43,19 @@ test('a search finds words in any order, without their accents, with the best ma
   const talked = await paper(author, { source: '# Unrelated ' + rare.slice(0, 3) })
   const http = await signup(prefix + 'talker')
   await http(talked.url + '/comments', form({ nonce: nonce(8), body: 'Compare with ' + rare }))
-  const found = async (q: string, params = {}) =>
-    (await feed(pool, { q, ...params })).items.map((i) => i.id)
+  const found = async (q: string, params = {}) => (await listed({ q, ...params })).items.map((i) => i.id)
   assert.deepEqual(await found(`chord ${rare}`), [best.entry, passing.entry])
   assert.deepEqual(await found(rare), [best.entry, passing.entry, talked.entry])
-  assert.deepEqual(await found(rare, { sort: 'latest' }), [talked.entry, best.entry, passing.entry])
+  assert.deepEqual(await found(rare, { sort: 'new' }), [talked.entry, best.entry, passing.entry])
   assert.deepEqual(await found(`etale ${rare}`), [best.entry])
   assert.deepEqual(await found(`"${rare} chords"`), [best.entry, passing.entry])
   assert.deepEqual(await found(`${rare} -etale`), [passing.entry, talked.entry])
   assert.deepEqual(await found(rare, { board: 'law' }), [passing.entry])
   // Nothing a person types is an error.
   for (const q of ['"', '((', '&', ':*', "o'neil", '\\', '-', '%'.repeat(200)]) await found(q)
-  const first = await feed(pool, { q: rare }, 0, 0, 2)
+  const first = await listed({ q: rare }, 0, 2)
   assert.equal(first.next, '2')
-  const { items, next } = await feed(pool, { q: rare, before: first.next! }, 0, 0, 2)
+  const { items, next } = await listed({ q: rare, before: first.next! }, 0, 2)
   assert.deepEqual([items.map((i) => i.id), next], [[talked.entry], null])
   assert.match(await page(req('/papers?q=' + rare)), /aria-current="page">Best match/)
   assert.equal((await json(req('/api/papers?q=' + rare))).papers.length, 3)

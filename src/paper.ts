@@ -8,6 +8,7 @@ import { here, insertEntry, list, once, revise, wrote } from './entries.ts'
 import { opened } from './boards.ts'
 import { bucketEnabled, deleteFiles, edge, getBlob, putBlob } from './blobs.ts'
 import { allowance, room } from './limits.ts'
+import { taken } from './records.ts'
 import { picture, render, type Picture } from './reading.ts'
 import { escape } from './tex.ts'
 import { HTTPException } from 'hono/http-exception'
@@ -637,10 +638,11 @@ export function locate(text: string, query: string) {
   }
   return { matches: matches.slice(0, 100), more: matches.length > 100 }
 }
+// A comment on an edition, or on a paper that came out elsewhere, by its name.
 export async function comment(
   pool: Pool,
   user: Member,
-  row: Awaited<ReturnType<typeof edition>>,
+  row: Awaited<ReturnType<typeof edition>> | string,
   fields: Fields,
   evidence?: File,
   key?: unknown,
@@ -651,7 +653,10 @@ export async function comment(
   let start = null,
     stop = null,
     quote = null
-  if ([fields.start, fields.end, fields.exact].some((v) => v != null && v !== '')) {
+  if (typeof row === 'string') {
+    // The text of a paper that came out elsewhere is not here to check a passage against.
+    if (fields.exact) quote = clean(fields.exact, 4000)
+  } else if ([fields.start, fields.end, fields.exact].some((v) => v != null && v !== '')) {
     check(typeof fields.exact === 'string', 'Send start, end, and exact together.')
     start = integer(fields.start)
     stop = integer(fields.end)
@@ -670,7 +675,10 @@ export async function comment(
     )
   }
   return tx(pool, async (db) => {
-    const { id: root } = await required(db, 'SELECT id FROM entries WHERE paper=$1', row.paper)
+    const root =
+      typeof row === 'string'
+        ? await taken(db, row)
+        : ((await required(db, 'SELECT id FROM entries WHERE paper=$1', row.paper)).id as number)
     const parent = fields.parent ? integer(fields.parent) : root
     if (parent !== root)
       await required(
@@ -686,7 +694,17 @@ export async function comment(
           'attachment',
         )
       : null
-    const made = { edition: row.id!, root, parent, kind, body, start, stop, quote, evidence: file }
+    const made = {
+      edition: typeof row === 'string' ? null : row.id!,
+      root,
+      parent,
+      kind,
+      body,
+      start,
+      stop,
+      quote,
+      evidence: file,
+    }
     const id = await once(db, user, key, made, () => insertEntry(db, user, { ...made, title: '' }))
     if (file) await room(db, user)
     return id

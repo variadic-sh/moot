@@ -15,7 +15,7 @@
 <form method="post" action="{{where}}/review" class="stack"><input type="hidden" name="rev" value="{{version.rev}}">
 <label>Reason<textarea name="reason" maxlength="1200" required rows="2"></textarea></label>
 <div class="row">{% if version.result %}<button name="result" value="open">Reopen</button>{% else %}<button name="result" value="supported">Support</button><button class="quiet" name="result" value="overturned">Overturn</button>{% endif %}</div></form></details>{% endif %}
-{% if g.user and g.user.moderator and not post.mine %}{{removal(post,'/comments/'~post.id if post.root else '/papers/'~post.paper)}}{% endif %}
+{% if g.user and g.user.moderator and not post.mine %}{{removal(post,address(post))}}{% endif %}
 <h3 class="subhead">Activity</h3>
 {% for a in actions %}{% set data=a.data %}
 <div class="log"><a href="/people/{{a.handle}}">{{a.agent~' for ' if a.agent}}@{{a.handle}}</a>

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "ui.html" import icon,viewer,vote,removal with context %}
+{% set there=at(p.paper) %}
+{% set base=there~('?read=1' if reading) %}
+{% block title %}{{p.title}} / OpenKen{% endblock %}
+{% block meta %}{% set about=p.body|truncate(300) %}
+<link rel="canonical" href="{{site}}{{there}}">
+<meta name="description" content="{{about}}"><meta property="og:type" content="article"><meta property="og:title" content="{{p.title}}"><meta property="og:description" content="{{about}}"><meta property="og:url" content="{{site}}{{there}}">
+{% if not p.replies %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
+{% block main %}
+<div class="paper-head">
+<div class="title-block">
+<div class="meta">{% for b in p.boards %}<a href="/boards/{{b.slug}}">{{b.name}}</a>{% endfor %}<time>{{p.created|day}}</time></div>
+<h1>{{p.title|tex}}</h1>
+{% if p.authors|length>12 %}<details class="byline"><summary>{{p.authors|names(8)}}</summary><p>{{p.authors|join(', ')}}</p></details>{% else %}<p class="byline">{{p.authors|join(', ')}}</p>{% endif %}
+{% if authors|length %}<p class="publisher">Here as {% for a in authors %}<a href="/people/{{a.handle}}">@{{a.handle}}</a>{% if a.orcid %} (<a href="https://orcid.org/{{a.orcid}}">ORCID {{a.orcid}}</a>){% endif %}{{', ' if not loop.last}}{% endfor %}</p>{% endif %}
+</div>
+<div class="row">
+{{vote(p)}}
+<a class="button" href="{{from.url}}">{{'Read on '~from.name if from.name else 'Read at the publisher'}}</a>
+{% if from.pdf and not reading %}<a class="button quiet" href="{{there}}?read=1">Read here</a>{% endif %}
+<a href="#discussion">{{p.replies}} {{'comment' if p.replies==1 else 'comments'}}</a>
+</div>
+</div>
+<div class="reading">
+<div class="sheet">
+{% if p.body %}<h3>Abstract</h3><p class="lead">{{p.body|tex}}</p>{% elif not reading %}<p class="muted">Its publisher shares no abstract.</p>{% endif %}
+{% if reading %}<div class="viewer" data-view="pdf">{{viewer(from.pdf,false,true)}}</div>{% endif %}
+</div>
+<aside>
+{% if reading %}<div class="pick"><span id="location" role="status"></span>
+<div class="row" id="picker" hidden>{% if g.user %}<button class="text" id="annotate">Comment on this</button>{% else %}<a href="{{url_for('auth',next=base)}}">Sign in to comment on this</a>{% endif %}<button class="text" id="dismiss">Dismiss</button></div></div>{% endif %}
+{% if p.threads %}<section><h3>Also discussed on</h3>{% for t in p.threads.slice(0,5) %}<a class="file" href="{{thread(t)}}">{{t.site}}<small>{{t.comments|digits}} {{'comment' if t.comments==1 else 'comments'}}</small></a>{% endfor %}</section>{% endif %}
+<section><h3>{{from.name or 'DOI'}}</h3><p><a href="{{from.url}}">{{p.paper}}</a></p>{% if p.venue %}<p>{{p.venue}}</p>{% endif %}{% if p.doi %}<p><a href="https://doi.org/{{p.doi}}">{{p.doi}}</a></p>{% endif %}</section>
+{% if p.license %}<section><h3>License</h3><p>{{p.license}}</p></section>{% endif %}
+{% if groups %}<section><h3>Boards</h3><details class="review"><summary>Put it on a board</summary><form method="post" action="{{there}}/boards" class="stack">{% include "picker.html" %}<button>Save</button></form></details></section>{% endif %}
+{% if claimable %}<section><h3>Is this your paper?</h3>
+{% if not g.user %}<p><a href="{{url_for('auth',next=there)}}">Sign in to claim it</a></p>
+{% elif not g.user.orcid %}<p><a href="/settings#orcid">Connect your ORCID iD</a> to claim it.</p>
+{% else %}<form method="post" action="{{there}}/claim"><button class="quiet">Claim it</button></form>
+<p class="caption">{% if from.name %}<a href="https://arxiv.org/user-account/link-orcid">Link your ORCID iD</a> to your arXiv account first.{% else %}Its publisher has to have put it on your ORCID record.{% endif %}</p>{% endif %}</section>{% endif %}
+{% for a in authors %}{% if g.user and (g.user.moderator or g.user.id==a.id) %}<form method="post" action="{{there}}/claim"><input type="hidden" name="remove" value="{{a.handle}}"><button class="text">{{'I didn’t write this' if g.user.id==a.id else 'Take @'~a.handle~' off this paper'}}</button></form>{% endif %}{% endfor %}
+{% if g.user and g.user.moderator %}{{removal(p,there)}}{% endif %}
+</aside>
+</div>
+{% set discussion=p %}{% set edition=null %}{% set quotable=reading %}{% include "discussion.html" %}
+{% endblock %}

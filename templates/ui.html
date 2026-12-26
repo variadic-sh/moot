@@ -53,13 +53,13 @@
 {% endmacro %}
 {# A comment, under the paper it is about. An answer sits one step in, however deep it goes. #}
 {% macro remark(n,edition) %}
-{% set there='/papers/'~n.paper~'/v'~n.number %}
+{% set there=page(n) %}
 {% if n.removed %}<article class="entry response gone{{' nested' if n.parent!=n.root}}" id="c{{n.id}}">{{'Deleted by its author' if n.removed=='author' else 'Removed by a moderator'}}</article>
 {% else %}<article class="entry response{{' nested' if n.parent!=n.root}}" id="c{{n.id}}">
 {{vote(n)}}<div class="column">
 <div class="by">{{identity(n)}}{% if n.kind!='Comment' %}<span class="kind">{{n.kind}}</span>{% endif %}{% if n.parent!=n.root and n.parent!=n.top %}<a href="#c{{n.parent}}">to @{{n.replying_to}}</a>{% endif %}
 <a href="/comments/{{n.id}}"><time title="{{n.created|utc}}">{{n.created|age}}</time></a>{% if n.number!=edition %}<a href="{{there}}">on edition {{n.number}}</a>{% endif %}{{badge(n)}}</div>
-{% if n.quote %}<a class="ref" href="{{there if n.number!=edition}}#range-{{n.start}}-{{n.stop}}"><blockquote>{{n.quote|truncate(240)|tex}}</blockquote></a>{% endif %}
+{% if n.quote %}<a class="ref" {% if n.number %}href="{{there if n.number!=edition}}#range-{{n.start}}-{{n.stop}}"{% else %}href="{{there}}?read=1#quote-{{n.id}}" data-exact="{{n.quote}}"{% endif %}><blockquote>{{n.quote|truncate(240)|tex}}</blockquote></a>{% endif %}
 <p class="message">{{n.body|tex}}</p>
 {% if n.evidence %}{% if imageType(n.evidence) %}<a href="/comments/{{n.id}}/evidence" class="evidence"><img src="/comments/{{n.id}}/evidence/image" alt="{{n.evidence.name|replace('files/','')}}" loading="lazy"></a>{% endif %}<a href="/comments/{{n.id}}/evidence" class="attached">{{icon('paper')}}{{n.evidence.name|replace('files/','')}}</a>{% endif %}
 {% if n.reason %}<blockquote class="decision">{{n.reason|tex}}</blockquote>{% endif %}
@@ -83,16 +83,17 @@
 </figure>{% endif %}
 {% endmacro %}
 {% macro preview(p,on='') %}
-{% set there='/papers/'~p.paper~'/v'~p.number %}
-<article class="entry" id="p{{p.id}}">
+{% set there=page(p) %}
+<article class="entry">
 {{vote(p)}}
 <div class="column">
 {{figure(p)}}
 <div class="eyeline">{% for b in p.boards %}{% if b.slug!=on %}<a href="/boards/{{b.slug}}">{{b.name}}</a> {% endif %}{% endfor %}{% if p.number>1 %}<a href="{{there}}">Edition {{p.number}}</a>{% endif %}{{badge(p)}}<time title="{{p.created|utc}}">{{p.created|age}}</time></div>
 <h2><a href="{{there}}">{{p.title|tex}}</a></h2>
 {% if p.body %}<p class="blurb">{{p.body|tex}}</p>{% endif %}
-<div class="by">{{identity(p)}}<a class="comment-link" href="{{there}}#discussion">{{icon('comment')}}{{p.replies}} {{'comment' if p.replies==1 else 'comments'}}</a>
-{% if p.backers %}<a href="{{there}}/history">{{icon('vouch')}}{{p.backers}} {{'vouch' if p.backers==1 else 'vouches'}}</a>{% endif %}</div>
+<div class="by">{% if p.authors %}<span class="person">{{p.authors|names}}</span>{% else %}{{identity(p)}}{% endif %}<a class="comment-link" href="{{there}}#discussion">{{icon('comment')}}{{p.replies}} {{'comment' if p.replies==1 else 'comments'}}</a>
+{% if p.backers %}<a href="{{there}}/history">{{icon('vouch')}}{{p.backers}} {{'vouch' if p.backers==1 else 'vouches'}}</a>{% endif %}
+{% if p.threads and p.threads[0].comments %}{% set t=p.threads[0] %}<a href="{{thread(t)}}">{{t.comments|digits}} on {{t.site}}</a>{% endif %}</div>
 </div>
 </article>
 {% endmacro %}
@@ -104,13 +105,13 @@
 {% endmacro %}
 {% macro recent(p,whole=false) %}
 <article class="latest-note"><div class="by">{{identity(p)}}{% if whole and p.kind!='Comment' %}<span class="kind">{{p.kind}}</span>{% endif %}{{badge(p)}}<time>{{p.created|age}}</time></div>
-<a href="/comments/{{p.id}}" class="snippet">{{p.body|truncate(480 if whole else 108)|tex}}</a><a href="/papers/{{p.paper}}/v{{p.number}}" class="on-paper">{{p.thread_title|tex}}</a></article>
+<a href="/comments/{{p.id}}" class="snippet">{{p.body|truncate(480 if whole else 108)|tex}}</a><a href="{{page(p)}}" class="on-paper">{{p.thread_title|tex}}</a></article>
 {% endmacro %}
-{% macro viewer(src,text=false) %}
+{% macro viewer(src,text=false,away=false) %}
 <div class="viewer-bar">
 {% if text %}<div class="views" role="group" aria-label="Show">{% for key,name in [['pdf','PDF'],['text','Text']] %}<button type="button" class="bare" data-show="{{key}}" aria-pressed="{{'true' if loop.first else 'false'}}">{{name}}</button>{% endfor %}</div>{% endif %}
 <div class="zoom" role="group" aria-label="Zoom"><button type="button" class="bare" data-zoom="-1" aria-label="Zoom out">{{icon('minus')}}</button><output>100%</output><button type="button" class="bare" data-zoom="1" aria-label="Zoom in">{{icon('plus')}}</button></div>
-<a href="{{src}}">Download PDF</a>
+<a href="{{src}}">{{'Open the PDF' if away else 'Download PDF'}}</a>
 </div>
 <div class="pdf" data-src="{{src}}" data-lib="{{pdfjs}}"><p role="status">Loading PDF…</p></div>
 <script type="module" src="{{asset('pdf.js')}}"></script>
@@ -126,8 +127,8 @@
 <details class="review"><summary>Remove</summary>
 <form method="post" action="{{where}}/remove" class="stack">
 <label>Reason<select name="reason" required>{% for key,what in reasons %}<option value="{{key}}">{{what}}</option>{% endfor %}</select></label>
-<label>What to tell @{{p.handle}} <small>Optional</small><textarea name="note" rows="2" maxlength="1000"></textarea></label>
-<label>Their account<select name="strike"><option value="none">Leave it alone</option><option value="strike">Give a strike</option><option value="severe">Suspend it</option></select></label>
+{% if p.handle %}<label>What to tell @{{p.handle}} <small>Optional</small><textarea name="note" rows="2" maxlength="1000"></textarea></label>
+<label>Their account<select name="strike"><option value="none">Leave it alone</option><option value="strike">Give a strike</option><option value="severe">Suspend it</option></select></label>{% endif %}
 <label class="check"><input type="checkbox" name="now" value="1"><span>Erase it now<small>Otherwise it is erased in 30 days, and an appeal can still bring it back.</small></span></label>
 <button>Remove</button></form></details>
 {% endmacro %}

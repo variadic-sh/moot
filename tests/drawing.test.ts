@@ -33,9 +33,10 @@ test('TeX is saved exactly as written and money is not mistaken for it', async (
   assert.match(html, /<em>.*about.*<\/em>/)
   assert.match(html, /<em>.*3.*<\/em>/)
   assert.match(html, /[^\\]\*stars\*/)
-  const started = performance.now()
+  // Its own time, which a busy computer does not add to.
+  const before = process.cpuUsage()
   await save('$a \\( $$ x '.repeat(30000))
-  assert(performance.now() - started < 5000)
+  assert(process.cpuUsage(before).user < 5e6)
 })
 
 test('formulas and figures are drawn, and each is cited as the source it came from', async () => {

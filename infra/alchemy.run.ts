@@ -72,6 +72,7 @@ export default Alchemy.Stack(
       ['EDGE_URL', 'EDGE_KEY', 'TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY', 'OPERATOR', 'CONTACT'],
       ['ORCID_CLIENT_ID', 'ORCID_CLIENT_SECRET'],
       ['GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET'],
+      ['HARVEST_FROM'],
     ]
     for (const names of groups) {
       const values = yield* Effect.all(names.map((name) => Config.Redacted(name).pipe(Config.option)))

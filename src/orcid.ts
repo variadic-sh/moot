@@ -3,11 +3,16 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { Pool } from 'pg'
 import { member } from './accounts.ts'
 import { check, clean, nonce } from './db.ts'
+import type { Member } from './entries.ts'
 import type { Env } from './views.ts'
 
 export const orcid = () => !!(process.env.ORCID_CLIENT_ID && process.env.ORCID_CLIENT_SECRET)
 // Someone proves an ORCID iD is theirs by signing in to ORCID, which then tells us the iD. Nothing else is asked for.
-export function verification(app: Hono<Env>, pool: Pool) {
+export function verification(
+  app: Hono<Env>,
+  pool: Pool,
+  connected: (pool: Pool, user: Member) => Promise<unknown>,
+) {
   const at = (path: string) => (process.env.ORCID_URL ?? 'https://orcid.org') + path,
     back = new URL('/orcid/return', process.env.BETTER_AUTH_URL).href
   app.get('/orcid', (c) => {
@@ -63,6 +68,7 @@ export function verification(app: Hono<Env>, pool: Pool) {
       [user.id, found.orcid, name],
     )
     check(saved.rowCount, 'That ORCID iD is on another account.', 409)
+    await connected(pool, user).catch((e: Error) => console.error('Claim', e.message))
     return c.redirect('/settings#orcid', 303)
   })
   app.post('/settings/orcid', async (c) => {

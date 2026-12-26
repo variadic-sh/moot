@@ -263,7 +263,7 @@ test('an ORCID iD is proved by signing in to ORCID, and belongs to one account',
   let asked = ''
   const orcid = '0000-0002-1825-' + String(Math.floor(Math.random() * 1e4)).padStart(4, '0')
   const server = createServer(async (r, res) => {
-    asked = await text(r)
+    if (r.method === 'POST') asked = await text(r)
     res.end(JSON.stringify({ orcid, name: 'Josiah Carberry' }))
   }).listen(0, '127.0.0.1')
   await once(server, 'listening')

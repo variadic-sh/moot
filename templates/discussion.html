@@ -1,0 +1,17 @@
+{% from "ui.html" import icon,remark with context %}
+<section id="discussion">
+<h2>{{discussion.replies or 'No'}} {{'comment' if discussion.replies==1 else 'comments'}}{{' yet' if not discussion.replies}}</h2>
+{% if g.user %}<form id="compose" method="post" action="{{there or base}}/comments" enctype="multipart/form-data">
+<input type="hidden" name="nonce" value="{{nonce(16)}}"><input type="hidden" name="parent"><input type="hidden" name="start"><input type="hidden" name="end"><input type="hidden" name="exact">{% if there and reading %}<input type="hidden" name="read" value="1">{% endif %}
+<div class="reply-target" hidden><span></span><button type="button" class="bare">Clear</button></div>
+<div id="selection" hidden><blockquote></blockquote><button type="button" class="bare" id="clear">Clear</button></div>
+<textarea aria-label="Comment" required name="body" rows="3" maxlength="10000" placeholder="Join the discussion.{% if quotable %} Select text in the paper to quote it.{% endif %}"></textarea>
+<div class="row"><button>Comment</button>
+<select aria-label="Kind of comment" name="kind">{% for k in kinds %}<option value="{{k}}">{{'Just a comment' if loop.first else k}}</option>{% endfor %}</select>
+<label class="attach">{{icon('plus')}}<span>Attach evidence</span><input type="file" name="evidence"></label></div>
+</form>
+{% else %}<p><a href="{{url_for('auth',next=base~'#discussion')}}">Sign in to comment</a></p>{% endif %}
+{% if after %}<a class="older" href="{{there or base}}#discussion">First comments</a>{% endif %}
+{% for n in comments %}{{remark(n,edition)}}{% endfor %}
+{% if more %}<a class="older" href="{{there or base}}?after={{more}}#discussion">More comments {{icon('down')}}</a>{% endif %}
+</section>

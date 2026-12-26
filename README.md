@@ -120,6 +120,21 @@ A paper is the only thing anyone publishes. It keeps one discussion through all 
 - Vouches: they are for one edition, and gain or lose 2 when a moderator reviews it.
 - Reviews: a paper that is supported earns 12, and one that is overturned loses 24 and whatever its votes earned. For a comment it is 4 either way.
 
+## Papers from elsewhere
+
+The server also keeps the title, authors, and abstract of papers from arXiv, bioRxiv, and medRxiv, and the Hacker News threads about them. To load every paper that came out or changed since a day:
+
+```sh
+npm run harvest -- 2026-12-01
+```
+
+A load that stops halfway goes on from the last month it finished. The server gets new papers every hour from the sources that have been loaded, or on its own when you set `HARVEST_FROM` to a first day. A million papers take about 4 GB, and backups leave them out.
+
+- Names: a paper goes by its arXiv ID, or else its DOI. One that is not here yet is looked up when someone opens it.
+- PDFs: they stay where they are. A reader's browser gets one straight from arXiv.
+- Claims: a member's papers are the ones arXiv lists for their ORCID iD, and the ones a publisher put on their ORCID record. What people add to it themselves does not count.
+- Attention: comments and votes here, and threads on Hacker News, move a paper up the front page.
+
 ## Moderation
 
 Anyone signed in can report a paper or a comment, and a moderator answers at `/reports`. To make someone a moderator:
@@ -203,5 +218,5 @@ A deploy needs these in the environment too, and refuses to start without them, 
 - `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`: Cloudflare's bot check on the sign-in pages
 - `OPERATOR` and `CONTACT`: who the terms and the privacy policy speak for
 
-`ORCID_CLIENT_ID` with `ORCID_CLIENT_SECRET`, and `GITHUB_CLIENT_ID` with `GITHUB_CLIENT_SECRET`, are optional.
+`ORCID_CLIENT_ID` with `ORCID_CLIENT_SECRET`, `GITHUB_CLIENT_ID` with `GITHUB_CLIENT_SECRET`, and `HARVEST_FROM` are optional.
 

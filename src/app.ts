@@ -9,6 +9,7 @@ import { archive } from './archive.ts'
 import { authorship } from './coauthors.ts'
 import { address } from './auth.ts'
 import { answered, forum } from './forum.ts'
+import { claim, library } from './library.ts'
 import { limit } from './limits.ts'
 import { moderation } from './moderation.ts'
 import { verification } from './orcid.ts'
@@ -29,7 +30,7 @@ export function createApp(pool = database()) {
     c.header('Cache-Control', 'private, no-store')
     c.header(
       'Content-Security-Policy',
-      `default-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:${near}; connect-src 'self'${near}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+      `default-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:${near}; connect-src 'self' https://arxiv.org${near}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     )
     await next()
   })
@@ -44,7 +45,7 @@ export function createApp(pool = database()) {
     c.res = Response.json({ url }, { headers: c.res.headers })
   })
   // Only a draft and a comment carry files.
-  const files = /^(\/api)?\/(new$|drafts$|drafts\/\w+$|drafts\/\w+\/edit$|papers\/\w+\/v\d+\/comments$)/
+  const files = /^(\/api)?\/(new$|drafts$|drafts\/\w+$|drafts\/\w+\/edit$|papers\/.+\/comments$)/
   const [large, small] = [52, 1].map((n) =>
     bodyLimit({
       maxSize: n * 1024 * 1024,
@@ -185,8 +186,9 @@ export function createApp(pool = database()) {
   discovery(app, pool)
   forum(app, pool)
   archive(app, pool)
+  library(app, pool)
   authorship(app, pool)
   moderation(app, pool)
-  verification(app, pool)
+  verification(app, pool, claim)
   return app
 }

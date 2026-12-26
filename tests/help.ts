@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { database, nonce, required } from '../src/db.ts'
 import { migrate } from '../scripts/migrate.ts'
 import { createApp } from '../src/app.ts'
+import { chosen } from '../src/boards.ts'
+import { listing } from '../src/listing.ts'
 import { draft, edition, publish, unpack } from '../src/paper.ts'
 import type { Member } from '../src/entries.ts'
 
@@ -105,3 +107,7 @@ export async function paper(
   const { id: entry } = await required(pool, 'SELECT id FROM entries WHERE paper=$1', pid)
   return { url, pid, row, m: unpack(row), entry: entry as number }
 }
+// One page of the papers someone sees.
+export type Asked = Parameters<typeof listing>[1] & { board?: string; following?: string }
+export const listed = async (query: Asked, uid = 0, size = 25) =>
+  listing(pool, query, await chosen(pool, query.board, query.following === '1' ? uid : 0), uid, size)

@@ -20,7 +20,7 @@
 {% if board %}{{follow(board)}}{% endif %}
 {% if person %}{% if person.name %}<span class="at">@{{person.handle}}</span>{% endif %}{% if person.orcid %}<a class="orcid" href="https://orcid.org/{{person.orcid}}">ORCID {{person.orcid}}</a>{% endif %}<span class="score">{{person.reputation}} reputation</span>
 {% else %}<div class="sort">
-{% for name,v in [['Best match',''],['Latest','latest'],['Top','top']] if query else [['Latest',''],['Top','top']] %}<a href="{{url(home,{q:query,sort:v,following:request.args.following})}}"{% if v==(request.args.sort or '') %} aria-current="page"{% endif %}>{{name}}</a>
+{% for name,v in [['Best match',''],['New','new'],['Top','top']] if query else [['Hot',''],['New','new'],['Top','top']] %}<a href="{{url(home,{q:query,sort:v,following:request.args.following})}}"{% if v==(request.args.sort or '') %} aria-current="page"{% endif %}>{{name}}</a>
 {% endfor %}</div>{% endif %}
 </div>
 {% if query %}<p class="found">Results for “{{query}}” <a href="{{home}}">Clear</a></p>{% endif %}
@@ -39,7 +39,7 @@
 </section>{% endif %}
 {% if not person %}<section class="topics">
 <h3>{{'Boards you follow' if following else 'Boards'}}</h3>
-{% for b in beside %}<div class="topic-line"><a href="/boards/{{b.slug}}"{% if board and board.slug==b.slug %} aria-current="page"{% endif %}>{{b.name}}</a><small>{{b.papers}}</small></div>
+{% for b in beside %}<div class="topic-line"><a href="/boards/{{b.slug}}"{% if board and board.slug==b.slug %} aria-current="page"{% endif %}>{{b.name}}</a><small>{{(b.papers+b.records)|digits}}</small></div>
 {% endfor %}<a href="/boards" class="onward">All boards</a>
 </section>{% endif %}
 <section><h3>Recent comments</h3>

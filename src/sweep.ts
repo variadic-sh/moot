@@ -4,6 +4,7 @@ import { deleteFiles } from './blobs.ts'
 import { rows, tx } from './db.ts'
 import { erase } from './moderation.ts'
 import { dropDraft } from './paper.ts'
+import { harvest } from './sources.ts'
 
 // Erases what has been removed long enough, and clears out what nobody came back for.
 export async function sweep(pool: Pool) {
@@ -44,4 +45,5 @@ export async function sweep(pool: Pool) {
   await deleteFiles(old.map((b) => b.name))
   await pool.query('DELETE FROM backups WHERE name=ANY($1)', [old.map((b) => b.name)])
   await backup(pool)
+  await harvest(pool, process.env.HARVEST_FROM)
 }

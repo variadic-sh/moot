@@ -43,7 +43,7 @@ function print(data) {
       data.boards.join(', '),
       ...(decided(data) ? [decided(data)] : []),
       data.url,
-      data.digest,
+      ...(data.digest ? [data.digest] : [data.source, data.pdf]).filter(Boolean),
       '',
       data.text,
       ...(data.next == null ? [] : ['', 'Continue with --start ' + data.next]),
@@ -91,7 +91,7 @@ function print(data) {
                 joined: 'joined as a co-author',
               }[n.kind] ??
               n.kind,
-            n.paper + '/v' + n.version,
+            n.paper + (n.version ? '/v' + n.version : ''),
             n.title,
             n.comment && 'comment ' + n.comment,
           ),

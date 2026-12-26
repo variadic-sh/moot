@@ -14,6 +14,7 @@ import { createApp } from '../../src/app.ts'
 import { database, nonce, required } from '../../src/db.ts'
 import { migrate } from '../../scripts/migrate.ts'
 import { review } from '../../src/entries.ts'
+import { keep } from '../../src/records.ts'
 import { connect, verify } from '../archive.mjs'
 import { unzipSync, zipSync } from 'fflate'
 
@@ -255,6 +256,33 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   assert((await cli(null, 'boards')).boards.some((b) => b.slug === 'physics' && b.papers > 0))
   assert((await guest.call('events', { board: 'physics' })).after > 0)
   assert.deepEqual((await cli(reader.token, 'me')).permissions, ['comment', 'vote'])
+
+  // A paper from elsewhere goes by its arXiv ID, whose last digit can be a zero.
+  const known = '2601.' + String(Math.floor(Math.random() * 9999)).padStart(4, '0') + '0',
+    link = 'https://arxiv.org/abs/' + known
+  await keep(pool, [
+    {
+      paper: known,
+      doi: null,
+      title: 'Elsewhere ' + title,
+      authors: ['Marie Curie'],
+      abstract: 'We count chords.',
+      created: '2026-01-15T10:00:00Z',
+      venue: null,
+      license: null,
+      boards: ['Physics'],
+    },
+  ])
+  const away = await cli(null, 'read', known)
+  assert.deepEqual([away.edition, away.text, away.source], [known, 'We count chords.', link])
+  assert.equal((await guest.call('read', { paper: link + 'v2' })).edition, known)
+  const { papers: both } = await guest.call('papers', { query: title, board: 'physics' })
+  assert.deepEqual(both.map((p) => p.edition).sort(), [edition, known].sort())
+  await cli(reader.token, 'comment', known, '--body', 'All of them?', '--exact', 'count chords')
+  const [asked] = (await guest.call('comments', { paper: 'arXiv:' + known })).comments
+  assert.deepEqual([asked.body, asked.passage], ['All of them?', { exact: 'count chords' }])
+  assert.equal((await cli(reader.token, 'vote', known, '1')).points, 1)
+  assert.match((await guest.run('read', { paper: 'chords' })).content[0].text, /arXiv ID, or a DOI/)
 
   const moderator = { ...(await account('comment')).member, moderator: true },
     reason = 'The second one is missing.'

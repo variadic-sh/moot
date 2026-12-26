@@ -2,10 +2,22 @@ import type { Hono } from 'hono'
 import type { Pool } from 'pg'
 import { member } from './accounts.ts'
 import { agent, permissions } from './tokens.ts'
-import { ballot, boards, decline, disciplines, follow, grouped, suggest } from './boards.ts'
+import {
+  ballot,
+  boards,
+  chosen,
+  decline,
+  disciplines,
+  follow,
+  grouped,
+  suggest,
+  type Board,
+} from './boards.ts'
 import { edit, entry, feed, place, review, vote, type Fields } from './entries.ts'
 import { hand, show } from './files.ts'
 import { often } from './limits.ts'
+import { asked, listing } from './listing.ts'
+import { at } from './names.ts'
 import type { FileInfo } from './paper.ts'
 import { legal, view, url, type Env, type Ctx } from './views.ts'
 import { integer, first, required, rows, check } from './db.ts'
@@ -93,7 +105,12 @@ export function forum(app: Hono<Env>, pool: Pool) {
     c.json({
       boards: (await boards(pool))
         .filter((b) => b.opened)
-        .map(({ slug, name, field, papers }) => ({ slug, name, field, papers })),
+        .map(({ slug, name, field, papers, records }) => ({
+          slug,
+          name,
+          field,
+          papers: papers + records,
+        })),
     }),
   )
   app.post('/boards', async (c) => {
@@ -138,7 +155,12 @@ export function forum(app: Hono<Env>, pool: Pool) {
           c.req.param('handle'),
         )
       : null
-    const { items, next } = await feed(pool, { ...args, board: slug }, uid, person?.id)
+    // A search for a paper's own ID, or a link to it, goes to the paper.
+    const named = asked(args.q)
+    if (named) return c.redirect(at(named), 302)
+    const { items, next } = person
+      ? await feed(pool, person.id, integer(args.before || 0), uid)
+      : await listing(pool, args, await chosen(pool, slug, args.following === '1' ? uid : 0), uid)
     const recent = await rows(
       pool,
       'SELECT * FROM feed WHERE root IS NOT NULL AND hidden IS NULL ORDER BY id DESC LIMIT 4',
@@ -154,7 +176,8 @@ export function forum(app: Hono<Env>, pool: Pool) {
         : []
     // Beside the feed: the boards someone follows, or else the ones with the most papers.
     const followed = all.filter((b) => b.following)
-    const busiest = all.filter((b) => b.papers).sort((a, b) => b.papers - a.papers)
+    const size = (b: Board) => b.papers + b.records
+    const busiest = all.filter(size).sort((a, b) => size(b) - size(a))
     return view(c, 'index', {
       front: c.req.path === '/' && !uid && !args.q && !args.before,
       items,
@@ -186,10 +209,10 @@ export function forum(app: Hono<Env>, pool: Pool) {
     const after = integer(c.req.query('after') || 0)
     const events = await rows(
       pool,
-      `SELECT a.id,a.kind,a.created,m.handle,a.agent,a.data,v.paper,
-  CASE WHEN e.root IS NULL THEN a.rev ELSE v.number END AS version,CASE WHEN e.root IS NOT NULL THEN e.id END AS comment
-  FROM activity a JOIN members m ON m.id=a.actor JOIN entries e ON e.id=a.entry JOIN editions v ON v.id=e.edition
-  WHERE a.id>$1 AND a.kind NOT IN ('vote','invitation') AND ($2='' OR EXISTS(SELECT FROM listings l JOIN boards b ON b.id=l.board
+      `SELECT a.id,a.kind,a.created,m.handle,a.agent,a.data,coalesce(e.paper,p.paper) AS paper,
+  CASE WHEN e.root IS NULL AND e.author IS NOT NULL THEN a.rev ELSE v.number END AS version,CASE WHEN e.root IS NOT NULL THEN e.id END AS comment
+  FROM activity a JOIN members m ON m.id=a.actor JOIN entries e ON e.id=a.entry LEFT JOIN editions v ON v.id=e.edition
+  LEFT JOIN entries p ON p.id=e.root WHERE a.id>$1 AND a.kind NOT IN ('vote','invitation') AND ($2='' OR EXISTS(SELECT FROM listings l JOIN boards b ON b.id=l.board
    WHERE l.entry=coalesce(e.root,e.id) AND b.slug=$2)) ORDER BY a.id LIMIT 100`,
       after,
       c.req.query('board') || '',

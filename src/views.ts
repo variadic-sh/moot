@@ -6,6 +6,7 @@ import type { Context } from 'hono'
 import { reasons, type Member } from './entries.ts'
 import { orcid } from './orcid.ts'
 import { nonce } from './db.ts'
+import { at, page } from './names.ts'
 import { prose } from './tex.ts'
 import { imageType, isPdf, kinds, labels, link, pdfjs } from './paper.ts'
 
@@ -60,13 +61,22 @@ engine.addFilter('size', (n: number) => {
   return +(n / 1024 ** step).toFixed(1) + ' ' + ['bytes', 'KB', 'MB', 'GB'][step]
 })
 engine.addFilter('tex', (text: unknown) => new nunjucks.runtime.SafeString(prose(String(text ?? ''))))
+engine.addFilter('names', names)
+// A thread about a paper on another site.
+export const thread = (t: { id: string }) => 'https://news.ycombinator.com/item?id=' + t.id
+engine.addFilter('digits', (n: number) => n.toLocaleString('en'))
 engine.addFilter('signed', (n: number) => (n > 0 ? '+' : '') + n)
 // The version is in the path, so one page never mixes files from two releases.
 const pdfjsPath =
   '/static/pdfjs/' + JSON.parse(readFileSync(new URL('package.json', pdfjs), 'utf8')).version + '/'
 // Where an entry lives, and under which its votes go.
-const address = (p: { id: number; root?: number | null; paper?: string }) =>
-  p.root ? '/comments/' + p.id : '/papers/' + p.paper
+const address = (p: { id?: number; root?: number | null; paper: string }) =>
+  p.root ? '/comments/' + p.id : at(p.paper)
+// A paper can have thousands of authors.
+export function names(all: string[], most = 3) {
+  if (all.length <= most + 1) return all.join(', ')
+  return all.slice(0, most).join(', ') + ' and ' + (all.length - most).toLocaleString('en') + ' others'
+}
 export function url(path: string, args: Record<string, unknown>) {
   const q = new URLSearchParams()
   for (const [key, value] of Object.entries(args))
@@ -90,6 +100,9 @@ export function view(c: Ctx, name: string, fields: Record<string, unknown> = {})
       kinds,
       link,
       address,
+      at,
+      page,
+      thread,
       labels,
       reasons,
       asset,

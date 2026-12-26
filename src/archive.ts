@@ -3,14 +3,17 @@ import type { Pool } from 'pg'
 import { member } from './accounts.ts'
 import { agent } from './tokens.ts'
 import { check, clean, first, integer, nonce, required, rows, tx } from './db.ts'
-import { boards, grouped } from './boards.ts'
+import { boards, chosen, grouped } from './boards.ts'
 import { coauthors } from './coauthors.ts'
 import { compare, words } from './compare.ts'
-import { activity, comments, feed, gone, paperEntry, review, vote, vouch } from './entries.ts'
+import { activity, comments, feed, paperEntry, remarked, review, vote, vouch } from './entries.ts'
 import { answered, choice, fields, history, isApi } from './forum.ts'
 import { edge } from './blobs.ts'
 import { download, hand, show } from './files.ts'
+import { catalogued } from './library.ts'
 import { often } from './limits.ts'
+import { asked, listing, papers, type Listed } from './listing.ts'
+import { recorded } from './records.ts'
 import { citing } from './page.ts'
 import { view, type Env, type Ctx } from './views.ts'
 import {
@@ -34,8 +37,7 @@ import {
 } from './paper.ts'
 
 type Thread = Awaited<ReturnType<typeof paperEntry>>
-type Remark = Awaited<ReturnType<typeof comments>>['comments'][number]
-// How the API writes a paper and a comment.
+// How the API writes a paper.
 function described(m: Manifest, row: { digest?: string; created?: Date | string }, post: Thread) {
   return {
     paper: m.paper,
@@ -63,21 +65,6 @@ function described(m: Manifest, row: { digest?: string; created?: Date | string 
     digest: row.digest,
   }
 }
-const remarked = (n: Remark) => ({
-  id: n.id,
-  parent: n.parent === n.root ? null : n.parent,
-  version: n.number,
-  revision: n.rev,
-  removed: n.removed ? gone(n.removed, n.hidden!) : undefined,
-  kind: n.kind,
-  body: n.body,
-  passage: n.quote && { start: n.start, end: n.stop, exact: n.quote },
-  evidence: (n.evidence as { name: string } | null)?.name.replace('files/', '') ?? null,
-  handle: n.removed ? null : n.handle,
-  agent: n.removed ? null : n.agent,
-  votes: n.points,
-  created: n.created,
-})
 const latest = async (pool: Pool, paper: string) =>
   (
     await required(
@@ -480,7 +467,18 @@ export function archive(app: Hono<Env>, pool: Pool) {
     const author = args.author
       ? (await required(pool, 'SELECT id FROM members WHERE lower(handle)=lower($1)', args.author)).id
       : 0
-    const { items, next } = await feed(pool, args, uid, author, 25, true)
+    const named = asked(args.q),
+      one = named && (await recorded(pool, named))
+    const { items, next } = author
+      ? await feed(pool, author, integer(args.before || 0), uid, true)
+      : named
+        ? { items: await papers(pool, one ? [one.paper] : [], uid), next: null }
+        : await listing(
+            pool,
+            args,
+            await chosen(pool, args.board, args.following === '1' ? uid : 0),
+            uid,
+          )
     const found = await rows(
       pool,
       'SELECT id,manifest,digest,created FROM editions WHERE id=ANY($1)',
@@ -488,10 +486,12 @@ export function archive(app: Hono<Env>, pool: Pool) {
     )
     const editions = new Map(found.map((row) => [row.id, row]))
     return c.json({
-      papers: items.map((post) => {
-        const row = editions.get(post.edition)!
-        return described(unpack(row), row, post)
-      }),
+      papers: items
+        .filter((post) => !post.hidden)
+        .map((post) => {
+          const row = editions.get(post.edition)
+          return row ? described(unpack(row), row, post as Thread) : catalogued(post as Listed)
+        }),
       next,
     })
   })

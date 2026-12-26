@@ -2,8 +2,10 @@ import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { ballot, boards, decline, follow, opened, suggest } from '../src/boards.ts'
-import { feed, vote } from '../src/entries.ts'
+import { vote } from '../src/entries.ts'
 import {
+  listed,
+  type Asked,
   dir,
   form,
   json,
@@ -68,19 +70,19 @@ test('a paper is on every board it was posted to, and once in what someone follo
   const author = await person('poster'),
     reader = await person('follower')
   const { entry, pid } = await paper(author, { source: '# Tides', boards: ['Oceanography', 'Physics'] })
-  const listed = async (params: object, uid = 0) =>
-    (await feed(pool, params, uid)).items.filter((i) => i.id === entry).length
+  const times = async (query: Asked, uid = 0) =>
+    (await listed({ sort: 'new', ...query }, uid)).items.filter((i) => i.id === entry).length
   assert.deepEqual(
     [
-      await listed({ board: 'oceanography' }),
-      await listed({ board: 'physics' }),
-      await listed({ board: 'law' }),
+      await times({ board: 'oceanography' }),
+      await times({ board: 'physics' }),
+      await times({ board: 'law' }),
     ],
     [1, 1, 0],
   )
-  assert.equal(await listed({ following: '1' }, reader.id), 0)
+  assert.equal(await times({ following: '1' }, reader.id), 0)
   for (const slug of ['physics', 'oceanography']) await follow(pool, reader.id, slug, true)
-  assert.equal(await listed({ following: '1' }, reader.id), 1)
+  assert.equal(await times({ following: '1' }, reader.id), 1)
   assert.match(await page(req('/boards/oceanography')), /Tides/)
   assert.equal((await req('/boards/phrenology')).status, 404)
   const found = (await json(req('/api/boards'))).boards.find(
@@ -93,7 +95,7 @@ test('a paper is on every board it was posted to, and once in what someone follo
   const { events } = await json(req('/api/events?board=oceanography'))
   assert(events.some((e: { paper: string; kind: string }) => e.paper === pid && e.kind === 'paper'))
 })
-test('a page of papers continues where the last one stopped, by date and by votes', async () => {
+test('a page of papers continues where the last one stopped, by date, by votes, and by both', async () => {
   const author = await person('many'),
     [a, b] = [await person('fan'), await person('other')]
   const made: number[] = []
@@ -105,21 +107,27 @@ test('a page of papers continues where the last one stopped, by date and by vote
     const seen: number[] = []
     let before: string | undefined | null
     do {
-      const { items, next }: Awaited<ReturnType<typeof feed>> = await feed(
-        pool,
+      const page: Awaited<ReturnType<typeof listed>> = await listed(
         { board: 'law', sort, before: before ?? undefined },
-        0,
         0,
         2,
       )
-      seen.push(...items.map((i) => i.id!))
-      before = next as string | null
+      seen.push(...page.items.map((i) => i.id!))
+      before = page.next
     } while (before)
     return seen.map((id) => made.indexOf(id) + 1).filter(Boolean)
   }
-  assert.deepEqual(await walk('latest'), [5, 4, 3, 2, 1])
-  assert.deepEqual(await walk('top'), [4, 2, 5, 3, 1])
-  await assert.rejects(feed(pool, { before: 'x' }), /Unknown page/)
+  assert.deepEqual(await walk('new'), [5, 4, 3, 2, 1])
+  const top = await walk('top')
+  assert.deepEqual(
+    [top.slice(0, 2), top.slice(2).sort()],
+    [
+      [4, 2],
+      [1, 3, 5],
+    ],
+  )
+  assert.deepEqual(await walk('hot'), [4, 2, 5, 3, 1])
+  await assert.rejects(listed({ before: 'x' }), /Unknown page/)
 })
 test('a board opens on three more for than against, once, or on a moderator’s word alone', async () => {
   const proposer = await person('proposer'),

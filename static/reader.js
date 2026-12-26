@@ -25,7 +25,7 @@ if (viewer) {
   for (const tab of viewer.querySelectorAll('[data-show]')) tab.onclick = () => turnTo(tab.dataset.show)
   pdf.addEventListener('failed', () => turnTo('text'))
 }
-if (byId('picker')) {
+if (byId('picker') && byId('paper-text')) {
   // The paper as pieces of text, in order. A formula or a figure is one piece, standing for its
   // source, and can only be picked whole.
   const pieces = [], text = []
@@ -172,6 +172,55 @@ if (byId('picker')) {
     byId('clear').onclick = () => {
       byId('selection').hidden=true
       for (const k of ['start','end','exact']) form.elements[k].value=''
+    }
+  }
+}
+// A paper that came out somewhere else is only its PDF here, so a passage from it is just its words.
+if (byId('picker') && !byId('paper-text')) {
+  const form = byId('compose'), box = byId('picker').closest('.pick')
+  let exact = ''
+  function seek() {
+    const quote = location.hash.match(/^#quote-(\d+)$/)
+    const ref = quote && byId('c' + quote[1])?.querySelector('[data-exact]')
+    if (!ref) return
+    pdf.passage = {exact:ref.dataset.exact, at:0, focus:true}
+    pdf.dispatchEvent(new Event('passage'))
+  }
+  seek()
+  window.addEventListener('hashchange', seek)
+  function tell(text, picked) {
+    byId('location').textContent = text
+    byId('picker').hidden = !picked
+    box.classList.toggle('told', !picked && !!text)
+  }
+  pdf.addEventListener('missing', () => tell('That passage is not in the newest version of this PDF.'))
+  document.addEventListener('selectionchange', () => {
+    const selected = getSelection()
+    if (!selected.rangeCount || selected.isCollapsed) return
+    const {commonAncestorContainer, startContainer} = selected.getRangeAt(0)
+    if (!pdf.contains(commonAncestorContainer)) return
+    const page = (startContainer.parentElement ?? startContainer).closest('.leaf')?.id.slice(5) ?? 1
+    exact = selected.toString().replace(/\s+/g, ' ').trim()
+    const count = [...exact].length
+    if (count > 4000) tell('Select at most 4,000 characters.')
+    else if (count) tell('Page ' + page + ', ' + count + (count === 1 ? ' character' : ' characters'), true)
+  })
+  byId('dismiss').onclick = () => {
+    tell('')
+    getSelection().removeAllRanges()
+    if (window.Highlight) CSS.highlights.delete('pdf-passage')
+  }
+  if (form) {
+    byId('annotate').onclick = () => {
+      form.elements.exact.value = exact
+      byId('selection').hidden = false
+      byId('selection').querySelector('blockquote').textContent = exact
+      tell('')
+      form.elements.body.focus()
+    }
+    byId('clear').onclick = () => {
+      byId('selection').hidden = true
+      form.elements.exact.value = ''
     }
   }
 }

@@ -6,7 +6,7 @@
 <div class="headline"><h1>Boards</h1><a href="#suggest">Suggest a board</a></div>
 {% for g in groups %}<section id="{{g.field|lower|replace(' ','-')}}">
 <h2>{{g.field}}</h2>
-<ul>{% for b in g.boards %}<li><a href="/boards/{{b.slug}}">{{b.name}}</a>{% if b.papers %}<small>{{b.papers}}</small>{% endif %}{{follow(b,true)}}</li>{% endfor %}</ul>
+<ul>{% for b in g.boards %}<li><a href="/boards/{{b.slug}}">{{b.name}}</a>{% if b.papers+b.records %}<small>{{(b.papers+b.records)|digits}}</small>{% endif %}{{follow(b,true)}}</li>{% endfor %}</ul>
 </section>{% endfor %}
 <section id="suggest">
 <h2>Suggest a board</h2>

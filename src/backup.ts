@@ -43,9 +43,13 @@ export async function backup(pool: Pool, url = process.env.DATABASE_URL!) {
     if (await first(db, "SELECT FROM backups WHERE name=$1 OR created>now()-interval '20 hours'", name))
       return null
     return await inFolder(async (path) => {
-      await run('pg_dump', ['--format=custom', '--no-owner', '--no-privileges', '--file=' + path], {
-        env: at(url),
-      })
+      // What came from other sites can be read from them again.
+      const again = ['records', 'mentions'].map((name) => '--exclude-table-data=' + name)
+      await run(
+        'pg_dump',
+        ['--format=custom', '--no-owner', '--no-privileges', ...again, '--file=' + path],
+        { env: at(url) },
+      )
       const data = await readFile(path)
       await putFile(name, data)
       await db.query('INSERT INTO backups(name,bytes) VALUES($1,$2)', [name, data.length])
@@ -70,4 +74,7 @@ export async function restore(pool: Pool, day: string, url = process.env.DATABAS
       { env: at(url) },
     )
   })
+  // One from before there were any has no such table until it is migrated.
+  if ((await first(pool, "SELECT to_regclass('public.harvests') AS made"))?.made)
+    await pool.query('UPDATE harvests SET through=since')
 }

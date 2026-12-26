@@ -1,9 +1,9 @@
 import type { Pool, PoolClient } from 'pg'
 import { first, required, check, integer, clean, tx, hash, type DB } from './db.ts'
 import { established } from './limits.ts'
+import { page } from './names.ts'
 import { interest, judgement } from './reputation.ts'
 import feedQuery from './queries/feed.sql'
-import searchQuery from './queries/search.sql'
 import inboxQuery from './queries/inbox.sql'
 import getEntry from './queries/entry.sql'
 import thread from './queries/comments.sql'
@@ -38,7 +38,8 @@ export type Member = {
   agent?: string | null
 }
 export type Fields = Record<string, unknown>
-// An entry is a paper or a comment on one. A paper has no root, and its revisions are its editions.
+// An entry is a paper or a comment on one. A paper has no root, and its revisions are its editions. One that came out
+// somewhere else has no author and no edition here.
 export async function entry(db: DB, id: number, uid = 0) {
   const post = await getEntry.run(db, { id, uid })
   check(post, 'Nothing is at this address.', 404)
@@ -51,48 +52,11 @@ export const wrote = async (db: DB, id: number, person: number) =>
 export async function paperEntry(db: DB, paper: string, uid = 0) {
   return entry(db, (await required(db, 'SELECT id FROM entries WHERE paper=$1', paper)).id, uid)
 }
-export async function feed(
-  db: DB,
-  params: { board?: string; q?: string; sort?: string; before?: string; following?: string },
-  uid = 0,
-  author = 0,
-  size = 25,
-  papers = false,
-) {
-  const top = params.sort === 'top',
-    q = clean(params.q || '', 200, true)
-  // A search is in the order of its best matches, so its next page starts after so many of them.
-  if (q && !author) {
-    const skip = integer(params.before || 0)
-    check(skip <= 1000, 'Narrow the search to see more.')
-    const items = await searchQuery.run(db, {
-      q,
-      uid,
-      board: params.board ?? '',
-      following: params.following === '1',
-      sort: params.sort ?? '',
-      skip,
-      size: size + 1,
-    })
-    return { items: items.slice(0, size), next: items.length > size ? String(skip + size) : null }
-  }
-  // The last entry seen, with its points when they set the order.
-  const [, points = '0', last] = /^(?:(-?\d{1,9})\.)?(\d{1,10})$/.exec(params.before || '0') ?? []
-  check(last, 'Unknown page.')
-  const items = await feedQuery.run(db, {
-    uid,
-    author,
-    board: params.board ?? '',
-    top,
-    cursorId: integer(last),
-    cursorScore: top ? Number(points) : 0,
-    following: params.following === '1',
-    papers,
-    size: size + 1,
-  })
-  const page = items.slice(0, size),
-    end = page.at(-1)!
-  return { items: page, next: items.length > size ? (top ? end.points + '.' : '') + end.id : null }
+// What someone is behind, newest first.
+export async function feed(db: DB, author: number, before = 0, uid = 0, papers = false, size = 25) {
+  const items = await feedQuery.run(db, { uid, author, before, papers, size: size + 1 })
+  const page = items.slice(0, size)
+  return { items: page, next: items.length > size ? String(page.at(-1)!.id) : null }
 }
 // What others did about someone's papers and comments, newest first.
 export async function inbox(db: DB, uid: number, seen = 0, before = 0) {
@@ -109,18 +73,34 @@ export async function comments(db: DB, root: number, after = 0, uid = 0) {
   for (const c of list.toReversed()) if (!c.removed || kept.has(c.id)) kept.add(c.id).add(c.parent)
   return { comments: list.filter((c) => kept.has(c.id) && !(next && c.top! > next)), next }
 }
+// How the API writes one.
+export const remarked = (n: Awaited<ReturnType<typeof comments>>['comments'][number]) => ({
+  id: n.id,
+  parent: n.parent === n.root ? null : n.parent,
+  version: n.number,
+  revision: n.rev,
+  removed: n.removed ? gone(n.removed, n.hidden!) : undefined,
+  kind: n.kind,
+  body: n.body,
+  passage: n.quote && { ...(n.number ? { start: n.start, end: n.stop } : {}), exact: n.quote },
+  evidence: (n.evidence as { name: string } | null)?.name.replace('files/', '') ?? null,
+  handle: n.removed ? null : n.handle,
+  agent: n.removed ? null : n.agent,
+  votes: n.points,
+  created: n.created,
+})
 // Where a comment is on its paper's page, on the page of comments that has it.
 export async function place(db: DB, id: number) {
   const row = await required(
     db,
     `WITH RECURSIVE up AS (SELECT id,parent,root FROM entries WHERE id=$1
   UNION ALL SELECT e.id,e.parent,e.root FROM entries e JOIN up ON e.id=up.parent)
- SELECT v.paper,v.number,(SELECT count(*)::int FROM entries e WHERE e.parent=t.root AND e.id<t.id) AS before,
+ SELECT p.paper,v.number,(SELECT count(*)::int FROM entries e WHERE e.parent=t.root AND e.id<t.id) AS before,
   (SELECT e.id FROM entries e WHERE e.parent=t.root AND e.id<t.id ORDER BY id DESC LIMIT 1) AS previous
- FROM up t JOIN entries p ON p.id=t.root JOIN editions v ON v.id=p.edition WHERE t.parent=t.root`,
+ FROM up t JOIN entries p ON p.id=t.root LEFT JOIN editions v ON v.id=p.edition WHERE t.parent=t.root`,
     id,
   )
-  return `/papers/${row.paper}/v${row.number}${row.before >= 100 ? '?after=' + row.previous : ''}#c${id}`
+  return `${page(row as { paper: string })}${row.before >= 100 ? '?after=' + row.previous : ''}#c${id}`
 }
 
 // Allocate cursor IDs at the transaction tail in commit order. A plain sequence
@@ -164,7 +144,7 @@ export async function insertEntry(
   db: PoolClient,
   user: Member,
   content: {
-    edition: number
+    edition: number | null
     title: string
     body: string
     paper?: string
@@ -184,7 +164,9 @@ export async function insertEntry(
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
     ...[user.id, user.agent, edition, paper, root, parent, kind, start, stop, quote, evidence],
   )
-  if (root) await db.query('UPDATE entries SET replies=replies+1 WHERE id=$1', [root])
+  // One comment brings an old paper back up the list.
+  if (root)
+    await db.query('UPDATE entries SET replies=replies+1,stir=heat(now(),20) WHERE id=$1', [root])
   await db.query('INSERT INTO revisions(entry,rev,title,body) VALUES($1,1,$2,$3)', [id, title, body])
   await activity(db, id, 1, user, paper ? 'paper' : 'comment')
   return id as number
@@ -306,7 +288,10 @@ async function react(
     const post = await open(db, id)
     check(rev === undefined || rev === post.rev, 'There is a newer edition.', 409)
     check(!(await wrote(db, id, user.id)), 'You cannot vote for your own work.', 403)
-    check(kind === 'vote' || post.paper, 'Only a paper can be vouched for.')
+    check(
+      kind === 'vote' || (post.paper && post.author),
+      'Only a paper published here can be vouched for.',
+    )
     const old = await first(
       db,
       'SELECT * FROM reactions WHERE entry=$1 AND rev=$2 AND actor=$3',
@@ -314,7 +299,9 @@ async function react(
     )
     const delta = value - (old?.[kind] ?? 0)
     if (delta) {
-      const counts = kind === 'vote' && value ? await weighs(db, user, post) : (old?.counts ?? false)
+      // Nobody earns anything for a paper they did not publish here.
+      const counts =
+        kind === 'vote' && value && post.author ? await weighs(db, user, post) : (old?.counts ?? false)
       await db.query(
         `INSERT INTO reactions(entry,rev,actor,${kind},counts) VALUES($1,$2,$3,$4,$5)
      ON CONFLICT(entry,rev,actor) DO UPDATE SET ${kind}=excluded.${kind},counts=excluded.counts`,

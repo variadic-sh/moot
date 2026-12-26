@@ -234,6 +234,11 @@ test('the edge keeps files, hands them to readers itself, and takes only what th
     assert.equal((await fetch(good)).status, 404)
     assert.deepEqual(files.get('trash' + key), svg)
     assert.equal((await fetch(edge('GET', '/trash' + key)!)).status, 404)
+    // Papers from elsewhere are left out, because their sources still have them.
+    await pool.query(
+      "INSERT INTO records(paper,title,authors,abstract,created) VALUES('2601.00000','T','{}','',now())",
+    )
+    await pool.query("INSERT INTO harvests VALUES('arXiv','2026-01-01','2026-02-01')")
     const name = (await backup(pool, process.env.TEST_DATABASE_URL))!
     assert.match(name, /^dumps\/openken-\d{4}-\d\d-\d\d\.dump$/)
     assert.equal(await backup(pool, process.env.TEST_DATABASE_URL), null)
@@ -251,6 +256,16 @@ test('the edge keeps files, hands them to readers itself, and takes only what th
       await restore(copy, day, url)
       const kept = 'SELECT paper,number,digest,manifest,search::text FROM editions'
       assert.deepEqual(await first(copy, kept), await first(pool, kept))
+      assert.deepEqual(
+        await first(
+          copy,
+          'SELECT (SELECT count(*)::int FROM records) AS records,since=through AS anew FROM harvests',
+        ),
+        {
+          records: 0,
+          anew: true,
+        },
+      )
       await assert.rejects(copy.query("UPDATE editions SET body=''"), /immutable/)
       await migrate(copy)
       await assert.rejects(restore(copy, day, url), /not empty/)

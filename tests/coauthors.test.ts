@@ -50,7 +50,7 @@ test('a co-author is named once they accept, and can then publish the next editi
   assert.equal((await ben(at + '/vote', form({ value: '1' }))).status, 403)
   assert.equal((await ben(url + '/vouch', form({ value: '1' }))).status, 403)
   assert.match(await page(ada('/inbox')), /is now a co-author of/)
-  assert.match(await page(eve('/people/' + ben.handle)), new RegExp(`id="p${entry}"`))
+  assert.match(await page(eve('/people/' + ben.handle)), new RegExp(`href="${url}"`))
   assert.equal((await json(eve('/api/people/' + ben.handle))).papers, 1)
 
   // What is said about the paper reaches both of them.

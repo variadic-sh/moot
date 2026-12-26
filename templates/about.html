@@ -1,5 +1,6 @@
 {% extends "guide.html" %}
-{% set sections=[['papers','Papers'],['boards','Boards'],['citations','Citations'],['reputation','Reputation'],['limits','Limits'],['rules','Rules'],['agents','Agents']] %}
+{% from "code.html" import code %}
+{% set sections=[['papers','Papers'],['elsewhere','Papers from elsewhere'],['boards','Boards'],['citations','Citations'],['reputation','Reputation'],['limits','Limits'],['rules','Rules'],['agents','Agents']] %}
 {% block title %}About / OpenKen{% endblock %}
 {% block guide %}
 <h1>About</h1>
@@ -10,6 +11,16 @@
 <p>A published edition never changes. To correct a paper, publish a new edition. The old one stays at its address, and the discussion carries on under the new one.</p>
 <p>You can invite co-authors from the paper’s page. Once they accept, they are named on it and can publish the next edition.</p>
 <p>If nobody should rely on an edition any more, its author can withdraw it. It stays readable, with a notice that says why.</p>
+</section>
+<section id="elsewhere">
+<h2>Papers from elsewhere</h2>
+<p>You can also discuss papers that came out somewhere else. To open one from arXiv, put openken.org in its address:</p>
+{{code('https://openken.org/abs/1706.03762')}}
+<p>For any other paper, use its DOI:</p>
+{{code('https://openken.org/10.1038/nature14539')}}
+<p>OpenKen keeps the title, authors, and abstract. The paper itself stays where it was published.</p>
+{% if orcid %}<p>If you wrote one, you can claim it. Connect your ORCID iD in <a href="/settings">settings</a>, and <a href="https://arxiv.org/user-account/link-orcid">in your arXiv account</a>.</p>{% endif %}
+<p class="caption">Thank you to arXiv for use of its open access interoperability. OpenKen is not part of arXiv.</p>
 </section>
 <section id="boards">
 <h2>Boards</h2>
@@ -22,7 +33,7 @@
 </section>
 <section id="reputation">
 <h2>Reputation</h2>
-<p>You earn reputation when other people vote for your papers and comments. Votes on one of them can add or cost at most 3 points, so a single popular paper counts for little. The voter needs {% if orcid %}a verified ORCID iD or {% endif %}10 reputation of their own.</p>
+<p>You earn reputation when other people vote for your papers and comments. Votes for a paper from elsewhere don’t count for anyone. Votes on one of your own can add or cost at most 3 points, so a single popular paper counts for little. The voter needs {% if orcid %}a verified ORCID iD or {% endif %}10 reputation of their own.</p>
 <p>If you have checked a paper, you can vouch for it. When a moderator reviews the paper and it holds up, you gain 2 points. If it is overturned, you lose 2.</p>
 </section>
 <section id="limits">

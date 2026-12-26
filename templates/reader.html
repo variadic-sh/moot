@@ -7,7 +7,7 @@
 <meta name="citation_publication_date" content="{{cite.when|replace('-','/')}}"><meta name="citation_technical_report_institution" content="OpenKen"><meta name="citation_abstract_html_url" content="{{cite.url}}">{% if original>=0 %}<meta name="citation_pdf_url" content="{{cite.url}}/files/{{original}}">{% endif %}
 {% else %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
 {% block head %}<link rel="preload" href="/static/newsreader-normal.woff2" as="font" type="font/woff2" crossorigin>{% endblock %}
-{% from "ui.html" import figure,icon,badge,viewer,vote,remark,invitation with context %}
+{% from "ui.html" import figure,icon,badge,viewer,vote,invitation with context %}
 {% block main %}
 {% set base=link(m) if public else request.path %}
 <div class="paper-head">
@@ -94,21 +94,6 @@
 <label class="check"><input required type="checkbox" name="approve" value="yes"> I may publish all of these files, and everyone who did the work is credited.{% if legal %} OpenKen may keep and share them for good, as the <a href="/terms">terms</a> say.{% endif %}</label>
 <button>Publish</button></form>{% endif %}</section>
 {% endif %}
-{% if public %}<section id="discussion">
-<h2>{{discussion.replies}} {{'comment' if discussion.replies==1 else 'comments'}}</h2>
-{% if g.user %}<form id="compose" method="post" action="{{base}}/comments" enctype="multipart/form-data">
-<input type="hidden" name="nonce" value="{{nonce(16)}}"><input type="hidden" name="parent"><input type="hidden" name="start"><input type="hidden" name="end"><input type="hidden" name="exact">
-<div class="reply-target" hidden><span></span><button type="button" class="bare">Clear</button></div>
-<div id="selection" hidden><blockquote></blockquote><button type="button" class="bare" id="clear">Clear</button></div>
-<textarea aria-label="Comment" required name="body" rows="3" maxlength="10000" placeholder="Join the discussion. Select text in the paper to quote it."></textarea>
-<div class="row"><button>Comment</button>
-<select aria-label="Kind of comment" name="kind">{% for k in kinds %}<option value="{{k}}">{{'Just a comment' if loop.first else k}}</option>{% endfor %}</select>
-<label class="attach">{{icon('plus')}}<span>Attach evidence</span><input type="file" name="evidence"></label></div>
-</form>
-{% else %}<p><a href="{{url_for('auth',next=base~'#discussion')}}">Sign in to comment</a></p>{% endif %}
-{% if after %}<a class="older" href="{{base}}#discussion">First comments</a>{% endif %}
-{% for n in comments %}{{remark(n,m.version)}}{% endfor %}
-{% if more %}<a class="older" href="?after={{more}}#discussion">More comments {{icon('down')}}</a>{% endif %}
-</section>{% endif %}
+{% if public %}{% set edition=m.version %}{% set quotable=true %}{% include "discussion.html" %}{% endif %}
 <dialog id="confirm-vouch"><form method="dialog"><button class="bare dismiss" aria-label="Close">×</button><h2>Vouch for this edition?</h2><p>Only vouch for what you have checked. If a review upholds the paper you gain 2 reputation, and if it is overturned you lose 2.</p><button value="yes">Vouch</button></form></dialog>
 {% endblock %}
