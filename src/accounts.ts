@@ -4,13 +4,14 @@ import type { Pool } from 'pg'
 import { address, authentication } from './auth.ts'
 import { local, mail, mailing, undelivered } from './mail.ts'
 import { check, clean, first, integer, required, rows, tx } from './db.ts'
-import { legal, view, type Ctx, type Env } from './views.ts'
+import { legal, url, view, type Ctx, type Env } from './views.ts'
 import { dropDraft, unpack } from './paper.ts'
 import { download } from './files.ts'
 import { agent, held, issue, permissions, revoke } from './tokens.ts'
 import { answer, collect, spelled, start, waiting } from './logins.ts'
 import { allowance, limit, often, welcome } from './limits.ts'
 import { standing } from './moderation.ts'
+import { prove, proven } from './orcid.ts'
 import { inbox, type Member } from './entries.ts'
 
 export function member(c: Ctx) {
@@ -20,7 +21,7 @@ export function member(c: Ctx) {
 }
 // Names that would pass for the site's own are taken.
 const handled = /^(?!(?:admin|moderator|openken|support|closed-\d+)$)[a-zA-Z0-9_-]{2,40}$/i
-const target = (next?: string) => (next && /^\/(?![\/\\])[!-~]*$/.test(next) ? next : '/papers')
+export const target = (next?: string) => (next && /^\/(?![\/\\])[!-~]*$/.test(next) ? next : '/papers')
 // Where to go after signing in: the page asked for, or the one whose form was sent.
 export function resume(c: Ctx) {
   const page = c.req.method === 'GET' ? c.req.url : c.req.header('referer')
@@ -256,22 +257,25 @@ export function accounts(app: Hono<Env>, pool: Pool) {
   }
   // A page that sends the message, and then the page to enter its code on.
   function entrance(name: 'signin' | 'signup') {
-    app.get('/' + name, (c) => {
+    app.get('/' + name, async (c) => {
       const error = c.req.query('error')
       const problem = error && failed[error === 'account_not_linked' ? error : 'github']
-      return form(c, name, { problem, email: c.req.query('email') })
+      const found = name === 'signup' ? await proven(c) : null
+      return form(c, name, { problem, email: c.req.query('email'), found })
     })
     app.post('/' + name, async (c) => {
       const data = await c.req.formData(),
-        email = clean(data.get('email'), 254).toLowerCase()
+        email = clean(data.get('email'), 254).toLowerCase(),
+        found = data.has('orcid') ? await proven(c) : null
       const refuse = (problem: string, status: 400 | 429 = 400) => {
         c.status(status)
-        return form(c, name, { problem, email })
+        return form(c, name, { problem, email, found })
       }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return refuse(failed.INVALID_EMAIL)
       if (!(await human(c, data))) return refuse(failed.robot)
       try {
         await send(c, email, name === 'signup')
+        if (found) await prove(c, { ...found, email })
       } catch (error) {
         if (error instanceof HTTPException && error.status === 429) return refuse(error.message, 429)
         throw error
@@ -299,7 +303,8 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     const { res, problem } = await ask(c, '/sign-in/email-otp', { email, otp })
     if (problem) return form(c, 'enter', { problem, email })
     cookies(c, res.headers)
-    return c.redirect(onward(c), 303)
+    const found = await proven(c)
+    return c.redirect(found?.email === email ? url('/orcid/done', { next: onward(c) }) : onward(c), 303)
   })
   app.get('/handle', (c) => (c.get('newcomer') ? form(c, 'handle') : c.redirect(onward(c), 303)))
   app.post('/handle', async (c) => {
@@ -491,4 +496,6 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     await revoke(pool, member(c).id, integer(c.req.param('id')))
     return c.redirect('/settings#tokens', 303)
   })
+  return async (c: Ctx, account: string) =>
+    cookies(c, (await auth.api.admit({ body: { account }, asResponse: true })).headers)
 }

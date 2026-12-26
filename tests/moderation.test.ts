@@ -293,4 +293,35 @@ test('an ORCID iD is proved by signing in to ORCID, and belongs to one account',
   assert.equal((await connected(other)).status, 409)
   await http('/settings/orcid', form({}))
   assert.equal(dir(await connected(other)), '/settings#orcid')
+  // The iD signs them in from then on.
+  const visit = async (next: string) => {
+    const out = await req('/orcid?next=' + next)
+    const state = new URL(out.headers.get('location')!).searchParams.get('state')
+    const back = await req('/orcid/return?code=abc&state=' + state, undefined, { cookie: jar(out) })
+    return { to: dir(back), cookie: jar(back) }
+  }
+  const again = await visit('/boards')
+  assert.equal(again.to, '/boards')
+  assert.match(await page(req('/settings', undefined, again)), new RegExp('@' + prefix + 'orcid2'))
+  // Someone new gives an email and picks a handle first, and then has the iD.
+  await other('/settings/orcid', form({}))
+  const fresh = await visit('/boards')
+  assert.equal(fresh.to, '/signup?next=%2Fboards')
+  assert.match(await page(req(fresh.to, undefined, fresh)), /Josiah Carberry/)
+  const code = async (res: Promise<Response>) => /code <code>(\d{6})</.exec(await page(await res))![1]
+  const email = prefix + 'orcid3@example.com'
+  const sent = await req(fresh.to, form({ email, orcid }), fresh)
+  const finish = async (email: string, code: string) => {
+    const entered = await req('/code?next=/boards', form({ email, code }), { cookie: jar(sent) })
+    return { to: dir(entered), cookie: jar(entered) + '; ' + jar(sent) }
+  }
+  // A code for another email does not take the iD along.
+  const stray = prefix + 'orcid4@example.com'
+  assert.equal((await finish(stray, await code(req('/signin', form({ email: stray }))))).to, '/boards')
+  const joined = await finish(email, await code(Promise.resolve(sent.clone())))
+  assert.equal(joined.to, '/orcid/done?next=%2Fboards')
+  const named = await req('/handle?next=/orcid/done', form({ handle: prefix + 'orcid3' }), joined)
+  assert.equal(dir(named), '/orcid/done')
+  assert.equal(dir(await req('/orcid/done?next=/boards', undefined, joined)), '/boards')
+  assert.equal((await account('orcid3')).orcid, orcid)
 })

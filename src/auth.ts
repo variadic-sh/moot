@@ -1,4 +1,6 @@
-import { betterAuth } from 'better-auth'
+import { betterAuth, type BetterAuthPlugin } from 'better-auth'
+import { createAuthEndpoint } from 'better-auth/api'
+import { setSessionCookie } from 'better-auth/cookies'
 import { emailOTP } from 'better-auth/plugins'
 import type { Context } from 'hono'
 import type { Pool } from 'pg'
@@ -15,6 +17,21 @@ export function address(c: Context) {
     ''
   )
 }
+// Signs in someone who proved who they are in a way of our own. Nothing but this server can ask for it.
+const metadata = { $Infer: { body: {} as { account: string } } }
+const admission = () =>
+  ({
+    id: 'admission',
+    endpoints: {
+      admit: createAuthEndpoint.serverOnly({ method: 'POST', metadata }, async (ctx) => {
+        const { internalAdapter } = ctx.context
+        const user = await internalAdapter.findUserById(ctx.body.account)
+        if (!user) throw Error('There is no such account.')
+        await setSessionCookie(ctx, { session: await internalAdapter.createSession(user.id), user })
+        return ctx.json({ ok: true })
+      }),
+    },
+  }) satisfies BetterAuthPlugin
 export function options(database: Pool) {
   const baseURL = process.env.BETTER_AUTH_URL
   const secret = process.env.BETTER_AUTH_SECRET
@@ -35,6 +52,7 @@ export function options(database: Pool) {
     // Reading a new email costs more than typing a password, so a sign-in lasts longer than the usual week.
     session: { expiresIn: 30 * 86400, updateAge: 86400 },
     plugins: [
+      admission(),
       emailOTP({
         expiresIn: 15 * 60,
         allowedAttempts: 5,

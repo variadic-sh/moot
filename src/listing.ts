@@ -1,6 +1,11 @@
+import type { Pool } from 'pg'
+import { address } from './auth.ts'
 import { check, clean, integer, rows, type DB } from './db.ts'
+import { limit } from './limits.ts'
 import { meant } from './names.ts'
 import details from './queries/papers.sql'
+import { discover } from './sources.ts'
+import type { Ctx } from './views.ts'
 
 // Papers published here and papers that came out elsewhere, in one list. Each sort has a column of the same name in both
 // tables, and an index on it.
@@ -106,6 +111,14 @@ ORDER BY ${
       uid,
     ),
     next: found.length > size && skip + 2 * size < most ? String(skip + size) : null,
+  }
+}
+// A search of everything arXiv and Crossref know, and not only of the papers that are here already.
+export async function everywhere(c: Ctx, pool: Pool, q: string, uid = 0) {
+  await limit(pool, 'lookup ' + address(c), 60, 3600)
+  return {
+    items: await papers(pool, await discover(pool, clean(q, 200, true)), uid),
+    next: null,
   }
 }
 // The paper a search names outright.

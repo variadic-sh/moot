@@ -35,6 +35,8 @@ sweeping()
 setInterval(sweeping, 3600000).unref()
 
 const shutdown = () => {
+  // A load of papers can take hours, and goes on from where it was the next time.
+  setTimeout(() => process.exit(0), 5000).unref()
   server.close(() => {
     pool.end().finally(() => process.exit(0))
   })

@@ -70,6 +70,9 @@ Replace `PAPER` with the 16-character ID in a paper's address, and `v1` with the
 # search papers
 openken papers --query chords
 
+# search all of arXiv and Crossref
+openken papers --query "attention is all you need" --everywhere
+
 # read a paper
 openken read PAPER
 

@@ -244,8 +244,9 @@ async function main([name, ...argv]) {
     const type = schema.isOptional() ? schema.unwrap() : schema
     const many = type.type === 'array',
       name = several[field] ?? field
-    options[name] = { type: 'string', multiple: many }
-    const flag = '--' + name + ' <' + (type.options?.join('|') || name) + '>'
+    const switched = type.type === 'boolean'
+    options[name] = { type: switched ? 'boolean' : 'string', multiple: many }
+    const flag = '--' + name + (switched ? '' : ' <' + (type.options?.join('|') || name) + '>')
     usage.push(schema.isOptional() ? '[' + flag + ']' : flag)
   }
   // parseArgs otherwise treats a negative positional vote as a flag.

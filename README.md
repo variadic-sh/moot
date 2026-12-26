@@ -128,9 +128,12 @@ The server also keeps the title, authors, and abstract of papers from arXiv, bio
 npm run harvest -- 2026-12-01
 ```
 
-A load that stops halfway goes on from the last month it finished. The server gets new papers every hour from the sources that have been loaded, or on its own when you set `HARVEST_FROM` to a first day. A million papers take about 4 GB, and backups leave them out.
+A load that stops halfway goes on from the last month it finished. The server gets new papers every hour from the sources that have been loaded. A million of them take about 4 GB, and backups leave them out.
+
+To keep only the newest, set `HARVEST_DAYS`. With `HARVEST_DAYS=90` the server loads the last 90 days on its own, and lets go of older papers that nobody has opened in a month, voted for, or discussed. They come back when someone opens them.
 
 - Names: a paper goes by its arXiv ID, or else its DOI. One that is not here yet is looked up when someone opens it.
+- Search: it covers the papers that are here. From its results, people can go on to search all of arXiv and Crossref.
 - PDFs: they stay where they are. A reader's browser gets one straight from arXiv.
 - Claims: a member's papers are the ones arXiv lists for their ORCID iD, and the ones a publisher put on their ORCID record. What people add to it themselves does not count.
 - Attention: comments and votes here, and threads on Hacker News, move a paper up the front page.
@@ -147,7 +150,7 @@ What a moderator removes is hidden from every page at once, and erased with its 
 
 - Strikes: they last 90 days. Two stop someone posting for a week, three until one of them ends, and a severe one until it is lifted.
 - Limits: `src/limits.ts` holds what an account may publish, store, and do in an hour.
-- ORCID: set `ORCID_CLIENT_ID` and `ORCID_CLIENT_SECRET` to let people verify an ORCID iD. The redirect URI is `/orcid/return`.
+- ORCID: set `ORCID_CLIENT_ID` and `ORCID_CLIENT_SECRET` to let people sign in with ORCID and verify an ORCID iD. The redirect URI is `/orcid/return`.
 
 ## Backups
 
@@ -218,5 +221,5 @@ A deploy needs these in the environment too, and refuses to start without them, 
 - `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`: Cloudflare's bot check on the sign-in pages
 - `OPERATOR` and `CONTACT`: who the terms and the privacy policy speak for
 
-`ORCID_CLIENT_ID` with `ORCID_CLIENT_SECRET`, `GITHUB_CLIENT_ID` with `GITHUB_CLIENT_SECRET`, and `HARVEST_FROM` are optional.
+`ORCID_CLIENT_ID` with `ORCID_CLIENT_SECRET`, `GITHUB_CLIENT_ID` with `GITHUB_CLIENT_SECRET`, and `HARVEST_DAYS` are optional.
 

@@ -4,7 +4,7 @@ import { nonce, required, rows, tx } from '../src/db.ts'
 import { comments, inbox, paperEntry, vouch } from '../src/entries.ts'
 import { at, called, meant } from '../src/names.ts'
 import { erase, remove } from '../src/moderation.ts'
-import { heard, keep, recorded, taken, type Found } from '../src/records.ts'
+import { forget, heard, keep, recorded, taken, type Found } from '../src/records.ts'
 import { harvest, people, readArxiv, readBiorxiv, readDoi, untexed } from '../src/sources.ts'
 import { prose } from '../src/tex.ts'
 import {
@@ -536,4 +536,94 @@ test('each source is read from where it was left, and a lost paper is found agai
   assert.deepEqual(new Set(Object.values(await through())), new Set([day]))
   const { records } = await required(pool, "SELECT records FROM boards WHERE name='Geometry'")
   assert(records > 0)
+})
+test('a search goes on to everything arXiv and Crossref have', async (t) => {
+  const topic = word(),
+    [id, both] = ['2603.' + digits(5), '2604.' + digits(5)],
+    [journal, copy] = ['10.1000/' + word(), '10.1000/' + word()]
+  await outside({ paper: both, doi: copy, title: 'Kept ' + topic, license: 'CC BY 4.0' })
+  const entry = (paper: string, title: string, more = '') =>
+    `<entry><id>http://arxiv.org/abs/${paper}v2</id><title>${title}</title><summary>A &lt; B</summary>${more}
+ <published>2017-06-12T17:57:34Z</published><category term="cs.LG" scheme="x"/><category term="math.MG" scheme="x"/>
+ <arxiv:primary_category xmlns:arxiv="x" term="math.MG"/><author><name>Marie Curie</name></author></entry>`
+  let down = false
+  const asked = answers(t, ({ host }) =>
+    down
+      ? new Response('', { status: 503 })
+      : host === 'export.arxiv.org'
+        ? new Response(entry(both, 'Other words') + entry(id, 'On chords'))
+        : Response.json({
+            message: {
+              items: [
+                { DOI: copy, title: ['Kept ' + topic], issued: { 'date-parts': [[2020]] } },
+                {
+                  DOI: '10.1000/copy',
+                  title: ['On Chords.'],
+                  author: [{ family: 'Curie' }],
+                  issued: { 'date-parts': [[2022]] },
+                },
+                { DOI: journal, title: [`Of ${topic} and chords`], issued: { 'date-parts': [[2021]] } },
+              ],
+            },
+          }),
+  )
+  t.mock.method(console, 'error', () => {})
+  const { setTimeout: wait } = globalThis
+  t.mock.method(globalThis, 'setTimeout', (f: () => void, ms: number) =>
+    wait(f, ms > 900 && ms <= 3000 ? 0 : ms),
+  )
+  const here = await page(req('/papers?q=' + topic))
+  assert(here.includes('Kept ' + topic) && here.includes(`/papers?q=${topic}&amp;everywhere=1`))
+  assert.equal(asked.length, 0)
+  const { papers } = await json(req(`/api/papers?everywhere=1&q=${topic} "(chords`))
+  // The whole search is in no title, so they come in the order the two gave them, and a journal's copy is the paper itself.
+  assert.deepEqual(
+    papers.map((p: { paper: string }) => p.paper),
+    [both, id, journal],
+  )
+  assert.match(
+    new URL(asked[0]).searchParams.get('search_query')!,
+    /^ti:"w\S+ chords" OR \(all:w\S+ AND all:chords\)$/,
+  )
+  const found = await recorded(pool, id)
+  assert.deepEqual(
+    [found?.abstract, found?.authors, found?.boards.length],
+    ['A < B', ['Marie Curie'], 2],
+  )
+  assert.equal((await recorded(pool, both))?.license, 'CC BY 4.0')
+  assert(!(await listed({ q: 'chords ' + topic })).items.some((p) => p.paper === journal))
+  const wide = await page(req('/papers?everywhere=1&q=' + topic))
+  assert(wide.indexOf('Kept ' + topic) < wide.indexOf('On chords') && !wide.includes('everywhere=1'))
+  down = true
+  assert.equal((await req('/papers?everywhere=1&q=' + topic)).status, 503)
+})
+test('an old paper that nobody came back to is let go until someone opens it', async () => {
+  const old = { created: '2001-02-03T00:00:00Z' }
+  const [plain, talked, voted, opened, recent] = [
+    await outside(old),
+    await outside(old),
+    await outside(old),
+    await outside(old),
+    await outside({ created: new Date().toISOString() }),
+  ]
+  await heard(pool, [
+    {
+      site: 'Hacker News',
+      id: digits(9),
+      paper: talked.paper,
+      points: 3,
+      comments: 1,
+      created: old.created,
+    },
+  ])
+  await tx(pool, (db) => taken(db, voted.paper))
+  await pool.query('UPDATE records SET opened=now() WHERE paper=$1', [opened.paper])
+  await forget(pool, 9000)
+  const left = await rows(pool, 'SELECT paper FROM records WHERE paper=ANY($1)', [
+    ...[plain, talked, voted, opened, recent].map((p) => p.paper),
+  ])
+  assert.deepEqual(
+    left.map((r) => r.paper).sort(),
+    [talked, voted, opened, recent].map((p) => p.paper).sort(),
+  )
 })

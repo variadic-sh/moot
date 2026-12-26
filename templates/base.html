@@ -19,7 +19,7 @@
 <div class="navlinks">{% for name,dest in [['Papers','/papers'],['Boards','/boards'],['Agents','/tools']] %}<a href="{{dest}}"{% if dest==here %} aria-current="page"{% endif %}>{{name}}</a>
 {% endfor %}{% if g.user %}<a href="/papers?following=1"{% if here=='following' %} aria-current="page"{% endif %}>Following</a>{% endif %}</div>
 <div class="actions">
-<form class="find" role="search" action="/papers" data-ink="search">{{icon('search')}}<input aria-label="Search papers" name="q" value="{{request.args.q}}" maxlength="200" placeholder="Search papers" type="search"></form>
+<form class="find" role="search" action="/papers" data-ink="search">{{icon('search')}}<input aria-label="Search papers, or open one by its link" name="q" value="{{request.args.q}}" maxlength="200" placeholder="Search or paste a link" type="search"></form>
 <a class="button make" href="{{url('/new',{board:board.slug if board})}}" data-ink="new" aria-label="New paper">{{icon('plus')}}<span>New paper</span></a>
 {% if g.user %}<details class="account"><summary aria-label="Account" class="monogram{{' news' if unread}}">{{g.user.handle[0]|upper}}</summary>
 <div><a href="/inbox">Inbox{% if unread %}<b>{{unread if unread<50 else '50+'}}</b>{% endif %}</a><a href="/people/{{g.user.handle}}">@{{g.user.handle}}</a><a href="/workspace">My papers</a><a href="/settings">Settings</a>{% if g.user.moderator %}<a href="/reports">Reports</a>{% endif %}<form method="post" action="/logout"><button class="bare">Sign out</button></form></div></details>

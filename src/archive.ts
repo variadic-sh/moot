@@ -12,7 +12,7 @@ import { edge } from './blobs.ts'
 import { download, hand, show } from './files.ts'
 import { catalogued } from './library.ts'
 import { often } from './limits.ts'
-import { asked, listing, papers, type Listed } from './listing.ts'
+import { asked, everywhere, listing, papers, type Listed } from './listing.ts'
 import { recorded } from './records.ts'
 import { citing } from './page.ts'
 import { view, type Env, type Ctx } from './views.ts'
@@ -467,18 +467,21 @@ export function archive(app: Hono<Env>, pool: Pool) {
     const author = args.author
       ? (await required(pool, 'SELECT id FROM members WHERE lower(handle)=lower($1)', args.author)).id
       : 0
+    check(!args.everywhere || !args.board, 'Search everywhere, or one board, but not both.')
     const named = asked(args.q),
       one = named && (await recorded(pool, named))
     const { items, next } = author
       ? await feed(pool, author, integer(args.before || 0), uid, true)
       : named
         ? { items: await papers(pool, one ? [one.paper] : [], uid), next: null }
-        : await listing(
-            pool,
-            args,
-            await chosen(pool, args.board, args.following === '1' ? uid : 0),
-            uid,
-          )
+        : args.everywhere === '1' && args.q
+          ? await everywhere(c, pool, args.q, uid)
+          : await listing(
+              pool,
+              args,
+              await chosen(pool, args.board, args.following === '1' ? uid : 0),
+              uid,
+            )
     const found = await rows(
       pool,
       'SELECT id,manifest,digest,created FROM editions WHERE id=ANY($1)',

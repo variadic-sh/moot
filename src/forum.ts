@@ -16,7 +16,7 @@ import {
 import { edit, entry, feed, place, review, vote, type Fields } from './entries.ts'
 import { hand, show } from './files.ts'
 import { often } from './limits.ts'
-import { asked, listing } from './listing.ts'
+import { asked, everywhere, listing } from './listing.ts'
 import { at } from './names.ts'
 import type { FileInfo } from './paper.ts'
 import { legal, view, url, type Env, type Ctx } from './views.ts'
@@ -158,9 +158,12 @@ export function forum(app: Hono<Env>, pool: Pool) {
     // A search for a paper's own ID, or a link to it, goes to the paper.
     const named = asked(args.q)
     if (named) return c.redirect(at(named), 302)
+    const wide = args.everywhere === '1' && !slug && args.q
     const { items, next } = person
       ? await feed(pool, person.id, integer(args.before || 0), uid)
-      : await listing(pool, args, await chosen(pool, slug, args.following === '1' ? uid : 0), uid)
+      : wide
+        ? await everywhere(c, pool, wide, uid)
+        : await listing(pool, args, await chosen(pool, slug, args.following === '1' ? uid : 0), uid)
     const recent = await rows(
       pool,
       'SELECT * FROM feed WHERE root IS NOT NULL AND hidden IS NULL ORDER BY id DESC LIMIT 4',
@@ -188,6 +191,7 @@ export function forum(app: Hono<Env>, pool: Pool) {
       groups: grouped(all),
       beside: followed.length ? followed : busiest.slice(0, 8),
       following: !!followed.length,
+      wide: !!wide,
       more_url: next ? url(c.req.path, { ...args, before: next }) : null,
     })
   })

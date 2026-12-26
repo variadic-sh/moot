@@ -66,18 +66,23 @@ export function operations({ origin, request }) {
   }
   return {
     papers: op(
-      'Search papers by word, best match first, or list the ones people are talking about. That covers papers published here and papers from arXiv, bioRxiv, and medRxiv. Quote a phrase to match it exactly. Use before for the next page.',
+      'Search papers by word, best match first, or list the ones people are talking about. That covers papers published here and papers from arXiv, bioRxiv, and medRxiv. Quote a phrase to match it exactly. Set everywhere to search all of arXiv and Crossref. Use before for the next page.',
       [],
       {
         query: text.max(200).optional(),
         board: board.optional(),
         author: handle.optional().describe('Only the papers this account published. Not with query.'),
         sort: z.enum(['hot', 'new', 'top']).optional(),
+        everywhere: z
+          .boolean()
+          .optional()
+          .describe('Search all of arXiv and Crossref, when a search here does not find a paper.'),
         before: text.optional(),
       },
-      async ({ query, author, ...rest }) => {
+      async ({ query, author, everywhere, ...rest }) => {
         const { papers, next } = await get('/api/papers', {
           q: query,
+          everywhere: everywhere ? 1 : undefined,
           author: author?.replace('@', ''),
           ...rest,
         })

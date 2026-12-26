@@ -135,6 +135,7 @@ footer a:hover{color:var(--ink)}
 .page>:is(p,form,.caption,.row),.narrow>:is(p,form){margin-top:18px}
 .narrow>form{margin-top:26px}
 .narrow .button{width:100%}
+.narrow .stack>button{align-self:stretch}
 .narrow code{white-space:nowrap}
 .line{display:flex;align-items:baseline;justify-content:space-between;gap:18px;padding:13px 0;border-bottom:1px solid var(--rule)}
 .line small{white-space:nowrap}
@@ -189,6 +190,8 @@ small span{margin-left:16px}
 .empty{padding:72px 0;text-align:center}
 .empty h2{margin-bottom:12px}
 .older{margin-top:24px}
+.beyond{margin-top:28px;font-size:14px;line-height:20px;color:var(--muted)}
+.beyond a{color:var(--ink)}
 .older .ico{transform:translateY(-.63px)}
 .rail{padding-top:7px;font-size:15px;line-height:22px}
 .rail section+section{margin-top:36px;padding-top:28px;border-top:1px solid var(--rule)}

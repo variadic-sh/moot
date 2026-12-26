@@ -66,18 +66,18 @@ async function merge(db: DB, doi: string, paper: string) {
   )
 }
 // Saves what a source says now over what it said before.
-export async function keep(pool: Pool, found: Found[]) {
+export async function keep(pool: Pool, found: Found[], opened = false) {
   const papers = [...new Map(found.map((f) => [f.paper, f])).values()]
-  if (papers.length) await piecemeal(papers, (papers) => tx(pool, (db) => save(db, papers)))
+  if (papers.length) await piecemeal(papers, (papers) => tx(pool, (db) => save(db, papers, opened)))
 }
-async function save(db: DB, papers: Found[]) {
+async function save(db: DB, papers: Found[], opened: boolean) {
   await db.query(
-    `INSERT INTO records(paper,doi,title,authors,abstract,created,venue,license,boards,here,elsewhere,stir)
+    `INSERT INTO records(paper,doi,title,authors,abstract,created,venue,license,boards,here,elsewhere,stir,opened)
  SELECT f.paper,f.doi,f.title,f.authors,f.abstract,least(f.created,now()),f.venue,f.license,coalesce(
   (SELECT array_agg(board ORDER BY position) FROM listings WHERE entry=e.id),
   (SELECT array_agg(b.id ORDER BY n.at) FROM unnest(f.boards) WITH ORDINALITY AS n(name,at)
    JOIN boards b USING(name) WHERE b.opened IS NOT NULL),'{}'),
-  coalesce(e.attention,0),coalesce(m.total,0),greatest(m.stir,e.stir)
+  coalesce(e.attention,0),coalesce(m.total,0),greatest(m.stir,e.stir),CASE WHEN $2 THEN now() END
  FROM json_to_recordset($1) AS f(paper text,doi text,title text,authors text[],abstract text,created timestamptz,
   venue text,license text,boards text[]) LEFT JOIN entries e ON e.paper=f.paper LEFT JOIN LATERAL (${threads('paper=f.paper')}) m ON true
  WHERE NOT EXISTS(SELECT FROM removals WHERE entry=e.id AND erased IS NOT NULL)
@@ -88,7 +88,7 @@ async function save(db: DB, papers: Found[]) {
   (excluded.title,excluded.authors,excluded.abstract,excluded.license,excluded.boards)
   OR coalesce(excluded.doi,records.doi) IS DISTINCT FROM records.doi
   OR coalesce(excluded.venue,records.venue) IS DISTINCT FROM records.venue`,
-    [sent(papers)],
+    [sent(papers), opened],
   )
   for (const { paper, doi } of papers) if (doi) await merge(db, doi, paper)
 }
@@ -117,6 +117,16 @@ export async function heard(pool: Pool, all: Thread[]) {
         )
       }),
     )
+}
+// Lets go of the papers older than so many days that nobody has voted for, commented on, or opened lately. Anyone who opens
+// one gets it back.
+export async function forget(pool: Pool, days: number) {
+  for (let size = 5000, gone: number | null = size; gone === size;)
+    ({ rowCount: gone } = await pool.query(
+      `DELETE FROM records WHERE paper IN (SELECT paper FROM records r WHERE created<now()-make_interval(days=>$1)
+ AND elsewhere=0 AND coalesce(opened<now()-interval '30 days',true) AND NOT EXISTS(SELECT FROM entries WHERE paper=r.paper) LIMIT $2)`,
+      [days, size],
+    ))
 }
 // How many papers from elsewhere each board has. Counting takes a while, so a page reads the last count.
 export const count = (db: DB) =>

@@ -1,5 +1,5 @@
 import type { Pool } from 'pg'
-import { first, rows } from './db.ts'
+import { check, first, rows } from './db.ts'
 import { called, isArxiv, meant } from './names.ts'
 import { count, heard, keep, type Found, type Thread } from './records.ts'
 import { fromArxiv, fromBiorxiv } from './subjects.ts'
@@ -163,14 +163,14 @@ export function people(list: string) {
     .filter(Boolean)
 }
 
-const day = (date: Date) => date.toISOString().slice(0, 10)
-const later = (from: string, days: number) => day(new Date(Date.parse(from) + days * 86400000))
+export const day = (date: Date) => date.toISOString().slice(0, 10)
+export const later = (from: string, days: number) => day(new Date(Date.parse(from) + days * 86400000))
 
 // arXiv lists its papers by the day each last changed. It allows one question every three seconds.
 const oai = 'https://oaipmh.arxiv.org/oai?'
+const field = (text: string, name: string) =>
+  decoded(new RegExp(`<${name}(?: [^>]*)?>([^]*?)</${name}>`).exec(text)?.[1] ?? '').trim()
 export function readArxiv(xml: string): Found[] {
-  const field = (text: string, name: string) =>
-    decoded(new RegExp(`<${name}>([^]*?)</${name}>`).exec(text)?.[1] ?? '').trim()
   return each(xml.match(/<arXivRaw [^]*?<\/arXivRaw>/g) ?? [], (text) => {
     const paper = called(field(text, 'id')),
       doi = called(field(text, 'doi').split(/\s/)[0])
@@ -189,6 +189,27 @@ export function readArxiv(xml: string): Found[] {
     }
   })
 }
+// What its search answers, which does not say how a paper is licensed.
+export const readFeed = (xml: string): Found[] =>
+  each(xml.match(/<entry>[^]*?<\/entry>/g) ?? [], (text) => {
+    const paper = meant(field(text, 'id')),
+      doi = called(field(text, 'arxiv:doi').split(/\s/)[0])
+    if (!paper) return null
+    const subjects = ['arxiv:primary_category', 'category'].flatMap((tag) =>
+      [...text.matchAll(new RegExp(`<${tag} [^>]*?term="([^"]+)"`, 'g'))].map((m) => m[1]),
+    )
+    return {
+      paper,
+      doi: doi && !isArxiv(doi) ? doi : null,
+      title: untexed(flowed(field(text, 'title')).replaceAll('\n\n', ' ')),
+      authors: [...text.matchAll(/<name>([^]*?)<\/name>/g)].map((m) => untexed(decoded(m[1]).trim())),
+      abstract: untexed(flowed(field(text, 'summary'))),
+      created: new Date(field(text, 'published')).toISOString(),
+      venue: untexed(flowed(field(text, 'arxiv:journal_ref'))) || null,
+      license: null,
+      boards: fromArxiv([...new Set(subjects)]),
+    }
+  })
 async function* arxiv(from: string, until: string) {
   let next: string | undefined = `metadataPrefix=arXivRaw&from=${from}&until=${until}`
   while (next) {
@@ -334,15 +355,17 @@ export async function harvest(pool: Pool, from?: string, say: (line: string) => 
         say(`Hacker News ${from} to ${until}`)
       }).catch((e) => console.error('Harvest', 'Hacker News', e.message)),
     ])
-    // A backup has the discussion of every paper, but not the papers.
+    // A backup has the discussion of every paper, but not the papers. And people on other sites talk about older papers too.
     const lost = await rows<{ paper: string }>(
       pool,
-      `SELECT paper FROM entries e WHERE root IS NULL AND author IS NULL
- AND NOT EXISTS(SELECT FROM records WHERE paper=e.paper)
+      `SELECT p.paper FROM (SELECT paper FROM entries WHERE root IS NULL AND author IS NULL
+ UNION SELECT paper FROM mentions WHERE created>now()-interval '30 days') p LEFT JOIN entries e USING(paper)
+ WHERE NOT EXISTS(SELECT FROM records WHERE paper=p.paper) AND NOT EXISTS(SELECT FROM records WHERE doi=p.paper)
  AND NOT EXISTS(SELECT FROM removals WHERE entry=e.id AND erased IS NOT NULL) LIMIT 200`,
     )
     for (const { paper } of lost)
-      await lookup(pool, paper).catch((e) => console.error('Harvest', paper, e.message))
+      if ((await lookup(pool, paper).catch((e) => console.error('Harvest', paper, e.message))) === false)
+        await pool.query('DELETE FROM mentions WHERE paper=$1', [paper])
     await count(pool)
   } finally {
     await db.query("SELECT pg_advisory_unlock(hashtext('openken harvest'))").catch(() => {})
@@ -432,6 +455,86 @@ export async function lookup(pool: Pool, name: string) {
   const found = isArxiv(name)
     ? readArxiv(await said(await look(oai + id, 3000)))
     : [await described(name)].filter((f) => f !== null)
-  await keep(pool, found)
+  await keep(pool, found, true)
   return found.length > 0
+}
+// Asks arXiv and Crossref, which knows nearly every journal, for the papers that match a search. What they find is here from
+// then on, like a paper someone opened. Gives their names, best first.
+export async function discover(pool: Pool, q: string) {
+  const words = (q.match(/[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}.'’-]*[\p{L}\p{N}\p{M}])?/gu) ?? []).slice(
+    0,
+    16,
+  )
+  if (!words.length) return []
+  const every = words.map((word) => 'all:' + word).join(' AND ')
+  const asked = await Promise.allSettled([
+    look(
+      'https://export.arxiv.org/api/query?' +
+        new URLSearchParams({
+          search_query: `ti:"${words.join(' ')}" OR (${every})`,
+          sortBy: 'relevance',
+          max_results: '15',
+        }),
+      3000,
+    ).then(async (res) => readFeed(await said(res))),
+    look(
+      'https://api.crossref.org/works?' +
+        new URLSearchParams({
+          'query.bibliographic': words.join(' '),
+          filter: 'type:journal-article,type:proceedings-article,type:posted-content',
+          select: 'DOI,title,author,issued,abstract,container-title,publisher,license',
+          rows: '10',
+        }),
+      1000,
+    ).then(async (res) => {
+      const { message } = JSON.parse(await said(res)) as {
+        message: { items: (Csl & { DOI: string })[] }
+      }
+      return each(message.items, (work) => {
+        const paper = called(work.DOI)
+        return paper ? readDoi(paper, work) : null
+      })
+    }),
+  ])
+  for (const one of asked) if (one.status === 'rejected') console.error('Discover', one.reason.message)
+  check(
+    asked.some((one) => one.status === 'fulfilled'),
+    'arXiv and Crossref did not answer. Try again in a minute.',
+    503,
+  )
+  const [preprints, published] = asked.map((one) => (one.status === 'fulfilled' ? one.value : []))
+  // Journals and copyists register papers that are on arXiv again.
+  const same = (f: Found) =>
+    f.title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') +
+    f.authors[0]?.split(' ').at(-1)?.toLowerCase()
+  const there = new Set(preprints.map(same))
+  const others = published.filter((f) => !there.has(same(f)) && there.add(same(f)))
+  // One from each in turn.
+  const all = Array.from({ length: Math.max(preprints.length, others.length) }, (_, i) => [
+    preprints[i],
+    others[i],
+  ])
+    .flat()
+    .filter(Boolean)
+  const had = await rows(
+    pool,
+    'SELECT unnest(ARRAY[paper,doi]) AS name FROM records WHERE paper=ANY($1) OR doi=ANY($1)',
+    all.map((f) => f.paper),
+  )
+  const known = new Set(had.map((r) => r.name))
+  await keep(
+    pool,
+    all.filter((f) => !known.has(f.paper)),
+    true,
+  )
+  // The journal's edition of a paper on arXiv is that paper. One with the whole search as its title, or in it, comes first.
+  const named = await rows<{ paper: string }>(
+    pool,
+    `SELECT r.paper FROM unnest($1::text[]) WITH ORDINALITY AS n(paper,at) JOIN records r ON r.paper=n.paper OR r.doi=n.paper
+ WHERE NOT EXISTS(SELECT FROM entries e JOIN removals x ON x.entry=e.id WHERE e.paper=r.paper)
+ GROUP BY r.paper,r.title ORDER BY alike(r.title)<>alike($2),position(alike($2) IN alike(r.title))=0,min(at)`,
+    all.map((f) => f.paper),
+    words.join(' '),
+  )
+  return named.map((r) => r.paper)
 }

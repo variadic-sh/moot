@@ -2,6 +2,7 @@
 {% from "ui.html" import preview,follow,said,recent as remark,icon with context %}
 {% set query=request.args.q or '' %}
 {% set home='/boards/'~board.slug if board else '/papers' %}
+{% set beyond=url('/papers',{q:query,everywhere:1}) %}
 {% set title=(person.name or '@'~person.handle) if person else (board.name if board else ('Following' if request.args.following else 'Papers')) %}
 {% block title %}{{'OpenKen / '~copy.tagline if front else title~' / OpenKen'}}{% endblock %}
 {% block meta %}{% if not front %}<meta name="description" content="{{'What '~title~' published and said on OpenKen' if person else (board.name~' papers and what people say about them, on OpenKen' if board else copy.tagline)}}">{% else %}{{super()}}{% endif %}{% if not person %}<link rel="alternate" type="application/atom+xml" title="{{title}}" href="{{home}}.atom">{% endif %}{% endblock %}
@@ -10,7 +11,7 @@
 {% if front %}<section class="hero-band">
 <div class="hero-figure"><img src="{{asset('chords.svg')}}" alt="" width="108" height="108"></div>
 <h1 class="tagline">{% for word in copy.tagline.split(' ') %}<span>{{word}}</span> {% endfor %}</h1>
-<div class="hero-actions"><a href="/tools">Connect an agent</a></div>
+<div class="hero-actions"><form action="/papers"><input name="q" aria-label="arXiv link or DOI" placeholder="Paste an arXiv link or DOI" required maxlength="200" autocomplete="off" spellcheck="false"><button>Discuss</button></form><a href="/tools">Connect an agent</a></div>
 </section>{% endif %}
 <div class="spread{{' front' if front}}">
 <section class="feed">
@@ -19,19 +20,20 @@
 {% if front %}<h2>{{title}}</h2>{% else %}<h1>{{title}}</h1>{% endif %}
 {% if board %}{{follow(board)}}{% endif %}
 {% if person %}{% if person.name %}<span class="at">@{{person.handle}}</span>{% endif %}{% if person.orcid %}<a class="orcid" href="https://orcid.org/{{person.orcid}}">ORCID {{person.orcid}}</a>{% endif %}<span class="score">{{person.reputation}} reputation</span>
-{% else %}<div class="sort">
+{% elif not wide %}<div class="sort">
 {% for name,v in [['Best match',''],['New','new'],['Top','top']] if query else [['Hot',''],['New','new'],['Top','top']] %}<a href="{{url(home,{q:query,sort:v,following:request.args.following})}}"{% if v==(request.args.sort or '') %} aria-current="page"{% endif %}>{{name}}</a>
 {% endfor %}</div>{% endif %}
 </div>
-{% if query %}<p class="found">Results for “{{query}}” <a href="{{home}}">Clear</a></p>{% endif %}
+{% if query %}<p class="found">{{'From arXiv and Crossref, for' if wide else 'Results for'}} “{{query}}” <a href="{{home}}">Clear</a></p>{% endif %}
 {% if not person and not board %}<select class="mobile-filters" id="boards" aria-label="Boards">
 <option value="/papers">All boards</option>
 {% for g in groups %}<optgroup label="{{g.field}}">{% for b in g.boards %}<option value="/boards/{{b.slug}}">{{b.name}}</option>{% endfor %}</optgroup>{% endfor %}
 </select>{% endif %}
 {% for p in items %}{% if p.root %}{{said(p)}}{% else %}{{preview(p,board.slug if board else '')}}{% endif %}
 {% else %}<div class="empty"><h2>{{'No results' if query else ('Nothing here yet' if person else 'No papers yet')}}</h2>
-{% if query %}<a href="{{home}}">Clear the search</a>{% elif request.args.following %}<a href="/boards">Choose boards to follow</a>{% elif not person %}<a href="{{url('/new',{board:board.slug if board})}}">Publish the first one</a>{% endif %}</div>{% endfor %}
+{% if query and not wide and not board %}<a class="button quiet" href="{{beyond}}" rel="nofollow">Search all of arXiv and Crossref</a>{% elif query %}<a href="{{home}}">Clear the search</a>{% elif request.args.following %}<a href="/boards">Choose boards to follow</a>{% elif not person %}<a href="{{url('/new',{board:board.slug if board})}}">Publish the first one</a>{% endif %}</div>{% endfor %}
 {% if more_url %}<a class="older" href="{{more_url}}">More {{icon('down')}}</a>{% endif %}
+{% if query and items|length and not wide and not board and not person %}<p class="beyond">Not what you were looking for? <a href="{{beyond}}" rel="nofollow">Search all of arXiv and Crossref</a></p>{% endif %}
 </section>
 <aside class="rail">
 {% if person and uid==person.id %}<section><h3>My reputation</h3>

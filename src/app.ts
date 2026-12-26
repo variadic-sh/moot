@@ -182,13 +182,13 @@ export function createApp(pool = database()) {
   app.notFound(() => {
     throw new HTTPException(404, { message: 'Nothing is at this address.' })
   })
-  accounts(app, pool)
+  const admit = accounts(app, pool)
   discovery(app, pool)
   forum(app, pool)
   archive(app, pool)
   library(app, pool)
   authorship(app, pool)
   moderation(app, pool)
-  verification(app, pool, claim)
+  verification(app, pool, claim, admit)
   return app
 }
