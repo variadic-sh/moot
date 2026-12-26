@@ -44,8 +44,6 @@ export default Alchemy.Stack(
       onNone: () => Alchemy.makeRandom('BetterAuthSecret', { bytes: 32 }),
     })
 
-    const githubClientId = yield* Config.String('GITHUB_CLIENT_ID').pipe(Config.option)
-    const githubClientSecret = yield* Config.Redacted('GITHUB_CLIENT_SECRET').pipe(Config.option)
     const customDomain = yield* Config.String('OPENKEN_DOMAIN').pipe(Config.withDefault('openken.org'))
     const publicOrigin = yield* Config.String('BETTER_AUTH_URL').pipe(
       Config.withDefault(`https://${customDomain}`),
@@ -68,9 +66,21 @@ export default Alchemy.Stack(
       BUCKET_ACCESS_KEY_ID: blobs.accessKeyId,
       BUCKET_SECRET_ACCESS_KEY: blobs.secretAccessKey,
     }
-    if (Option.isSome(githubClientId) && Option.isSome(githubClientSecret)) {
-      env.GITHUB_CLIENT_ID = githubClientId.value
-      env.GITHUB_CLIENT_SECRET = githubClientSecret.value
+    // Settings that work together, so each group is given whole. A deploy that left the first one out would take
+    // sign-in down with it, because the edge Worker sends the emails people sign in with.
+    const groups = [
+      ['EDGE_URL', 'EDGE_KEY', 'TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY', 'OPERATOR', 'CONTACT'],
+      ['ORCID_CLIENT_ID', 'ORCID_CLIENT_SECRET'],
+      ['GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET'],
+    ]
+    for (const names of groups) {
+      const values = yield* Effect.all(names.map((name) => Config.Redacted(name).pipe(Config.option)))
+      const missing = names.filter((_, i) => Option.isNone(values[i]))
+      if (missing.length && (missing.length < names.length || names === groups[0]))
+        return yield* Effect.die(new Error('Set ' + missing.join(', ') + ' to deploy.'))
+      values.forEach((value, i) => {
+        if (Option.isSome(value)) env[names[i]] = value.value
+      })
     }
 
     const web = yield* Railway.Service('Web', {

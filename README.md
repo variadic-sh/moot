@@ -197,3 +197,11 @@ npm ci
 RAILWAY_API_TOKEN=… npm run deploy
 ```
 
+A deploy needs these in the environment too, and refuses to start without them, because people sign in by email:
+
+- `EDGE_URL` and `EDGE_KEY`: the address of the edge Worker that `infra/cloudflare.ts` sets up, and the key it shares with the server
+- `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`: Cloudflare's bot check on the sign-in pages
+- `OPERATOR` and `CONTACT`: who the terms and the privacy policy speak for
+
+`ORCID_CLIENT_ID` with `ORCID_CLIENT_SECRET`, and `GITHUB_CLIENT_ID` with `GITHUB_CLIENT_SECRET`, are optional.
+
