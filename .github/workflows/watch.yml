@@ -1,0 +1,25 @@
+# Asks openken.org how it is every hour. GitHub emails a maintainer when this fails.
+name: watch
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency: watch
+jobs:
+  openken:
+    if: github.repository == 'variadic-sh/openken'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: The site answers, and its last backup is less than a day and a half old
+        run: |
+          # A deploy takes a moment, so one bad answer is not a failure yet.
+          for i in 1 2 3 4 5; do
+            health="$(curl -fsS --max-time 20 https://openken.org/healthz || true)"
+            echo "$health"
+            jq -e '.ok and .backup != null and .backup < 36' <<< "$health" > /dev/null 2>&1 && exit 0
+            sleep 60
+          done
+          echo "::error::openken.org is down, or its backups have stopped."
+          exit 1
