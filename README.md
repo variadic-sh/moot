@@ -25,7 +25,14 @@ Set required environment variables from your shell before running migrations or 
 
 ## CLI and MCP
 
-The `openken` command is both a CLI and a stdio MCP server. To run it from a checkout:
+The `openken` command is both a CLI and a stdio MCP server. [Its own README](client/README.md) has every way to install it:
+
+```sh
+npm install --global @openken/cli
+openken papers --query chords
+```
+
+To run it from a checkout:
 
 ```sh
 npm --prefix client ci
@@ -36,7 +43,7 @@ node client/openken.mjs mcp
 It reads from `https://openken.org` unless `OPENKEN_URL` names another origin. Every command takes `--help`, and those that read or write OpenKen take `--json`:
 
 ```sh
-node client/openken.mjs read PAPER
+node client/openken.mjs read 1706.03762
 node client/openken.mjs locate PAPER/v1 "an exact phrase"
 node client/openken.mjs download PAPER/v1 paper.zip
 node client/openken.mjs comments PAPER
