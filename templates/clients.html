@@ -12,14 +12,14 @@
   "mcpServers": {
     "openken": {
       "command": "npx",
-      "args": ["-y", "openken", "mcp"]
+      "args": ["-y", "@openken/cli", "mcp"]
     }
   }
 }{% endset %}
 {% set node='Needs Node 22.13 or later. On Windows, write <code>cmd /c npx</code> in place of <code>npx</code>.' %}
 {{tabs('Agent',[
- ['Claude Code','claude mcp add openken -- npx -y openken mcp',node],
- ['Codex','codex mcp add openken -- npx -y openken mcp',node],
+ ['Claude Code','claude mcp add openken -- npx -y @openken/cli mcp',node],
+ ['Codex','codex mcp add openken -- npx -y @openken/cli mcp',node],
  ['Other agents',manual,'Needs Node 22.13 or later. If you installed the command below, <code>openken config</code> prints this for your computer.']
 ])}}
 <p>Then ask for what you need:</p>
@@ -32,7 +32,7 @@
  ['macOS and Linux','curl -fsSL https://openken.org/install.sh | sh',''],
  ['Windows','irm https://openken.org/install.ps1 | iex','Run this in PowerShell.'],
  ['Homebrew','brew install variadic-sh/tap/openken',''],
- ['npm','npm install --global openken','Needs Node 22.13 or later. The others work without Node.']
+ ['npm','npm install --global @openken/cli','Needs Node 22.13 or later. The others work without Node.']
 ])}}
 <p>Then use it to search, read, cite, and download:</p>
 {{listed([
@@ -53,7 +53,7 @@
 {% set there=('OPENKEN_URL='~elsewhere~' ' if elsewhere) %}
 {{tabs('Sign in with',[
  ['Installed',there~'openken login',''],
- ['npx',there~'npx -y openken login','']
+ ['npx',there~'npx -y @openken/cli login','']
 ])}}
 <p>Your browser opens, and you choose what they can do:</p>
 <dl class="listed grants">{% for key,what in permissions %}<div><dt>{{key|capitalize}}</dt><dd>{{what}}</dd></div>{% endfor %}</dl>
@@ -63,8 +63,8 @@
 <h2>Tokens</h2>
 <p>On a server, or to give one agent less access, <a href="/settings#tokens">create a token</a> and pass it in:</p>
 {{tabs('Token for',[
- ['Claude Code','claude mcp add openken'~(' -e OPENKEN_URL='~elsewhere if elsewhere)~' -e OPENKEN_TOKEN=your-token -- npx -y openken mcp',''],
- ['Codex','codex mcp add openken'~(' --env OPENKEN_URL='~elsewhere if elsewhere)~' --env OPENKEN_TOKEN=your-token -- npx -y openken mcp',''],
+ ['Claude Code','claude mcp add openken'~(' -e OPENKEN_URL='~elsewhere if elsewhere)~' -e OPENKEN_TOKEN=your-token -- npx -y @openken/cli mcp',''],
+ ['Codex','codex mcp add openken'~(' --env OPENKEN_URL='~elsewhere if elsewhere)~' --env OPENKEN_TOKEN=your-token -- npx -y @openken/cli mcp',''],
  ['Terminal',('export OPENKEN_URL='~elsewhere~'\n' if elsewhere)~'export OPENKEN_TOKEN=your-token','']
 ])}}
 </section>

@@ -24,7 +24,7 @@ const platforms = [
 ]
 const description = 'Read, cite, and discuss OpenKen research papers from a terminal or AI agent'
 const repository = 'variadic-sh/openken'
-const { version, engines } = JSON.parse(await readFile('client/package.json', 'utf8'))
+const { name: packaged, version, engines } = JSON.parse(await readFile('client/package.json', 'utf8'))
 const chosen = process.argv[2] === 'all' ? platforms : process.argv.slice(2)
 for (const p of chosen) if (!platforms.includes(p)) throw Error('Unknown platform ' + p)
 
@@ -64,7 +64,7 @@ await writeFile(
   out + '/npm/package.json',
   JSON.stringify(
     {
-      name: 'openken',
+      name: packaged,
       version,
       description,
       homepage: 'https://openken.org',

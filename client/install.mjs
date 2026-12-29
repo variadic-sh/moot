@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
 import { readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import metadata from './package.json' with { type: 'json' }
 
 const releases = 'https://github.com/variadic-sh/openken/releases'
 const cellar = /\/Cellar\/openken\/[^/]+(?=\/bin\/openken$)/
@@ -14,7 +15,7 @@ export function installed(
   compiled = typeof OPENKEN_PROGRAM !== 'undefined',
 ) {
   if (compiled) return cellar.test(program) ? 'homebrew' : 'program'
-  return /[\\/]node_modules[\\/]openken[\\/][^\\/]+$/.test(script) ? 'npm' : 'checkout'
+  return /[\\/]node_modules[\\/]@openken[\\/]cli[\\/][^\\/]+$/.test(script) ? 'npm' : 'checkout'
 }
 
 // Every path here outlives an upgrade: never Homebrew's versioned folder, never one Node's own.
@@ -22,7 +23,7 @@ export function launch(kind, script, program = process.execPath, platform = proc
   if (kind === 'program') return { command: program, args: ['mcp'] }
   if (kind === 'homebrew') return { command: program.replace(cellar, ''), args: ['mcp'] }
   if (kind === 'checkout') return { command: 'node', args: [script, 'mcp'] }
-  const npx = ['npx', '-y', 'openken', 'mcp']
+  const npx = ['npx', '-y', metadata.name, 'mcp']
   // npx is a batch file on Windows, which only a shell can start.
   const [command, ...args] = platform === 'win32' ? ['cmd', '/c', ...npx] : npx
   return { command, args }

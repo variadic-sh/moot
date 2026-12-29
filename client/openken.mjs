@@ -223,7 +223,7 @@ async function main([name, ...argv]) {
     const { values } = parseArgs({ args: argv, options: { help: { type: 'boolean' } } })
     if (values.help) return console.log('openken update   /   install the newest version')
     const how = {
-      npm: 'Installed with npm. To update: npm install --global openken@latest',
+      npm: `Installed with npm. To update: npm install --global ${metadata.name}@latest`,
       homebrew: 'Installed with Homebrew. To update: brew upgrade openken',
       checkout: 'Running from a checkout. To update: git pull',
     }[installed(script)]

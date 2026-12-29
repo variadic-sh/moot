@@ -20,11 +20,11 @@ test('an agent is pointed at a command that outlives an upgrade', () => {
     const { command, args } = launch(installed(script, program, compiled), script, program, platform)
     return [command, ...args].join(' ')
   }
-  const cache = '/Users/me/.npm/_npx/1f/node_modules/openken/openken.mjs'
-  assert.equal(setup(cache, node, false), 'npx -y openken mcp')
+  const cache = '/Users/me/.npm/_npx/1f/node_modules/@openken/cli/openken.mjs'
+  assert.equal(setup(cache, node, false), 'npx -y @openken/cli mcp')
   assert.equal(
-    setup('C:\\npm\\node_modules\\openken\\openken.mjs', 'C:\\node.exe', false, 'win32'),
-    'cmd /c npx -y openken mcp',
+    setup('C:\\npm\\node_modules\\@openken\\cli\\openken.mjs', 'C:\\node.exe', false, 'win32'),
+    'cmd /c npx -y @openken/cli mcp',
   )
   assert.equal(setup('/src/client/openken.mjs', node, false), 'node /src/client/openken.mjs mcp')
   assert.equal(
