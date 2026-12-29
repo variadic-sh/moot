@@ -430,7 +430,7 @@ export async function look(url: string, apart: number, init?: RequestInit) {
   return res
 }
 // What it says, unless that is far too much.
-async function said(res: Response) {
+export async function said(res: Response) {
   const parts: Uint8Array[] = []
   let size = 0
   for await (const part of res.body ?? []) {

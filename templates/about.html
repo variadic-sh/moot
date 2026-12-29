@@ -30,17 +30,30 @@
 </section>
 <section id="citations">
 <h2>Citations</h2>
-<p>Select any passage, formula, or figure in a paper to get a link to exactly that. You can comment on it in the same place.</p>
+<p>A paper’s page shows what it cites and what cites it, on OpenKen and everywhere else. The rest of the world’s citations come from <a href="https://openalex.org">OpenAlex</a>.</p>
+<p>You can also point at one part of a paper. Select any passage, formula, or figure to get a link to exactly that, or to comment on it.</p>
 </section>
 <section id="reputation">
 <h2>Reputation</h2>
-<p>You earn reputation when other people vote for your papers and comments. Votes for a paper from elsewhere don’t count for anyone. Votes on one of your own can add or cost at most 3 points, so a single popular paper counts for little. The voter needs {% if orcid %}a verified ORCID iD or {% endif %}10 reputation of their own.</p>
-<p>If you have checked a paper, you can vouch for it. When a moderator reviews the paper and it holds up, you gain 2 points. If it is overturned, you lose 2.</p>
+<p>You earn reputation when other people find your work useful:</p>
+<dl class="listed">
+<div><dt>A vote for your paper or comment</dt><dd>1 to 3 points</dd></div>
+<div><dt>Someone cites your work in a paper of theirs</dt><dd>5 points</dd></div>
+<div><dt>A moderator’s review supports your paper</dt><dd>12 points</dd></div>
+<div><dt>A review supports a paper you vouched for</dt><dd>2 points</dd></div>
+</dl>
+<p>Votes against you cost points, and so does a review that overturns your paper.</p>
+<p>What your own vote is worth to an author depends on your reputation:</p>
+<dl class="listed grants">{% for l in levels %}<div><dt>{{l.name}}{% if l.from %}, from {{l.from|digits}}{% endif %}</dt><dd>{{['Nothing yet','1 point'][l.votes] or l.votes~' points'}}</dd></div>{% endfor %}</dl>
+{% if orcid %}<p>With a verified ORCID iD, you start as a Contributor.</p>{% endif %}
+<p>After the first 10 points on one paper, each vote for it earns less, so a single popular paper can’t make a reputation. One person’s votes count on up to {{most}} of your papers and comments, and their citations count once. Votes for papers from elsewhere don’t earn anyone reputation, and neither do followers.</p>
 </section>
 <section id="limits">
 <h2>Limits</h2>
 <p>How much you can publish grows with your reputation:</p>
 <dl class="listed grants">{% for who,papers,files in [['New account','10 papers in 30 days','500 MB of files']].concat([['With an ORCID iD','50 papers in 30 days','5 GB of files']] if orcid else []).concat([['Each point of reputation','1 more paper','50 MB more']]) %}<div><dt>{{who}}</dt><dd>{{papers}}, {{files}}</dd></div>{% endfor %}</dl>
+<p>A paper stops counting once a Contributor votes for it. One that was voted down counts twice.</p>
+<p>A paper from a new account starts low in Hot until a Contributor votes for it. New lists every paper.</p>
 <p class="caption">New editions of a paper don’t count as papers. A draft is deleted when nobody has changed it for 90 days.</p>
 </section>
 <section id="rules">

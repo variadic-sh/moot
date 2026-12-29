@@ -8,7 +8,7 @@
 <p>Your real name goes on every paper you publish. Everywhere else you are @{{g.user.handle}}.</p>
 <form method="post" class="inline"><input name="name" aria-label="Your full name" autocomplete="name" required maxlength="120" value="{{g.user.name or ''}}"><button>Save</button></form>
 {% if orcid or g.user.orcid %}<h2 id="orcid">ORCID iD</h2>
-{% if g.user.orcid %}<p>Verified as <a href="https://orcid.org/{{g.user.orcid}}">{{g.user.orcid}}</a>. It is on your profile and your papers.</p>
+{% if g.user.orcid %}<p>Verified as <a href="https://orcid.org/{{g.user.orcid}}">{{g.user.orcid}}</a>. It is on your profile and your papers. If you disconnect it, it can’t go on another account for 30 days.</p>
 <form method="post" action="/settings/orcid"><button class="quiet">Disconnect</button></form>
 {% else %}<p>An ORCID iD shows readers which researcher you are, and lets you publish more. <a href="/about#limits">About limits</a></p>
 <p><a class="button quiet" href="/orcid">Connect your ORCID iD</a></p>{% endif %}{% endif %}

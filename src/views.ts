@@ -9,6 +9,7 @@ import { nonce } from './db.ts'
 import { at, origin, page } from './names.ts'
 import { prose } from './tex.ts'
 import { imageType, isPdf, kinds, labels, link, pdfjs } from './paper.ts'
+import { level } from './reputation.ts'
 
 export type Env = {
   Variables: { member: Member | undefined; newcomer: string | undefined; unread: number | undefined }
@@ -17,7 +18,7 @@ export type Ctx = Context<Env>
 // Who runs this copy of the site. Its terms and privacy policy speak for them, so without a name it has neither.
 export const legal = () =>
   process.env.OPERATOR && process.env.CONTACT
-    ? { operator: process.env.OPERATOR, contact: process.env.CONTACT, changed: '2026-12-25' }
+    ? { operator: process.env.OPERATOR, contact: process.env.CONTACT, changed: '2026-12-29' }
     : null
 export const base = existsSync(new URL('./templates', import.meta.url))
   ? new URL('./', import.meta.url)
@@ -35,6 +36,7 @@ const marks = new Map(
 export const asset = (name: string) => `/static/${name}?v=${marks.get(name)}`
 export const kept = (name: string, mark?: string) => mark !== undefined && mark === marks.get(name)
 const copy = JSON.parse(readFileSync(new URL('copy.json', base), 'utf8'))
+export const skill = readFileSync(new URL('skills/openken/SKILL.md', base), 'utf8')
 const engine = new nunjucks.Environment(
   new nunjucks.FileSystemLoader(fileURLToPath(new URL('templates', base))),
   { autoescape: true },
@@ -104,6 +106,7 @@ export function view(c: Ctx, name: string, fields: Record<string, unknown> = {})
       page,
       origin,
       thread,
+      level,
       labels,
       reasons,
       asset,

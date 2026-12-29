@@ -9,7 +9,7 @@ import { check, clean, first, hash, rows, type DB } from './db.ts'
 // What each permission lets an agent do for the account that made the token.
 export const permissions = {
   comment: 'Comment on papers, and edit those comments',
-  vote: 'Vote, vouch for papers, and follow boards',
+  vote: 'Vote, vouch for papers, and follow boards and people',
   draft: 'Read your drafts, and upload new ones for you to check',
   publish: 'Publish papers under your name',
 }

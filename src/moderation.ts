@@ -2,14 +2,22 @@ import type { Hono } from 'hono'
 import type { Pool, PoolClient } from 'pg'
 import { member } from './accounts.ts'
 import { check, clean, first, integer, required, rows, tx, type DB } from './db.ts'
-import { activity, award, entry, reasons, type Fields, type Member } from './entries.ts'
+import {
+  activity,
+  award,
+  entry,
+  reasons,
+  settle,
+  settleCitations,
+  type Fields,
+  type Member,
+} from './entries.ts'
 import { fields } from './forum.ts'
 import { often } from './limits.ts'
 import { mail, mailing } from './mail.ts'
 import { at, called, outside } from './names.ts'
 import { forget, type Manifest } from './paper.ts'
 import { recorded, taken } from './records.ts'
-import { interest } from './reputation.ts'
 import { view, type Ctx, type Env } from './views.ts'
 
 type Reason = keyof typeof reasons
@@ -18,6 +26,12 @@ const reasoned = (value: unknown) => {
   return value as Reason
 }
 const site = () => new URL(process.env.BETTER_AUTH_URL!).origin
+
+// What something earned goes when it does, along with what citing it or being cited by it did, and comes back with it.
+const earnings = async (db: PoolClient, id: number) => [
+  ...(await settle(db, id)),
+  ...(await settleCitations(db, id)),
+]
 
 // Takes something out of every page at once. What it said is erased later, or now when it must not be kept.
 export async function remove(
@@ -33,7 +47,7 @@ export async function remove(
 ) {
   const { reason, note = '', strike = 'none', now = false } = input
   const post = await tx(pool, async (db) => {
-    const post = await required(db, 'SELECT * FROM entries WHERE id=$1 FOR UPDATE', id)
+    const post = await required(db, 'SELECT * FROM entries WHERE id=$1 FOR NO KEY UPDATE', id)
     check(
       reason === 'author' ? post.author === by.id && post.root : by.moderator && !by.agent,
       reason === 'author' ? 'You can delete your own comments.' : 'Moderator required.',
@@ -45,9 +59,13 @@ export async function remove(
       [id, reason === 'author' ? null : by.id, reason, note, now ? 0 : 30],
     )
     check(made.rowCount, 'This is removed already.', 409)
-    if (post.root) await db.query('UPDATE entries SET replies=replies-1 WHERE id=$1', [post.root])
+    if (post.root)
+      await db.query('UPDATE entries SET replies=replies-1,talk=talk-$2 WHERE id=$1', [
+        post.root,
+        post.talk,
+      ])
     const event = await activity(db, id, post.rev, by, 'removal', { reason })
-    if (interest(post.credit)) await award(db, event, post.author, -interest(post.credit))
+    await award(db, event, await earnings(db, id))
     check(strike === 'none' || post.author, 'Nobody here published this paper.')
     await db.query('UPDATE reports SET closed=now() WHERE entry=$1 AND closed IS NULL', [id])
     if (strike !== 'none')
@@ -118,16 +136,16 @@ export async function erase(db: PoolClient, id: number) {
 }
 // Puts back what was removed by mistake, while there is still something to put back.
 async function restore(db: PoolClient, by: Member, id: number) {
+  const post = await required(db, 'SELECT rev,root,talk FROM entries WHERE id=$1 FOR NO KEY UPDATE', id)
   const { rowCount } = await db.query('DELETE FROM removals WHERE entry=$1 AND erased IS NULL', [id])
   if (!rowCount) return false
-  const post = await required(
-    db,
-    'SELECT author,rev,root,credit FROM entries WHERE id=$1 FOR UPDATE',
-    id,
-  )
-  if (post.root) await db.query('UPDATE entries SET replies=replies+1 WHERE id=$1', [post.root])
+  if (post.root)
+    await db.query('UPDATE entries SET replies=replies+1,talk=talk+$2 WHERE id=$1', [
+      post.root,
+      post.talk,
+    ])
   const event = await activity(db, id, post.rev, by, 'removal', { reason: null })
-  if (interest(post.credit)) await award(db, event, post.author, interest(post.credit))
+  await award(db, event, await earnings(db, id))
   return true
 }
 export async function report(db: DB, user: Member, id: number, input: Fields) {

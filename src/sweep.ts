@@ -3,7 +3,7 @@ import { backup } from './backup.ts'
 import { deleteFiles } from './blobs.ts'
 import { rows, tx } from './db.ts'
 import { erase } from './moderation.ts'
-import { dropDraft } from './paper.ts'
+import { dropDraft, nameCitations } from './paper.ts'
 import { forget } from './records.ts'
 import { day, harvest, later } from './sources.ts'
 
@@ -41,6 +41,10 @@ export async function sweep(pool: Pool) {
     await db.query('DELETE FROM "user" WHERE id=ANY($1)', [ids])
   })
   await pool.query('DELETE FROM rates WHERE until<now()')
+  await pool.query('DELETE FROM rested WHERE until<now()')
+  // A paper's citations are asked for again after a month, when anyone opens it.
+  await pool.query("DELETE FROM connections WHERE asked<now()-interval '60 days'")
+  await nameCitations(pool)
   // What is erased here is gone from the backups 35 days later.
   const old = await rows(pool, "SELECT name FROM backups WHERE created<now()-interval '35 days'")
   await deleteFiles(old.map((b) => b.name))

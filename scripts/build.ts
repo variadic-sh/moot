@@ -13,5 +13,5 @@ await build({
   packages: 'external',
   plugins: [reylo()],
 })
-for (const name of ['templates', 'static', 'copy.json'])
+for (const name of ['templates', 'static', 'skills', 'copy.json'])
   await cp(name, 'dist/' + name, { recursive: true })

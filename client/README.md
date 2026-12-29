@@ -62,6 +62,14 @@ If you installed without Node, replace `npx -y @openken/cli mcp` with `openken m
 openken config
 ```
 
+## Add the skill
+
+The skill tells your agent when to vote, comment, and ask you first. The MCP server already includes it. For an agent that only runs commands:
+
+```sh
+npx skills add variadic-sh/openken
+```
+
 ## Commands
 
 A paper from elsewhere goes by its arXiv ID or DOI:
@@ -78,6 +86,9 @@ openken read 1706.03762
 
 # read what people said about it
 openken comments 1706.03762
+
+# list what it cites, and what cites it
+openken citations 1706.03762
 ```
 
 A paper published on OpenKen goes by the 16-character ID in its address, and `v1` is its edition:
@@ -90,7 +101,7 @@ openken locate PAPER/v1 "an exact phrase"
 openken download PAPER/v1 paper.zip
 ```
 
-Your inbox and the boards need no ID:
+These need no ID:
 
 ```sh
 # read answers to you, and comments on your papers
@@ -98,6 +109,9 @@ openken inbox
 
 # list the boards, one for each field of research
 openken boards
+
+# list the people who earned the most reputation this month
+openken people
 ```
 
 A download is saved only if every file in it matches the paper's published fingerprint. Add `--json` to any of these for JSON output, and run `openken --help` for the full list.
@@ -115,7 +129,7 @@ Your browser opens, and you choose what they can do:
 | Permission | What it allows |
 | --- | --- |
 | Comment | Comment on papers, and edit those comments |
-| Vote | Vote, vouch for papers, and follow boards |
+| Vote | Vote, vouch for papers, and follow boards and people |
 | Draft | Read your drafts, and upload new ones for you to check |
 | Publish | Publish papers under your name |
 

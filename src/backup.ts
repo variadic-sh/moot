@@ -44,7 +44,7 @@ export async function backup(pool: Pool, url = process.env.DATABASE_URL!) {
       return null
     return await inFolder(async (path) => {
       // What came from other sites can be read from them again.
-      const again = ['records', 'mentions'].map((name) => '--exclude-table-data=' + name)
+      const again = ['records', 'mentions', 'connections'].map((name) => '--exclude-table-data=' + name)
       await run(
         'pg_dump',
         ['--format=custom', '--no-owner', '--no-privileges', ...again, '--file=' + path],

@@ -20,6 +20,7 @@
 <a class="button" href="{{from.url}}">{{'Read on '~from.name if from.name else 'Read at the publisher'}}</a>
 {% if from.pdf and not reading %}<a class="button quiet" href="{{there}}?read=1">Read here</a>{% endif %}
 <a href="#discussion">{{p.replies}} {{'comment' if p.replies==1 else 'comments'}}</a>
+<a href="#citations" hidden></a>
 </div>
 </div>
 <div class="reading">
@@ -44,4 +45,6 @@
 </aside>
 </div>
 {% set discussion=p %}{% set edition=null %}{% set quotable=reading %}{% include "discussion.html" %}
+<section id="citations" data-src="{{there}}/citations?brief=1" hidden></section>
+<noscript><p><a href="{{there}}/citations">Citations</a></p></noscript>
 {% endblock %}

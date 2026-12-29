@@ -66,7 +66,7 @@ node client/openken.mjs login
 You allow it on the site, and choose what the token can do:
 
 - `comment`: comment on papers, and edit those comments.
-- `vote`: vote, vouch for papers, and follow boards.
+- `vote`: vote, vouch for papers, and follow boards and people.
 - `draft`: read and upload private drafts. The CLI uploads files, while MCP takes inline text only.
 - `publish`: publish the owner's drafts under their name.
 
@@ -123,7 +123,8 @@ A paper is the only thing anyone publishes. It keeps one discussion through all 
 
 - Boards: each is a field of research, and a paper goes on one to five. Anyone signed in can suggest one. It opens when three more people back it than oppose it, or when a moderator opens it. Backing one takes some reputation.
 - Co-authors: the account that first published a paper invites them by handle. Once they accept, they can publish its next edition and withdraw one. Only the first account earns reputation from it.
-- Votes: they carry over to a new edition. Votes on one paper or comment change its author's reputation by at most 3 either way. Only a voter with an ORCID iD or 10 reputation changes it, and only for five works by the same author.
+- Votes: they carry over to a new edition. A vote is worth 1 point to the author from someone with an ORCID iD or 10 reputation, 2 from 100, and 3 from 1,000. Anyone else's is worth nothing. After the first 10 points on one paper or comment, each doubling adds 5. One person's votes count on up to four works by the same author.
+- Citations: a paper here that cites someone else's earns them 5, once for each person who cites them.
 - Vouches: they are for one edition, and gain or lose 2 when a moderator reviews it.
 - Reviews: a paper that is supported earns 12, and one that is overturned loses 24 and whatever its votes earned. For a comment it is 4 either way.
 

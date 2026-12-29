@@ -16,6 +16,7 @@ import { migrate } from '../../scripts/migrate.ts'
 import { review } from '../../src/entries.ts'
 import { keep } from '../../src/records.ts'
 import { connect, verify } from '../archive.mjs'
+import skill from '../skill.mjs'
 import { unzipSync, zipSync } from 'fflate'
 
 const bin = fileURLToPath(new URL('../openken.mjs', import.meta.url))
@@ -30,6 +31,15 @@ test('origins are explicit for account operations, never tool arguments', async 
     }),
     /Run openken login first/,
   )
+})
+
+test('the skill says what the MCP server tells an agent, and fits where a client cuts it off', async () => {
+  const [, front, body] = (
+    await readFile(new URL('../../skills/openken/SKILL.md', import.meta.url), 'utf8')
+  ).split(/^---$/m)
+  assert.match(front, /^\nname: openken\ndescription: .{50,1000}\n$/)
+  assert.equal(body.trim(), skill)
+  assert(skill.length < 1700)
 })
 
 test('terminal and MCP clients use the same papers, permissions, passages, and comments', async (t) => {
@@ -237,7 +247,7 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   await pool.query(`UPDATE tokens SET revoked=now() WHERE name='Laptop'`)
   const cut = await start(null, home)
   assert.deepEqual(added(cut), [])
-  assert.match(cut.about, /You can only read[^]*was revoked[^]*openken login/)
+  assert.match(cut.about, /you can only read[^]*was revoked[^]*openken login/)
   await assert.rejects(run('me'), /was revoked. Run openken login again/)
   assert.match(await run('logout'), /Signed out @/)
   await assert.rejects(stat(kept), /ENOENT/)
@@ -257,12 +267,22 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   assert.equal((await talker.run('vote', { target: String(first.id), value: 1 })).isError, true)
   assert.equal((await talker.call('vouch', { edition, value: 1 })).backers, 1)
   assert.equal((await cli(reader.token, 'follow', 'physics', 'on')).following, true)
+  const writing = '@' + author.member.handle
+  assert.deepEqual(await talker.call('follow', { target: writing, state: 'on' }), {
+    following: true,
+    followers: 1,
+  })
+  assert.equal((await guest.call('person', { handle: writing })).followers, 1)
+  assert.deepEqual((await guest.call('citations', { paper: edition })).cites, { count: 0, papers: [] })
+  assert.deepEqual(await cli(null, 'people', '--period', 'all'), { people: [], next: null })
   const plain = async (...args) =>
     (await exec(process.execPath, [bin, ...args], { env: env(reader.token) })).stdout.trim()
   assert.equal(await plain('vote', paper, '1'), '1 point. You voted for it.')
-  assert.equal(await plain('follow', 'physics', 'off'), 'You don’t follow this board.')
+  assert.equal(await plain('follow', 'physics', 'off'), 'You don’t follow it.')
+  assert.equal(await plain('people'), 'Nobody yet.')
+  assert.equal(await plain('citations', edition), 'Cites 0\n\nCited by 0')
   assert.match(await plain('vote', '--help'), /<target> <1\|0\|-1>/)
-  assert.match(await plain('follow', '--help'), /<board> <on\|off>/)
+  assert.match(await plain('follow', '--help'), /<target> <on\|off>/)
   assert.match(await plain('update', '--help'), /^Install the newest version.\nopenken update$/)
   assert((await cli(null, 'boards')).boards.some((b) => b.slug === 'physics' && b.papers > 0))
   assert((await guest.call('events', { board: 'physics' })).after > 0)

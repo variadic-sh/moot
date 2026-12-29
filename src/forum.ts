@@ -19,6 +19,8 @@ import { often } from './limits.ts'
 import { asked, everywhere, listing } from './listing.ts'
 import { at } from './names.ts'
 import type { FileInfo } from './paper.ts'
+import { followed as companions, followPerson, profile, ranking } from './people.ts'
+import { level, levels, most, progress } from './reputation.ts'
 import { legal, view, url, type Env, type Ctx } from './views.ts'
 import { integer, first, required, rows, check } from './db.ts'
 
@@ -85,7 +87,12 @@ export function forum(app: Hono<Env>, pool: Pool) {
     ['/about', 'about'],
   ])
     app.get(path, (c) =>
-      view(c, name, { permissions, elsewhere: origin === 'https://openken.org' ? '' : origin }),
+      view(c, name, {
+        permissions,
+        levels,
+        most,
+        elsewhere: origin === 'https://openken.org' ? '' : origin,
+      }),
     )
 
   for (const name of ['terms', 'privacy'])
@@ -139,6 +146,55 @@ export function forum(app: Hono<Env>, pool: Pool) {
     const result = await follow(pool, user.id, c.req.param('slug'), state)
     return answered(c) ? c.json(result) : c.redirect('/boards/' + c.req.param('slug'), 303)
   })
+  app.on('POST', ['/people/:handle/follow', '/api/people/:handle/follow'], async (c) => {
+    const user = isApi(c) ? await agent(c, pool, 'vote') : member(c),
+      data = await fields(c),
+      handle = c.req.param('handle')
+    await often(pool, user, 'vote')
+    const result = await followPerson(
+      pool,
+      user.id,
+      handle,
+      isApi(c) ? data.following : data.state === '1',
+    )
+    return answered(c) ? c.json(result) : c.redirect('/people/' + handle, 303)
+  })
+  // Everyone by what their work earned, for a month or for good, on one board or on all of them.
+  app.on('GET', ['/people', '/api/people'], async (c) => {
+    const args = c.req.query(),
+      all = await boards(pool),
+      board = all.find((b) => b.opened && b.slug === args.board)
+    check(
+      board || !args.board,
+      'There is no board called ' + args.board + '. See /boards for the list.',
+      404,
+    )
+    const { people, next } = await ranking(pool, {
+      period: args.period || 'month',
+      board: board?.id,
+      before: args.before,
+      uid: viewer(c),
+    })
+    if (isApi(c))
+      return c.json({
+        people: people.map(({ place, handle, name, orcid, reputation, earned, followers }) => ({
+          place,
+          handle,
+          name,
+          orcid,
+          reputation,
+          earned,
+          followers,
+        })),
+        next,
+      })
+    return view(c, 'people', {
+      people,
+      board,
+      groups: grouped(all),
+      more_url: next ? url('/people', { ...args, before: next }) : null,
+    })
+  })
 
   app.on('GET', ['/', '/papers', '/boards/:slug', '/people/:handle'], async (c) => {
     const uid = viewer(c),
@@ -148,13 +204,8 @@ export function forum(app: Hono<Env>, pool: Pool) {
     if (args.following === '1') member(c)
     const board = slug && all.find((b) => b.slug === slug && b.opened)
     check(board || !slug, 'There is no board at this address.', 404)
-    const person = c.req.param('handle')
-      ? await required(
-          pool,
-          'SELECT id,handle,name,reputation,orcid FROM members WHERE lower(handle)=lower($1)',
-          c.req.param('handle'),
-        )
-      : null
+    const handle = c.req.param('handle'),
+      person = handle ? await profile(pool, handle, uid) : null
     // A search for a paper's own ID, or a link to it, goes to the paper.
     const named = asked(args.q)
     if (named) return c.redirect(at(named), 302)
@@ -172,11 +223,20 @@ export function forum(app: Hono<Env>, pool: Pool) {
       person && uid === person.id
         ? await rows(
             pool,
-            `SELECT k.delta,a.rev,f.id,f.root,f.paper,CASE WHEN f.hidden IS NULL THEN coalesce(f.thread_title,f.title) ELSE 'Removed' END AS title FROM reputation_log k
+            `SELECT k.delta,a.kind,a.rev,f.id,f.root,f.paper,CASE WHEN f.hidden IS NULL THEN coalesce(f.thread_title,f.title) ELSE 'Removed' END AS title FROM reputation_log k
     JOIN activity a ON k.event=a.id JOIN feed f ON f.id=a.entry WHERE k.account=$1 ORDER BY k.event DESC LIMIT 15`,
             uid,
           )
         : []
+    // Where someone stands this month, if they are among the first hundred.
+    const rank =
+      person &&
+      (await ranking(pool, { period: 'month' }, 100)).people.find((p) => p.id === person.id)?.place
+    // Whoever did best this month, or since the start while the month has nobody.
+    const best = async (period: string) =>
+      person ? [] : (await ranking(pool, { period, board: board ? board.id : 0 }, 5)).people
+    const month = await best('month'),
+      leaders = month.length ? month : await best('all')
     // Beside the feed: the boards someone follows, or else the ones with the most papers.
     const followed = all.filter((b) => b.following)
     const size = (b: Board) => b.papers + b.records
@@ -186,6 +246,11 @@ export function forum(app: Hono<Env>, pool: Pool) {
       items,
       person,
       board,
+      progress: person && progress(person),
+      rank,
+      leaders,
+      monthly: !!month.length,
+      companions: args.following === '1' ? await companions(pool, uid) : [],
       ledger,
       recent,
       groups: grouped(all),
@@ -196,15 +261,18 @@ export function forum(app: Hono<Env>, pool: Pool) {
     })
   })
   app.get('/api/people/:handle', async (c) => {
-    const person = await required(
-      pool,
-      `SELECT handle,name,orcid,reputation,(SELECT count(*)::int FROM entries e WHERE e.id IN (SELECT works(m.id)) AND root IS NULL
-  AND NOT EXISTS(SELECT FROM removals WHERE entry=e.id)) AS papers,(SELECT count(*)::int FROM entries e WHERE e.author=m.id
-  AND root IS NOT NULL AND NOT EXISTS(SELECT FROM removals WHERE entry IN (e.id,e.root))) AS comments
- FROM members m WHERE lower(handle)=lower($1)`,
-      c.req.param('handle'),
-    )
-    return c.json(person)
+    const p = await profile(pool, c.req.param('handle'))
+    const { handle, name, orcid, reputation, papers, comments, followers } = p
+    return c.json({
+      handle,
+      name,
+      orcid,
+      reputation,
+      level: level({ orcid, moderator: p.moderator, reputation }).name,
+      papers,
+      comments,
+      followers,
+    })
   })
   for (const path of ['/board', '/archive'])
     app.get(path, (c) => c.redirect(url('/papers', c.req.query()), 301))

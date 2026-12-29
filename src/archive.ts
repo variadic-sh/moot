@@ -5,6 +5,7 @@ import { agent } from './tokens.ts'
 import { check, clean, first, integer, nonce, required, rows, tx } from './db.ts'
 import { boards, chosen, grouped } from './boards.ts'
 import { coauthors } from './coauthors.ts'
+import { citations } from './citations.ts'
 import { compare, words } from './compare.ts'
 import { activity, comments, feed, paperEntry, remarked, review, vote, vouch } from './entries.ts'
 import { answered, choice, fields, history, isApi } from './forum.ts'
@@ -78,6 +79,11 @@ export function archive(app: Hono<Env>, pool: Pool) {
   const paper = '/papers/:pid{[a-f0-9]{16}}/:version{v[0-9]+}'
   const record = (c: Ctx) =>
     edition(pool, c.req.param('pid')!, integer(c.req.param('version')?.slice(1)))
+  // The edition an address names, or the last one.
+  const newest = async (c: Ctx) =>
+    c.req.param('version')
+      ? record(c)
+      : edition(pool, c.req.param('pid')!, await latest(pool, c.req.param('pid')!))
   const owned = (c: Ctx) =>
     required(pool, 'SELECT * FROM drafts WHERE id=$1 AND owner=$2', c.req.param('id'), member(c).id)
   // The edition, draft or preview an address names.
@@ -218,9 +224,7 @@ export function archive(app: Hono<Env>, pool: Pool) {
   })
   // The API's address for a paper is its newest edition.
   app.on('GET', [paper, '/api' + paper, '/api/papers/:pid{[a-f0-9]{16}}'], async (c) => {
-    const row = c.req.param('version')
-        ? await record(c)
-        : await edition(pool, c.req.param('pid')!, await latest(pool, c.req.param('pid')!)),
+    const row = await newest(c),
       m = unpack(row)
     const uid = c.get('member')?.id ?? 0
     const discussion = await paperEntry(pool, m.paper, uid)
@@ -249,12 +253,6 @@ export function archive(app: Hono<Env>, pool: Pool) {
         editions: versions.map((v) => ({ version: v.number, published: v.created, digest: v.digest })),
         text: await content(pool, m, 'entry'),
       })
-    const incoming = await rows(
-      pool,
-      `SELECT e.manifest,e.digest FROM citations x JOIN editions e ON x.edition=e.id JOIN entries t ON t.paper=e.paper
- WHERE target=$1 AND NOT EXISTS(SELECT FROM removals WHERE entry=t.id) ORDER BY e.id DESC LIMIT 100`,
-      link(m),
-    )
     const page = await comments(pool, discussion.id, integer(c.req.query('after') || 0), uid)
     const publisher = await required(
       pool,
@@ -279,11 +277,30 @@ export function archive(app: Hono<Env>, pool: Pool) {
         (p) => p.id !== publisher.id,
       ),
       invitation_open: invited.some((p) => p.id === uid && !p.joined && !p.declined),
-      incoming: incoming.map(unpack),
       original: original(m),
       reader: await reading(pool, m, link(m)),
     })
   })
+  app.on(
+    'GET',
+    [paper + '/citations', '/api' + paper + '/citations', '/api/papers/:pid{[a-f0-9]{16}}/citations'],
+    async (c) => {
+      const row = await newest(c),
+        m = unpack(row)
+      return citations(
+        c,
+        pool,
+        {
+          key: m.paper + '/v' + m.version,
+          paper: m.paper,
+          created: new Date(row.created!),
+          references: m.references,
+        },
+        { title: m.title, at: link(m) },
+        isApi(c),
+      )
+    },
+  )
   app.get(paper + '/changes', async (c) => {
     const m = unpack(await record(c)),
       since = integer(c.req.query('since') || m.version - 1)
@@ -331,7 +348,11 @@ export function archive(app: Hono<Env>, pool: Pool) {
       reason = clean((await fields(c)).reason, 1000)
     check((await paperEntry(pool, row.paper!, user.id)).mine, 'Not the author.', 403)
     await tx(pool, async (db) => {
-      const post = await required(db, 'SELECT id,rev FROM entries WHERE paper=$1 FOR UPDATE', row.paper)
+      const post = await required(
+        db,
+        'SELECT id,rev FROM entries WHERE paper=$1 FOR NO KEY UPDATE',
+        row.paper,
+      )
       check(post.rev === row.number, 'Choose the latest edition.', 409)
       const { rowCount } = await db.query(
         'INSERT INTO withdrawals(entry,rev,reason) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',

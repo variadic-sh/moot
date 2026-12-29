@@ -9,7 +9,7 @@ on:
         value: ${{ jobs.build.outputs.version }}
   push:
     branches: [main]
-    paths: &paths [client/**, static/install.*, scripts/client.ts, .github/scripts/**, .github/workflows/client.yml]
+    paths: &paths [client/**, skills/**, static/install.*, scripts/client.ts, .github/scripts/**, .github/workflows/client.yml]
   pull_request:
     paths: *paths
 

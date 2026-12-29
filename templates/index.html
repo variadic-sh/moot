@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "ui.html" import preview,follow,said,recent as remark,icon with context %}
+{% from "ui.html" import preview,follow,said,recent as remark,icon,place with context %}
 {% set query=request.args.q or '' %}
 {% set home='/boards/'~board.slug if board else '/papers' %}
 {% set beyond=url('/papers',{q:query,everywhere:1}) %}
@@ -19,25 +19,36 @@
 <div class="headline">
 {% if front %}<h2>{{title}}</h2>{% else %}<h1>{{title}}</h1>{% endif %}
 {% if board %}{{follow(board)}}{% endif %}
-{% if person %}{% if person.name %}<span class="at">@{{person.handle}}</span>{% endif %}{% if person.orcid %}<a class="orcid" href="https://orcid.org/{{person.orcid}}">ORCID {{person.orcid}}</a>{% endif %}<span class="score">{{person.reputation}} reputation</span>
+{% if person %}{% if person.name %}<span class="at">@{{person.handle}}</span>{% endif %}<span class="chips"><span class="kind">{{progress.name}}</span>{% if rank %}<a class="kind{{' first' if rank==1}}" href="/people">No. {{rank}} this month</a>{% endif %}</span>{% if person.orcid %}<a class="orcid" href="https://orcid.org/{{person.orcid}}">ORCID {{person.orcid}}</a>{% endif %}{% if person.id!=uid %}{{follow({at:'/people/'~person.handle,name:'@'~person.handle,following:person.following})}}{% endif %}
 {% elif not wide %}<div class="sort">
-{% for name,v in [['Best match',''],['New','new'],['Top','top']] if query else [['Hot',''],['New','new'],['Top','top']] %}<a href="{{url(home,{q:query,sort:v,following:request.args.following})}}"{% if v==(request.args.sort or '') %} aria-current="page"{% endif %}>{{name}}</a>
+{% for name,v in [['Best match',''],['New','new'],['Top','top']] if query else [['Hot',''],['New','new'],['Top','top']] %}<a href="{{url(request.path,{q:query,sort:v,following:request.args.following})}}"{% if v==(request.args.sort or '') %} aria-current="page"{% endif %}>{{name}}</a>
 {% endfor %}</div>{% endif %}
 </div>
+{% if person %}<dl class="facts">{% for n,one,many in [[person.reputation,'Reputation','Reputation'],[person.papers,'Paper','Papers'],[person.comments,'Comment','Comments'],[person.followers,'Follower','Followers']] %}<div><dt>{{one if n==1 else many}}</dt><dd{% if loop.last %} class="followers"{% endif %}>{{n|digits}}</dd></div>{% endfor %}</dl>{% endif %}
 {% if query %}<p class="found">{{'From arXiv and Crossref, for' if wide else 'Results for'}} “{{query}}” <a href="{{home}}">Clear</a></p>{% endif %}
-{% if not person and not board %}<select class="mobile-filters" id="boards" aria-label="Boards">
+{% if not person and not board %}<select class="mobile-filters" data-go aria-label="Boards">
 <option value="/papers">All boards</option>
 {% for g in groups %}<optgroup label="{{g.field}}">{% for b in g.boards %}<option value="/boards/{{b.slug}}">{{b.name}}</option>{% endfor %}</optgroup>{% endfor %}
 </select>{% endif %}
 {% for p in items %}{% if p.root %}{{said(p)}}{% else %}{{preview(p,board.slug if board else '')}}{% endif %}
 {% else %}<div class="empty"><h2>{{'No results' if query else ('Nothing here yet' if person else 'No papers yet')}}</h2>
-{% if query and not wide and not board %}<a class="button quiet" href="{{beyond}}" rel="nofollow">Search all of arXiv and Crossref</a>{% elif query %}<a href="{{home}}">Clear the search</a>{% elif request.args.following %}<a href="/boards">Choose boards to follow</a>{% elif not person %}<a href="{{url('/new',{board:board.slug if board})}}">Publish the first one</a>{% endif %}</div>{% endfor %}
+{% if query and not wide and not board %}<a class="button quiet" href="{{beyond}}" rel="nofollow">Search all of arXiv and Crossref</a>{% elif query %}<a href="{{home}}">Clear the search</a>{% elif request.args.following %}<p>Follow <a href="/boards">boards</a> and <a href="/people">people</a> to see their papers here.</p>{% elif not person %}<a href="{{url('/new',{board:board.slug if board})}}">Publish the first one</a>{% endif %}</div>{% endfor %}
 {% if more_url %}<a class="older" href="{{more_url}}">More {{icon('down')}}</a>{% endif %}
 {% if query and items|length and not wide and not board and not person %}<p class="beyond">Not what you were looking for? <a href="{{beyond}}" rel="nofollow">Search all of arXiv and Crossref</a></p>{% endif %}
 </section>
 <aside class="rail">
 {% if person and uid==person.id %}<section><h3>My reputation</h3>
-{% for event in ledger %}<a class="award" href="{{address(event)}}"><b>{{event.delta|signed}}</b><span>{{event.title|tex}}</span></a>{% else %}<p class="muted">No votes yet.</p>{% endfor %}
+{% if progress.next %}<div class="climb"><div><b>{{progress.name}}</b><span>{{progress.next.name}} at {{progress.next.from|digits}}</span></div>
+<progress max="1" value="{{progress.next.part}}" aria-label="{{progress.next.left}} more to {{progress.next.name}}"></progress>
+<p class="caption">{{progress.next.left|digits}} to go. {{'Then your votes start to count for authors.' if progress.next.votes==1 else 'Then each of your votes is worth '~progress.next.votes~' points.'}} <a href="/about#reputation">How it works</a></p></div>{% endif %}
+{% for event in ledger %}<a class="award" href="{{address(event)}}"><b>{{event.delta|signed}}</b><span>{{'Cited in ' if event.kind=='paper'}}{{event.title|tex}}</span></a>{% endfor %}
+</section>{% endif %}
+{% if leaders|length %}<section class="leaders"><h3>{{'Top this month' if monthly else 'Top people'}}{{' in '~board.name if board}}</h3>
+{% for p in leaders %}<a href="/people/{{p.handle}}">{{place(p.place)}}<span>{{p.name or '@'~p.handle}}</span><small>{{p.earned|signed if monthly else (p.earned|digits)}}</small></a>
+{% endfor %}<a href="{{url('/people',{period:'' if monthly else 'all',board:board.slug if board})}}" class="onward">Everyone</a>
+</section>{% endif %}
+{% if companions|length %}<section class="topics"><h3>People you follow</h3>
+{% for p in companions %}<div class="topic-line"><a href="/people/{{p.handle}}">{{p.name or '@'~p.handle}}</a><small>{{p.reputation|digits}}</small></div>{% endfor %}
 </section>{% endif %}
 {% if not person %}<section class="topics">
 <h3>{{'Boards you follow' if following else 'Boards'}}</h3>

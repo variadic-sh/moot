@@ -11,7 +11,7 @@ import { agent, held, issue, permissions, revoke } from './tokens.ts'
 import { answer, collect, spelled, start, waiting } from './logins.ts'
 import { allowance, limit, often, welcome } from './limits.ts'
 import { standing } from './moderation.ts'
-import { prove, proven } from './orcid.ts'
+import { disconnect, prove, proven } from './orcid.ts'
 import { inbox, type Member } from './entries.ts'
 
 export function member(c: Ctx) {
@@ -46,6 +46,7 @@ const exported = `SELECT jsonb_build_object(
  'reputation',(SELECT coalesce(jsonb_agg(jsonb_build_object('change',k.delta,'when',a.created) ORDER BY k.event),'[]')
   FROM reputation_log k JOIN activity a ON a.id=k.event WHERE k.account=$1),
  'following',(SELECT coalesce(jsonb_agg(b.slug ORDER BY b.slug),'[]') FROM subscriptions s JOIN boards b ON b.id=s.board WHERE s.account=$1),
+ 'following people',(SELECT coalesce(jsonb_agg(m.handle ORDER BY m.handle),'[]') FROM follows f JOIN members m ON m.id=f.followed WHERE f.follower=$1),
  'tokens',(SELECT coalesce(jsonb_agg(jsonb_build_object('name',name,'permissions',permissions,'created',created,'expires',expires,
   'used',used,'revoked',revoked) ORDER BY id),'[]') FROM tokens WHERE account=$1),
  'reports',(SELECT coalesce(jsonb_agg(jsonb_build_object('reason',reason,'detail',detail,'sent',created) ORDER BY id),'[]')
@@ -61,10 +62,12 @@ export async function close(pool: Pool, id: number) {
     const { auth_id } = await required(db, 'SELECT auth_id FROM members WHERE id=$1 FOR UPDATE', id)
     await db.query('UPDATE tokens SET revoked=now() WHERE account=$1 AND revoked IS NULL', [id])
     await db.query('DELETE FROM subscriptions WHERE account=$1', [id])
+    await db.query('DELETE FROM follows WHERE follower=$1 OR followed=$1', [id])
     await db.query('DELETE FROM logins WHERE account=$1', [id])
     await db.query('DELETE FROM coauthors WHERE member=$1 AND joined IS NULL', [id])
+    await disconnect(db, id)
     await db.query(
-      "UPDATE members SET auth_id=NULL,handle='closed-'||id,name=NULL,orcid=NULL,moderator=false WHERE id=$1",
+      "UPDATE members SET auth_id=NULL,handle='closed-'||id,name=NULL,moderator=false WHERE id=$1",
       [id],
     )
     await db.query('DELETE FROM verification WHERE identifier LIKE $1 OR value=$2', [

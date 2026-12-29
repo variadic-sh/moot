@@ -8,6 +8,7 @@ import { here, insertEntry, list, once, revise, wrote } from './entries.ts'
 import { opened } from './boards.ts'
 import { bucketEnabled, deleteFiles, edge, getBlob, putBlob } from './blobs.ts'
 import { allowance, room } from './limits.ts'
+import { meant } from './names.ts'
 import { taken } from './records.ts'
 import { picture, render, type Picture } from './reading.ts'
 import { escape } from './tex.ts'
@@ -306,6 +307,25 @@ const identifiers: [RegExp, (found: string) => { target: string; label: string }
     },
   ],
 ]
+// The paper here that a reference is to, by its own ID or by the name it has elsewhere.
+export const cited = (target: string) => (local.test(target) ? target.split('/')[2] : meant(target))
+// Works that out for the references saved before it was kept with them.
+export async function nameCitations(pool: Pool) {
+  const unnamed = await rows(pool, 'SELECT DISTINCT target FROM citations WHERE paper IS NULL')
+  const found = unnamed.flatMap(({ target }) => {
+    const paper = cited(target)
+    return paper ? [{ target, paper }] : []
+  })
+  if (!found.length) return
+  await tx(pool, async (db) => {
+    await db.query("SELECT set_config('openken.erasing','on',true)")
+    await db.query(
+      `UPDATE citations c SET paper=n.paper FROM unnest($1::text[],$2::text[]) AS n(target,paper)
+ WHERE c.target=n.target AND c.paper IS NULL`,
+      [found.map((f) => f.target), found.map((f) => f.paper)],
+    )
+  })
+}
 export function references(input: string) {
   return (
     input
@@ -560,7 +580,8 @@ export async function publish(pool: Pool, user: Member, id: string, digest: unkn
       m.paper,
     )
     const thread =
-      previous && (await required(db, 'SELECT id,rev FROM entries WHERE paper=$1 FOR UPDATE', m.paper))
+      previous &&
+      (await required(db, 'SELECT id,rev FROM entries WHERE paper=$1 FOR NO KEY UPDATE', m.paper))
     if (previous) await edition(db, m.paper, previous.number)
     check(
       previous
@@ -597,8 +618,12 @@ export async function publish(pool: Pool, user: Member, id: string, digest: unkn
         plotted = true
       }
     }
-    for (const ref of m.references.filter((r) => r.target))
-      await db.query('INSERT INTO citations VALUES($1,$2) ON CONFLICT DO NOTHING', [eid, ref.target])
+    for (const { target } of m.references.filter((r) => r.target))
+      await db.query('INSERT INTO citations VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [
+        eid,
+        target,
+        cited(target),
+      ])
     const shown = {
       edition: eid,
       title: m.title,

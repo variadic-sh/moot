@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 import { address } from './auth.ts'
+import type { Scope } from './boards.ts'
 import { check, clean, integer, rows, type DB } from './db.ts'
 import { limit } from './limits.ts'
 import { meant } from './names.ts'
@@ -29,9 +30,9 @@ const kept = "(r.boards<>'{}' OR r.here<>0)"
 const standing = (paper: string) =>
   `NOT EXISTS(SELECT FROM entries g JOIN removals x ON x.entry=g.id WHERE g.paper=${paper})`
 // One page of every paper, or of those on some boards.
-export async function listing(db: DB, query: Query, boards: number[] | null, uid = 0, size = 25) {
+export async function listing(db: DB, query: Query, scope: Scope, uid = 0, size = 25) {
   const q = clean(query.q || '', 200, true)
-  if (q) return search(db, q, query, boards, uid, size)
+  if (q) return search(db, q, query, scope, uid, size)
   const [key, type] = sorts[sorted(query.sort)]
   // Where the last page ended: the last paper on it, and what put it there.
   const [, last = null, paper = null] = /^([\dT.:+-]{1,40})~(.{1,300})$/.exec(query.before ?? '') ?? []
@@ -44,10 +45,10 @@ export async function listing(db: DB, query: Query, boards: number[] | null, uid
     `SELECT paper,replace(${key}::text,' ','T') AS key FROM (${from(
       'entries e',
       `${here} AND NOT EXISTS(SELECT FROM removals WHERE entry=e.id) AND
- ($4::int[] IS NULL OR EXISTS(SELECT FROM listings WHERE entry=e.id AND board=ANY($4)))`,
-    )} UNION ALL ${from('records r', `${kept} AND ($4::int[] IS NULL OR r.boards&&$4) AND ${standing('r.paper')}`)}) p
+ ($4::int[] IS NULL OR EXISTS(SELECT FROM listings WHERE entry=e.id AND board=ANY($4)) OR e.paper=ANY($5))`,
+    )} UNION ALL ${from('records r', `${kept} AND ($4::int[] IS NULL OR r.boards&&$4 OR r.paper=ANY($5)) AND ${standing('r.paper')}`)}) p
  ORDER BY ${key} DESC,paper DESC LIMIT $3`,
-    ...[last, paper, size + 1, boards],
+    ...[last, paper, size + 1, scope && scope.boards, scope && scope.papers],
   )
   const page = found.slice(0, size),
     end = page.at(-1)
@@ -62,14 +63,7 @@ export async function listing(db: DB, query: Query, boards: number[] | null, uid
 }
 // The papers that have every word, those with them in the title first. A search has no last paper to go on from, because a
 // better match can turn up in between, so its next page starts after so many.
-async function search(
-  db: DB,
-  q: string,
-  query: Query,
-  boards: number[] | null,
-  uid: number,
-  size: number,
-) {
+async function search(db: DB, q: string, query: Query, scope: Scope, uid: number, size: number) {
   const skip = integer(query.before || 0),
     most = 501
   check(skip + size < most, 'Narrow the search to see more.')
@@ -77,7 +71,7 @@ async function search(
   const words = "websearch_to_tsquery('english',fold($1))",
     title = "to_tsvector('english'::regconfig,fold(title))"
   // Every page is cut from the same matches, so that each of them is on one page.
-  const on = `${kept} AND ($4::int[] IS NULL OR r.boards&&$4)`
+  const on = `${kept} AND ($4::int[] IS NULL OR r.boards&&$4 OR r.paper=ANY($6))`
   const found = await rows<{ paper: string }>(
     db,
     `WITH found AS (
@@ -93,7 +87,7 @@ async function search(
 ), best AS (SELECT paper,max(tier) AS tier FROM found GROUP BY paper)
 SELECT b.paper FROM best b LEFT JOIN records r USING(paper) LEFT JOIN entries e USING(paper)
  LEFT JOIN revisions t ON t.entry=e.id AND t.rev=e.rev
-WHERE NOT EXISTS(SELECT FROM removals WHERE entry=e.id) AND ($4::int[] IS NULL OR r.boards&&$4
+WHERE NOT EXISTS(SELECT FROM removals WHERE entry=e.id) AND ($4::int[] IS NULL OR r.boards&&$4 OR b.paper=ANY($6)
  OR EXISTS(SELECT FROM listings WHERE entry=e.id AND board=ANY($4)))
 ORDER BY ${
       query.sort
@@ -102,7 +96,7 @@ ORDER BY ${
           `b.tier DESC,position(lower($1) IN lower(coalesce(r.title,t.title)))=0,CASE WHEN b.tier=2 THEN least(1,length($1)::float8/greatest(1,length(coalesce(r.title,t.title))))
   +ln(1+greatest(0,coalesce(r.attention,e.attention)))/20 END DESC,`
     }coalesce(r.${key},e.${key}) DESC,b.paper DESC LIMIT $3 OFFSET $2`,
-    ...[q, skip, size + 1, boards, most],
+    ...[q, skip, size + 1, scope && scope.boards, most, scope && scope.papers],
   )
   return {
     items: await papers(

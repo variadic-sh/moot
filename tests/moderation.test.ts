@@ -291,7 +291,12 @@ test('an ORCID iD is proved by signing in to ORCID, and belongs to one account',
   assert.deepEqual([mine.orcid, mine.name], [orcid, 'Josiah Carberry'])
   assert((await page(req('/people/' + mine.handle))).includes('https://orcid.org/' + orcid))
   assert.equal((await connected(other)).status, 409)
+  // Taken off an account, it can go back on that one at once, and on another a month later.
   await http('/settings/orcid', form({}))
+  assert.match(await page(connected(other)), /You can connect it after/)
+  assert.equal(dir(await connected(http)), '/settings#orcid')
+  await http('/settings/orcid', form({}))
+  await pool.query("UPDATE rested SET until=now()-interval '1 day'")
   assert.equal(dir(await connected(other)), '/settings#orcid')
   // The iD signs them in from then on.
   const visit = async (next: string) => {
@@ -305,6 +310,7 @@ test('an ORCID iD is proved by signing in to ORCID, and belongs to one account',
   assert.match(await page(req('/settings', undefined, again)), new RegExp('@' + prefix + 'orcid2'))
   // Someone new gives an email and picks a handle first, and then has the iD.
   await other('/settings/orcid', form({}))
+  await pool.query("UPDATE rested SET until=now()-interval '1 day'")
   const fresh = await visit('/boards')
   assert.equal(fresh.to, '/signup?next=%2Fboards')
   assert.match(await page(req(fresh.to, undefined, fresh)), /Josiah Carberry/)

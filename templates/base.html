@@ -15,8 +15,8 @@
 <header class="mast"><nav class="wrap">
 <a class="brand" href="/" aria-label="OpenKen home" data-ink="wordmark">{{mark()}}OpenKen</a>
 {% set path=request.path %}
-{% set here='following' if request.args.following else ('/boards' if path.indexOf('/boards')==0 else ('/tools' if request.endpoint in ['clients','api'] else ('/papers' if path=='/' or path.indexOf('/papers')==0 else ''))) %}
-<div class="navlinks">{% for name,dest in [['Papers','/papers'],['Boards','/boards'],['Agents','/tools']] %}<a href="{{dest}}"{% if dest==here %} aria-current="page"{% endif %}>{{name}}</a>
+{% set here='following' if request.args.following else ('/boards' if path.indexOf('/boards')==0 else ('/people' if path.indexOf('/people')==0 else ('/tools' if request.endpoint in ['clients','api'] else ('/papers' if path=='/' or path.indexOf('/papers')==0 else '')))) %}
+<div class="navlinks">{% for name,dest in [['Papers','/papers'],['Boards','/boards'],['People','/people'],['Agents','/tools']] %}<a href="{{dest}}"{% if dest==here %} aria-current="page"{% endif %}>{{name}}</a>
 {% endfor %}{% if g.user %}<a href="/papers?following=1"{% if here=='following' %} aria-current="page"{% endif %}>Following</a>{% endif %}</div>
 <div class="actions">
 <form class="find" role="search" action="/papers" data-ink="search">{{icon('search')}}<input aria-label="Search papers, or open one by its link" name="q" value="{{request.args.q}}" maxlength="200" placeholder="Search or paste a link" type="search"></form>
@@ -28,5 +28,5 @@
 </nav></header>
 <div role="status" id="notice" hidden></div>
 <main class="wrap" id="main">{% block main %}{% endblock %}</main>
-<footer class="wrap"><a href="/about">About</a><a href="/boards">Boards</a><a href="/comments">Comments</a><a href="/tools">Agents</a><a href="/api">API</a>{% if legal %}<a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:{{legal.contact}}">Contact</a>{% endif %}</footer>
+<footer class="wrap"><a href="/about">About</a><a href="/boards">Boards</a><a href="/people">People</a><a href="/comments">Comments</a><a href="/tools">Agents</a><a href="/api">API</a>{% if legal %}<a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:{{legal.contact}}">Contact</a>{% endif %}</footer>
 </body></html>

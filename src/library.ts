@@ -3,6 +3,7 @@ import type { Pool } from 'pg'
 import { member } from './accounts.ts'
 import { address } from './auth.ts'
 import { boards, grouped, opened } from './boards.ts'
+import { citations } from './citations.ts'
 import { check, first, integer, required, rows, tx } from './db.ts'
 import { activity, comments, entry, here, list, remarked, vote, type Member } from './entries.ts'
 import { answered, choice, fields, isApi } from './forum.ts'
@@ -163,6 +164,10 @@ export function library(app: Hono<Env>, pool: Pool) {
       : { comments: [], next: null }
     return c.json({ comments: page.comments.map(remarked), next: page.next })
   })
+  app.on('GET', [paper + '/citations', api + '/citations'], async (c) => {
+    const { paper, doi, title, created } = await known(c)
+    return citations(c, pool, { key: paper, paper, doi, created }, { title, at: at(paper) }, isApi(c))
+  })
   app.on('GET', [paper, api], async (c) => {
     const record = await known(c),
       user = c.get('member')
@@ -230,7 +235,7 @@ export function library(app: Hono<Env>, pool: Pool) {
     check(names.length, 'Choose at least one board.')
     await tx(pool, async (db) => {
       const id = await taken(db, record.paper)
-      await db.query('SELECT FROM entries WHERE id=$1 FOR UPDATE', [id])
+      await db.query('SELECT FROM entries WHERE id=$1 FOR NO KEY UPDATE', [id])
       check(
         user.moderator || !(await first(db, 'SELECT FROM listings WHERE entry=$1', id)),
         'It is on a board already.',

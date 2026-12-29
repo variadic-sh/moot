@@ -274,7 +274,7 @@ test('a paper from elsewhere has a page at every address that names it', async (
   const shown = await page(req(there))
   assert(shown.includes(title) && shown.includes(`https://arxiv.org/abs/${name}`))
   assert.match(shown, /noindex/)
-  assert.doesNotMatch(shown, /data-src/)
+  assert.doesNotMatch(shown, /class="pdf"/)
   assert.match(
     await page(req(there + '?read=1')),
     new RegExp(`data-src="https://arxiv.org/pdf/${name}"`),
@@ -342,6 +342,7 @@ test('people discuss and vote on a paper that came out elsewhere', async () => {
     there = '/papers/' + name
   const [http, other] = [await signup(prefix + 'reader'), await signup(prefix + 'second')]
   assert.equal((await req(there + '/comments', form({ body: 'x' }))).status, 303)
+  await pool.query('UPDATE members SET reputation=10 WHERE handle=$1', [prefix + 'reader'])
   // Two at once make one entry between them.
   const [first] = await Promise.all([
     http(there + '/comments', form({ nonce: nonce(8), body: 'On chords', exact: 'We count' })),
@@ -420,7 +421,7 @@ test('two names that turn out to be one paper keep one discussion', async () => 
   const { paper: name } = await outside({ doi, title: title.toUpperCase() + '.' })
   assert.match(await page(req('/papers/' + name)), /Geometry[^]*Early/)
   const kept = await required(pool, 'SELECT here FROM records WHERE paper=$1', name)
-  assert.equal(kept.here, 20)
+  assert.equal(kept.here, 5)
   assert.equal(dir(await http(said)).split('#')[0], '/papers/' + name)
 })
 test('someone claims the papers that publishers and arXiv say they wrote', async (t) => {

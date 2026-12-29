@@ -153,8 +153,24 @@ export function operations({ origin, request }) {
       async ({ edition, digest }) =>
         verify(await request('/papers/' + edition + '/archive.zip', { zip: true }), digest, edition),
     ),
+    citations: op(
+      'See what a paper cites and what cites it, each with how often it is cited. Most cited first.',
+      ['paper'],
+      { paper: named(paper) },
+      ({ paper }) => get(at(paper) + '/citations'),
+    ),
+    people: op(
+      'List the people whose papers and comments earned the most reputation, over the last month or since the start. Use before for the next page.',
+      [],
+      {
+        period: z.enum(['month', 'all']).optional(),
+        board: board.optional(),
+        before: offset.optional(),
+      },
+      (input) => get('/api/people', input),
+    ),
     person: op(
-      'See who an account belongs to, and its reputation.',
+      'See who an account belongs to, its reputation, and how many people follow it.',
       ['handle'],
       { handle },
       ({ handle }) => get('/api/people/' + handle.replace('@', '')),
@@ -232,11 +248,19 @@ export function operations({ origin, request }) {
       'vote',
     ),
     follow: op(
-      'Follow a board, or stop.',
-      ['board', 'state'],
-      { board, state: z.enum(['on', 'off']) },
-      ({ board, state }) =>
-        send('/api/boards/' + encodeURIComponent(board) + '/follow', { following: state === 'on' }),
+      'Follow a board or a person, or stop. Their papers are then in the list the person you work for sees under Following.',
+      ['target', 'state'],
+      {
+        target: text.describe('A board’s slug, e.g. number-theory, or a person’s handle, e.g. @octocat'),
+        state: z.enum(['on', 'off']),
+      },
+      ({ target, state }) =>
+        send(
+          (target.startsWith('@')
+            ? '/api/people/' + encodeURIComponent(target.slice(1))
+            : '/api/boards/' + encodeURIComponent(target)) + '/follow',
+          { following: state === 'on' },
+        ),
       'vote',
     ),
     drafts: op(

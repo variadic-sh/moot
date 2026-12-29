@@ -2,10 +2,19 @@ import type { Hono } from 'hono'
 import { deleteCookie, getCookie, getSignedCookie, setCookie, setSignedCookie } from 'hono/cookie'
 import type { Pool } from 'pg'
 import { member, target } from './accounts.ts'
-import { check, clean, first, nonce, required } from './db.ts'
+import { check, clean, first, hash, nonce, required, type DB } from './db.ts'
 import type { Member } from './entries.ts'
 import { url, type Ctx, type Env } from './views.ts'
 
+// Takes someone's iD off their account. For 30 days nobody else's account can have it.
+export const disconnect = (db: DB, id: number) =>
+  db.query(
+    `WITH had AS (SELECT id,orcid FROM members WHERE id=$1 AND orcid IS NOT NULL FOR UPDATE),
+ kept AS (INSERT INTO rested SELECT encode(sha256(orcid::bytea),'hex'),id,now()+interval '30 days' FROM had
+  ON CONFLICT(orcid) DO UPDATE SET account=excluded.account,until=excluded.until)
+ UPDATE members m SET orcid=NULL FROM had WHERE m.id=had.id`,
+    [id],
+  )
 export const orcid = () => !!(process.env.ORCID_CLIENT_ID && process.env.ORCID_CLIENT_SECRET)
 // Someone ORCID named who has no account here yet. Their browser carries that while they confirm an email, for as long as the
 // message to it works. Once they have given an email, only an account with that one gets the iD.
@@ -42,6 +51,16 @@ export function verification(
   const at = (path: string) => (process.env.ORCID_URL ?? 'https://orcid.org') + path,
     back = new URL('/orcid/return', process.env.BETTER_AUTH_URL).href
   async function connect(user: Member, found: Pick<Proven, 'orcid' | 'name'>) {
+    const rested = await first(
+      pool,
+      'SELECT until FROM rested WHERE orcid=$1 AND account<>$2 AND until>now()',
+      ...[hash(found.orcid), user.id],
+    )
+    check(
+      !rested,
+      `That ORCID iD was on another account until recently. You can connect it after ${rested?.until.toISOString().slice(0, 10)}.`,
+      409,
+    )
     const saved = await pool.query(
       `UPDATE members SET orcid=$2,name=coalesce(name,$3) WHERE id=$1
  AND NOT EXISTS(SELECT FROM members WHERE orcid=$2 AND id<>$1)`,
@@ -120,7 +139,7 @@ export function verification(
     return c.redirect(next, 303)
   })
   app.post('/settings/orcid', async (c) => {
-    await pool.query('UPDATE members SET orcid=NULL WHERE id=$1', [member(c).id])
+    await disconnect(pool, member(c).id)
     return c.redirect('/settings#orcid', 303)
   })
 }

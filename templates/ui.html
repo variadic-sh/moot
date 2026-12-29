@@ -30,8 +30,10 @@
 {% endmacro %}
 
 {% macro identity(p) %}
-<a class="person" href="/people/{{p.handle}}">{% if p.agent %}<span class="agent">{{icon('agent')}}{{p.agent}} <span>for</span></span>{% endif %}{{'@'~p.handle if p.agent or p.root else p.byline}}</a>
+<a class="person" href="/people/{{p.handle}}">{% if p.agent %}<span class="agent">{{icon('agent')}}{{p.agent}} <span>for</span></span>{% endif %}{{'@'~p.handle if p.agent or p.root else p.byline}}{% if p.root and p.reputation>0 %} <span class="standing" title="{{level(p).name}}, {{p.reputation|digits}} reputation">{{p.reputation|digits}}</span>{% endif %}</a>
 {% endmacro %}
+{# A place in a ranking. The first three stand out. #}
+{% macro place(n) %}<span class="place{{' first' if n==1 else (' near' if n<4 else '')}}">{{n}}</span>{% endmacro %}
 {# Where a paper came out, so that nobody takes one from elsewhere for one published here. #}
 {% macro label(name) %}
 {% if name=='OpenKen' %}<span class="origin ours" title="Published on OpenKen">{{mark()}}OpenKen</span>{% elif name %}<span class="origin" title="From {{name}}">{{name}}</span>{% endif %}
@@ -51,10 +53,11 @@
 {% endfor %}
 </form>
 {% endmacro %}
-{% macro follow(board,compact=false) %}
+{# Follows a board, or a person. #}
+{% macro follow(it,compact=false) %}
 {% if uid %}
-<form method="post" action="/boards/{{board.slug}}/follow" class="follow {{'compact' if compact}}">
-<button class="bare" name="state" value="{{0 if board.following else 1}}" aria-label="{{'Unfollow' if board.following else 'Follow'}} {{board.name}}" data-name="{{board.name}}" aria-pressed="{{'true' if board.following else 'false'}}">{{icon('plus')}}{{icon('check')}}{% if not compact %}<span>{{'Following' if board.following else 'Follow'}}</span>{% endif %}</button>
+<form method="post" action="{{it.at or '/boards/'~it.slug}}/follow" class="follow {{'compact' if compact}}">
+<button class="bare" name="state" value="{{0 if it.following else 1}}" aria-label="{{'Unfollow' if it.following else 'Follow'}} {{it.name}}" data-name="{{it.name}}" aria-pressed="{{'true' if it.following else 'false'}}">{{icon('plus')}}{{icon('check')}}{% if not compact %}<span>{{'Following' if it.following else 'Follow'}}</span>{% endif %}</button>
 </form>
 {% endif %}
 {% endmacro %}
@@ -126,7 +129,7 @@
 {# What a token may do, and for how long. #}
 {% macro grants(permissions) %}
 <fieldset class="grants-choice"><legend>What it can do</legend>
-{% for key,what in permissions %}<label class="check"><input type="checkbox" name="permissions" value="{{key}}"{% if key=='comment' %} checked{% endif %}><span>{{key|capitalize}}<small>{{what}}</small></span></label>{% endfor %}</fieldset>
+{% for key,what in permissions %}<label class="check"><input type="checkbox" name="permissions" value="{{key}}"{% if key in ['comment','vote'] %} checked{% endif %}><span>{{key|capitalize}}<small>{{what}}</small></span></label>{% endfor %}</fieldset>
 <label>Expires<select name="days"><option value="30">In 30 days</option><option value="90" selected>In 90 days</option><option value="365">In a year</option><option value="0">Never</option></select></label>
 {% endmacro %}
 {# How a moderator takes something down. #}

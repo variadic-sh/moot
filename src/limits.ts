@@ -1,5 +1,6 @@
 import { HTTPException } from 'hono/http-exception'
 import { check, required, type DB } from './db.ts'
+import { established, type Account } from './reputation.ts'
 
 // Counts one more of something against a key, and refuses past the limit until the time is up.
 export async function limit(
@@ -21,10 +22,6 @@ export async function limit(
   if (used > most) throw new HTTPException(429, { message, cause: { wait } })
 }
 
-export type Account = { id: number; reputation: number; orcid?: string | null; moderator?: boolean }
-// Whose votes earn an author reputation, and who gets the higher limits.
-export const established = (user: Account) =>
-  Boolean(user.orcid || user.moderator || user.reputation >= 10)
 // How often one account may do something in an hour. A new one gets a third of it.
 const hourly = {
   comment: 60,
@@ -40,13 +37,15 @@ export const often = (db: DB, user: Account, what: keyof typeof hourly) =>
   limit(db, what + ' ' + user.id, established(user) ? hourly[what] : hourly[what] / 3, 3600)
 
 const MB = 1024 * 1024
-// What an account may publish in 30 days and keep in files. Reputation adds to both.
+// What an account may publish in 30 days and keep in files. Reputation adds to both. A paper that people voted up no longer
+// counts, and one they voted down counts twice.
 export async function allowance(db: DB, user: Account) {
   const [papers, bytes] = user.orcid || user.moderator ? [50, 5120 * MB] : [10, 500 * MB],
     earned = Math.max(0, user.reputation)
   const used = await required(
     db,
-    `SELECT (SELECT count(*)::int FROM editions WHERE owner=$1 AND number=1 AND created>now()-interval '30 days') AS papers,
+    `SELECT (SELECT coalesce(sum(CASE WHEN e.credit>0 THEN 0 WHEN e.credit<0 THEN 2 ELSE 1 END),0)::int FROM editions v
+ JOIN entries e USING(paper) WHERE v.owner=$1 AND v.number=1 AND v.created>now()-interval '30 days') AS papers,
  (SELECT coalesce(sum(size),0)::float8 FROM (
   SELECT f->>'sha256',(f->>'bytes')::bigint AS size FROM (SELECT manifest FROM editions WHERE owner=$1
    UNION ALL SELECT manifest FROM drafts WHERE owner=$1) m,jsonb_array_elements(m.manifest::jsonb->'files') f

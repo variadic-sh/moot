@@ -1,8 +1,7 @@
 import type { Pool, PoolClient } from 'pg'
-import { first, required, check, integer, clean, tx, hash, type DB } from './db.ts'
-import { established } from './limits.ts'
+import { first, required, check, integer, clean, rows, tx, hash, type DB } from './db.ts'
 import { page } from './names.ts'
-import { interest, judgement } from './reputation.ts'
+import { citation, established, interest, judgement, level, most } from './reputation.ts'
 import feedQuery from './queries/feed.sql'
 import inboxQuery from './queries/inbox.sql'
 import getEntry from './queries/entry.sql'
@@ -138,8 +137,58 @@ export async function activity(
     )
   ).id as number
 }
-export const award = (db: PoolClient, event: number, account: number, delta: number) =>
-  db.query('INSERT INTO reputation_log(event,account,delta) VALUES($1,$2,$3)', [event, account, delta])
+type Owed = { account: number; delta: number }[]
+// Records what an event earned or cost people. An account that is named twice gets the sum.
+export const award = (db: PoolClient, event: number, owed: Owed) =>
+  db.query(
+    `INSERT INTO reputation_log(event,account,delta) SELECT $1,account,sum(delta) FROM unnest($2::int[],$3::int[]) AS o(account,delta)
+ GROUP BY account HAVING sum(delta)<>0`,
+    [event, owed.map((o) => o.account), owed.map((o) => o.delta)],
+  )
+// Brings what an entry's votes have earned its author up to what they are worth now. Once it is removed or overturned they earn
+// nothing, though they can still cost something. Nobody earns anything for a paper they did not publish here.
+export async function settle(db: PoolClient, id: number): Promise<Owed> {
+  const post = await required(
+    db,
+    `SELECT author,credit,paid,EXISTS(SELECT FROM removals WHERE entry=$1)
+ OR EXISTS(SELECT FROM decisions WHERE entry=$1 AND result<0) AS gone FROM entries WHERE id=$1 FOR NO KEY UPDATE`,
+    id,
+  )
+  const worth = post.gone ? Math.min(0, interest(post.credit)) : interest(post.credit)
+  if (!post.author || worth === post.paid) return []
+  await db.query('UPDATE entries SET paid=$2 WHERE id=$1', [id, worth])
+  return [{ account: post.author, delta: worth - post.paid }]
+}
+const standing = async (db: PoolClient, id: number) =>
+  (await required(db, 'SELECT reputation,orcid,moderator FROM members WHERE id=$1', id)) as Member
+// Brings what citations have earned up to date after something happened to a paper: for those its author cites, and for its
+// author from everyone who cites them. Someone new earns nobody anything, but what a citation earned once goes and comes back
+// with it, whatever has become of the one who made it.
+export async function settleCitations(db: PoolClient, id: number): Promise<Owed> {
+  const { author: own } = await required(db, 'SELECT author FROM entries WHERE id=$1', id)
+  if (!own) return []
+  const cites = (side: 't' | 'e') => `SELECT t.author AS citer,e.author FROM entries t
+ JOIN editions v ON v.paper=t.paper JOIN citations c ON c.edition=v.id JOIN entries e ON e.paper=c.paper
+ WHERE ${side}.author=$1 AND t.author<>e.author AND NOT wrote(e.id,t.author) AND NOT wrote(t.id,e.author)
+ AND NOT EXISTS(SELECT FROM removals WHERE entry IN (t.id,e.id))`
+  const now = await rows<Member & { citer: number; author: number }>(
+    db,
+    `SELECT p.*,m.reputation,m.orcid,m.moderator FROM (${cites('t')} UNION ${cites('e')}) p JOIN members m ON m.id=p.citer`,
+    own,
+  )
+  const good = now.filter(established)
+  return rows<Owed[number]>(
+    db,
+    `WITH now AS (SELECT * FROM unnest($2::int[],$3::int[]) AS n(citer,author)),
+ moved AS (UPDATE credits o SET paid=NOT paid WHERE $1 IN (citer,author)
+  AND paid<>EXISTS(SELECT FROM now WHERE now.citer=o.citer AND now.author=o.author) RETURNING author,paid),
+ made AS (INSERT INTO credits(citer,author) SELECT * FROM unnest($4::int[],$5::int[]) ON CONFLICT DO NOTHING RETURNING author,paid)
+ SELECT author AS account,CASE WHEN paid THEN $6::int ELSE -$6::int END AS delta
+ FROM (SELECT * FROM moved UNION ALL SELECT * FROM made) c`,
+    ...[own, now.map((p) => p.citer), now.map((p) => p.author)],
+    ...[good.map((p) => p.citer), good.map((p) => p.author), citation],
+  )
+}
 export async function insertEntry(
   db: PoolClient,
   user: Member,
@@ -158,17 +207,24 @@ export async function insertEntry(
   },
 ) {
   const { edition, title, body, paper, root, parent, kind, start, stop, quote, evidence } = content
+  const known = established(await standing(db, user.id)),
+    talk = root ? (known ? 20 : 5) : 0
   const { id } = await required(
     db,
-    `INSERT INTO entries(author,agent,edition,paper,root,parent,kind,start,stop,quote,evidence)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+    `INSERT INTO entries(author,agent,edition,paper,root,parent,kind,start,stop,quote,evidence,talk,vetted)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
     ...[user.id, user.agent, edition, paper, root, parent, kind, start, stop, quote, evidence],
+    ...[talk, Boolean(paper && known)],
   )
-  // One comment brings an old paper back up the list.
+  // One comment brings an old paper back up the list. A new account's only puts it with today's papers.
   if (root)
-    await db.query('UPDATE entries SET replies=replies+1,stir=heat(now(),20) WHERE id=$1', [root])
+    await db.query(
+      `UPDATE entries SET replies=replies+1,talk=talk+$2,stir=greatest(stir,heat(now(),$3)) WHERE id=$1`,
+      [root, talk, known ? 20 : 0],
+    )
   await db.query('INSERT INTO revisions(entry,rev,title,body) VALUES($1,1,$2,$3)', [id, title, body])
-  await activity(db, id, 1, user, paper ? 'paper' : 'comment')
+  const event = await activity(db, id, 1, user, paper ? 'paper' : 'comment')
+  if (paper) await award(db, event, await settleCitations(db, id))
   return id as number
 }
 // A new revision keeps its votes. A vouch is for the exact words that were checked, so it stays behind.
@@ -190,10 +246,11 @@ export async function revise(
     content.body,
   ])
   await db.query(
-    'INSERT INTO reactions(entry,rev,actor,vote,counts) SELECT entry,$2,actor,vote,counts FROM reactions WHERE entry=$1 AND rev=$3 AND vote<>0',
+    'INSERT INTO reactions(entry,rev,actor,vote,weight) SELECT entry,$2,actor,vote,weight FROM reactions WHERE entry=$1 AND rev=$3 AND vote<>0',
     [post.id, rev, post.rev],
   )
-  await activity(db, post.id, rev, user, content.edition ? 'paper' : 'edit')
+  const event = await activity(db, post.id, rev, user, content.edition ? 'paper' : 'edit')
+  if (content.edition) await award(db, event, await settleCitations(db, post.id))
 }
 export async function list(db: PoolClient, id: number, boards: string[]) {
   await db.query('DELETE FROM listings WHERE entry=$1', [id])
@@ -230,7 +287,7 @@ export async function once(
   return id
 }
 async function open(db: PoolClient, id: number) {
-  const post = await required(db, 'SELECT * FROM entries WHERE id=$1 FOR UPDATE', id)
+  const post = await required(db, 'SELECT * FROM entries WHERE id=$1 FOR NO KEY UPDATE', id)
   const removed = await first(
     db,
     'SELECT reason,created FROM removals WHERE entry=$1 OR entry=$2 LIMIT 1',
@@ -255,22 +312,20 @@ export async function edit(pool: Pool, user: Member, id: number, fields: Fields)
     })
   })
 }
-// A vote always moves its paper or comment. It earns the author reputation when the voter has some standing here, and is
-// not doing it for the same author over and over.
-async function weighs(db: PoolClient, user: Member, post: Fields) {
-  const { reputation, orcid, moderator } = await required(
-    db,
-    'SELECT reputation,orcid,moderator FROM members WHERE id=$1',
-    user.id,
-  )
-  if (!established({ id: user.id, reputation, orcid, moderator })) return false
+// A vote always moves its paper or comment. What it is worth to the author depends on the voter's level, and it is worth nothing
+// from someone who votes for the same author over and over.
+async function weigh(db: PoolClient, user: Member, post: Fields) {
+  // One vote at a time, so that two at once are both counted.
+  await db.query('SELECT pg_advisory_xact_lock(74126,$1)', [user.id])
+  const { votes } = level(await standing(db, user.id))
+  if (!votes || !post.author) return votes
   const { count } = await required(
     db,
     `SELECT count(DISTINCT e.id)::int FROM reactions r JOIN entries e ON e.id=r.entry AND e.rev=r.rev
- WHERE r.actor=$1 AND e.author=$2 AND r.counts AND r.vote<>0 AND e.id<>$3`,
+ WHERE r.actor=$1 AND e.author=$2 AND r.weight<>0 AND r.vote<>0 AND e.id<>$3`,
     ...[user.id, post.author, post.id],
   )
-  return count < 5
+  return count < most ? votes : 0
 }
 async function react(
   pool: Pool,
@@ -299,24 +354,21 @@ async function react(
     )
     const delta = value - (old?.[kind] ?? 0)
     if (delta) {
-      // Nobody earns anything for a paper they did not publish here.
-      const counts =
-        kind === 'vote' && value && post.author ? await weighs(db, user, post) : (old?.counts ?? false)
+      const was: number = old?.weight ?? 0,
+        weight = kind === 'vote' && value ? await weigh(db, user, post) : was
       await db.query(
-        `INSERT INTO reactions(entry,rev,actor,${kind},counts) VALUES($1,$2,$3,$4,$5)
-     ON CONFLICT(entry,rev,actor) DO UPDATE SET ${kind}=excluded.${kind},counts=excluded.counts`,
-        [id, post.rev, user.id, value, counts],
+        `INSERT INTO reactions(entry,rev,actor,${kind},weight) VALUES($1,$2,$3,$4,$5)
+     ON CONFLICT(entry,rev,actor) DO UPDATE SET ${kind}=excluded.${kind},weight=excluded.weight`,
+        [id, post.rev, user.id, value, weight],
       )
       const field = kind === 'vote' ? 'points' : 'backers'
-      const earned = kind === 'vote' ? (counts ? value : 0) - (old?.counts ? old.vote : 0) : 0
-      await db.query(`UPDATE entries SET ${field}=${field}+$1,credit=credit+$3 WHERE id=$2`, [
-        delta,
-        id,
-        earned,
-      ])
+      const earned = kind === 'vote' ? weight * value - was * (old?.vote ?? 0) : 0
+      await db.query(
+        `UPDATE entries SET ${field}=${field}+$1,credit=credit+$3,vetted=vetted OR $4 WHERE id=$2`,
+        [delta, id, earned, kind === 'vote' && weight * value > 0],
+      )
       const event = await activity(db, id, post.rev, user, kind, { value })
-      const credit = interest(post.credit + earned) - interest(post.credit)
-      if (credit) await award(db, event, post.author, credit)
+      await award(db, event, await settle(db, id))
     }
     const { points, vote, backers, vouched } = await entry(db, id, user.id)
     return { id, points, vote, backers, vouched }
@@ -334,7 +386,7 @@ export async function review(pool: Pool, user: Member, id: number, rev: number, 
     1 | -1 | 0 | undefined
   check(result !== undefined, 'Invalid decision.')
   await tx(pool, async (db) => {
-    const post = await required(db, 'SELECT * FROM entries WHERE id=$1 FOR UPDATE', id)
+    const post = await required(db, 'SELECT * FROM entries WHERE id=$1 FOR NO KEY UPDATE', id)
     check(rev > 0 && rev <= post.rev, 'Wrong revision.', 409)
     check(
       !(await wrote(db, id, user.id)) &&
@@ -349,29 +401,23 @@ export async function review(pool: Pool, user: Member, id: number, rev: number, 
     const previous = await first(db, 'SELECT * FROM decisions WHERE entry=$1 AND rev=$2', id, rev)
     check(Boolean(previous?.result) === (result === 0), 'Reopen before changing a decision.', 409)
     const event = await activity(db, id, rev, user, 'review', { result: fields.result, reason })
-    const overturned = await first(
-      db,
-      'SELECT FROM decisions WHERE entry=$1 AND rev<>$2 AND result<0',
-      ...[id, rev],
-    )
     await db.query(
       `INSERT INTO decisions VALUES($1,$2,$3,$4,$5) ON CONFLICT(entry,rev) DO UPDATE
     SET result=excluded.result,reason=excluded.reason,event=excluded.event`,
       [id, rev, result, reason, event],
     )
-    if (!result) {
-      await db.query(
-        'INSERT INTO reputation_log SELECT $1,account,-delta FROM reputation_log WHERE event=$2',
-        [event, previous.event],
-      )
-      return
-    }
-    // What votes earned is taken back once, with the first edition to be overturned.
-    const score = judgement(!!post.paper, result, overturned ? 0 : post.credit)
-    await award(db, event, post.author, score.author)
-    await db.query(
-      'INSERT INTO reputation_log SELECT $1,actor,$2 FROM reactions WHERE entry=$3 AND rev=$4 AND vouch=1',
-      [event, score.backer, id, rev],
+    // Reopening takes back exactly what the decision did.
+    const { author, backer } = judgement(!!post.paper, result || previous.result),
+      sign = result ? 1 : -1
+    const backers = await rows(
+      db,
+      'SELECT actor FROM reactions WHERE entry=$1 AND rev=$2 AND vouch=1',
+      ...[id, rev],
     )
+    await award(db, event, [
+      { account: post.author, delta: sign * author },
+      ...backers.map((b) => ({ account: b.actor, delta: sign * backer })),
+      ...(await settle(db, id)),
+    ])
   })
 }

@@ -9,6 +9,11 @@ document.addEventListener('keydown', e => {
   }
 })
 
+// A list of places to go to. Listened for on the document, because sorting a list brings in a new one.
+document.addEventListener('change', e => {
+  if (e.target.matches('select[data-go]')) location.assign(e.target.value)
+})
+
 const compose = document.querySelector('#compose')
 if (compose) {
   const target = compose.querySelector('.reply-target')
@@ -65,54 +70,139 @@ async function vouch() {
   }, {once:true}))
 }
 
-for (const form of document.querySelectorAll('.voting,.back,.follow')) {
-  form.addEventListener('submit', async e => {
-    e.preventDefault()
-    const button = e.submitter
-    if (!button || form.hasAttribute('aria-busy')) return
-    if (form.matches('.back') && button.value === '1' && !await vouch()) return
-    const data = new FormData(form, button)
-    form.setAttribute('aria-busy', 'true')
-    try {
-      const response = await fetch(form.action, {
-        method: 'POST', body: data, headers: {Accept:'application/json'}
-      })
-      if (!response.ok) {
-        show(response.status === 409 ? 'This changed since you opened it. Reload to continue.' : 'Could not save. Reload to try again.')
-        return
-      }
-      const saved = await response.json()
-      if (form.matches('.follow')) {
-        for (const f of document.querySelectorAll('.follow')) {
-          if (f.action !== form.action) continue
-          const b = f.querySelector('button')
-          b.value = saved.following ? '0':'1'
-          b.setAttribute('aria-label', (saved.following ? 'Unfollow ' : 'Follow ') + b.dataset.name)
-          b.setAttribute('aria-pressed', saved.following)
-          if (b.querySelector('span')) b.querySelector('span').textContent = saved.following?'Following':'Follow'
-        }
-      } else if (form.matches('.back')) {
-        button.value = 1 - saved.vouched
-        button.setAttribute('aria-pressed', !!saved.vouched)
-        button.querySelector('span').textContent = saved.vouched ? 'Vouched' : 'Vouch'
-        const total = document.querySelector('.vouch-total')
-        total.textContent = saved.backers + (saved.backers === 1 ? ' vouch' : ' vouches')
-        total.hidden = !saved.backers
-      } else {
-        form.querySelector('.points').textContent = saved.points
-        for (const b of form.querySelectorAll('button')) {
-          const selected = Number(b.dataset.sign) === saved.vote
-          b.value = selected ? 0 : b.dataset.sign
-          b.setAttribute('aria-pressed', selected)
-        }
-      }
-    } catch {
-      show('Connection interrupted. Reload to check your change.')
-    } finally {
-      form.removeAttribute('aria-busy')
+// Listened for on the document, because sorting a list brings in new forms.
+document.addEventListener('submit', async e => {
+  const form = e.target, button = e.submitter
+  if (!form.matches('.voting,.back,.follow')) return
+  e.preventDefault()
+  if (!button || form.hasAttribute('aria-busy')) return
+  if (form.matches('.back') && button.value === '1' && !await vouch()) return
+  const data = new FormData(form, button)
+  form.setAttribute('aria-busy', 'true')
+  try {
+    const response = await fetch(form.action, {
+      method: 'POST', body: data, headers: {Accept:'application/json'}
+    })
+    if (!response.ok) {
+      show(response.status === 409 ? 'This changed since you opened it. Reload to continue.' : 'Could not save. Reload to try again.')
+      return
     }
+    const saved = await response.json()
+    if (form.matches('.follow')) {
+      for (const f of document.querySelectorAll('.follow')) {
+        if (f.action !== form.action) continue
+        const b = f.querySelector('button')
+        b.value = saved.following ? '0':'1'
+        b.setAttribute('aria-label', (saved.following ? 'Unfollow ' : 'Follow ') + b.dataset.name)
+        b.setAttribute('aria-pressed', saved.following)
+        if (b.querySelector('span')) b.querySelector('span').textContent = saved.following?'Following':'Follow'
+        const total = document.querySelector('.facts .followers')
+        if (total && 'followers' in saved) total.textContent = saved.followers.toLocaleString('en')
+      }
+    } else if (form.matches('.back')) {
+      button.value = 1 - saved.vouched
+      button.setAttribute('aria-pressed', !!saved.vouched)
+      button.querySelector('span').textContent = saved.vouched ? 'Vouched' : 'Vouch'
+      const total = document.querySelector('.vouch-total')
+      total.textContent = saved.backers + (saved.backers === 1 ? ' vouch' : ' vouches')
+      total.hidden = !saved.backers
+    } else {
+      form.querySelector('.points').textContent = saved.points
+      for (const b of form.querySelectorAll('button')) {
+        const selected = Number(b.dataset.sign) === saved.vote
+        b.value = selected ? 0 : b.dataset.sign
+        b.setAttribute('aria-pressed', selected)
+      }
+    }
+  } catch {
+    show('Connection interrupted. Reload to check your change.')
+  } finally {
+    form.removeAttribute('aria-busy')
+  }
+})
+
+// Hot, New, and Top sort the list where it is. Without this they are ordinary links to the same page.
+const feed = document.querySelector('.feed')
+let sorting, shown = location.pathname + location.search
+async function sort(to) {
+  sorting?.abort()
+  const { signal } = sorting = new AbortController()
+  shown = to
+  for (const link of feed.querySelectorAll('.sort a'))
+    if (link.pathname + link.search === to) link.setAttribute('aria-current', 'page')
+    else link.removeAttribute('aria-current')
+  try {
+    const response = await fetch(to, {signal})
+    if (!response.ok) throw new Error()
+    const page = new DOMParser().parseFromString(await response.text(), 'text/html')
+    const chosen = feed.contains(document.activeElement) && document.activeElement.closest('.sort')
+    feed.replaceChildren(...page.querySelector('.feed').childNodes)
+    if (chosen) feed.querySelector('.sort [aria-current]').focus({preventScroll: true})
+  } catch {
+    if (!signal.aborted) location.assign(to)
+  }
+}
+if (feed?.querySelector('.sort')) {
+  feed.addEventListener('click', e => {
+    const link = e.target.closest('.sort a')
+    if (!link || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    const to = link.pathname + link.search
+    if (to === shown) return
+    history.pushState(null, '', to)
+    sort(to)
+  })
+  addEventListener('popstate', () => {
+    const to = location.pathname + location.search
+    if (to !== shown) sort(to)
   })
 }
+
+// What a paper cites and what cites it. The page asks for that once it is open, because another site has to be asked.
+const web = document.querySelector('#citations[data-src]')
+if (web) fetch(web.dataset.src).then(async response => {
+  const page = new DOMParser().parseFromString(response.ok ? await response.text() : '', 'text/html')
+  if (!page.querySelector('.both')) return
+  web.replaceChildren(...page.body.childNodes)
+  web.hidden = false
+  const to = document.querySelector('.paper-head a[href="#citations"]'), [cites, cited] = [...web.querySelectorAll('h3 span')].map(count => count.textContent)
+  to.textContent = cited === '0' ? 'Cites ' + cites : 'Cited by ' + cited
+  to.hidden = false
+  if (location.hash === '#citations') web.scrollIntoView()
+}).catch(() => {})
+// Pointing at a paper in the drawing names it, and shows the line to it.
+let pointed
+function point(dot) {
+  if (dot === pointed) return
+  const drawing = (dot ?? pointed)?.closest('.web')
+  for (const lit of drawing?.querySelectorAll('.lit') ?? []) lit.classList.remove('lit')
+  drawing?.querySelector('.raised')?.remove()
+  pointed = dot
+  if (!drawing) return
+  drawing.classList.toggle('pointing', !!dot)
+  const said = drawing.querySelector('figcaption')
+  said.hidden = !dot
+  if (!dot) return
+  const at = [...drawing.querySelectorAll('.stars a')].indexOf(dot), line = drawing.querySelectorAll('.strands path')[at]
+  dot.classList.add('lit')
+  line.classList.add('lit')
+  // A copy of its line is drawn over the others.
+  const raised = line.cloneNode()
+  raised.setAttribute('class', 'raised')
+  line.parentNode.append(raised)
+  const [title, by, count] = said.children
+  title.textContent = dot.dataset.title
+  by.textContent = dot.dataset.by
+  count.textContent = dot.dataset.count
+  const frame = drawing.getBoundingClientRect(), mark = dot.lastElementChild.getBoundingClientRect()
+  const x = mark.x + mark.width / 2 - frame.x, y = mark.y - frame.y, over = mark.y < drawing.querySelector('.self').getBoundingClientRect().y && y > said.offsetHeight + 14
+  said.style.left = Math.max(0, Math.min(frame.width - said.offsetWidth, x - said.offsetWidth / 2)) + 'px'
+  said.style.top = (over ? y - said.offsetHeight - 8 : y + mark.height + 8) + 'px'
+}
+document.addEventListener('pointerover', e => {
+  const dot = e.target.closest?.('.web .stars a') ?? null
+  if (dot || pointed) point(dot)
+})
 
 // A form with writing or files in it is sent from the page, so that a refusal leaves everything where it was.
 for (const form of document.querySelectorAll('form[method=post]:has(textarea,[type=file])')) {

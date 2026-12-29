@@ -45,7 +45,29 @@ const answers = {
   vouch: ({ backers, vouched }) =>
     (vouched ? 'You vouch for it. ' : 'You don’t vouch for it. ') +
     many(backers, 'person does.', 'people do.'),
-  follow: ({ following }) => (following ? 'You follow this board.' : 'You don’t follow this board.'),
+  follow: ({ following }) => (following ? 'You follow it now.' : 'You don’t follow it.'),
+  citations: ({ cites, cited_by }) =>
+    [
+      ['Cites ', cites],
+      ['Cited by ', cited_by],
+    ]
+      .map(([name, { count, papers }]) =>
+        [
+          name + count,
+          ...papers.map(
+            (p) =>
+              '  ' +
+              joined(
+                p.paper,
+                p.title,
+                p.authors,
+                p.published?.slice(0, 4),
+                p.citations != null && 'cited ' + many(p.citations, 'time', 'times'),
+              ),
+          ),
+        ].join('\n'),
+      )
+      .join('\n\n'),
   verify: ({ edition, files }) =>
     many(files, 'file', 'files') + ' checked. ' + edition + ' is what was published.',
   download: ({ output, files }) =>
@@ -144,12 +166,23 @@ function print(data, command) {
     return data.boards
       .map((b) => joined(b.slug.padEnd(28), b.name.padEnd(28), String(b.papers)))
       .join('\n')
+  if (data.people)
+    return lines(
+      data.people.map((p) =>
+        joined(p.place + '.', '@' + p.handle, p.name, '+' + p.earned, p.reputation + ' reputation'),
+      ),
+      'Nobody yet.',
+      data.next,
+      'before',
+    )
   if (data.handle && data.papers !== undefined)
     return joined(
       '@' + data.handle,
       data.name,
       data.orcid && 'ORCID ' + data.orcid,
+      data.level,
       data.reputation + ' reputation',
+      many(data.followers, 'follower', 'followers'),
       data.papers + (data.papers === 1 ? ' paper' : ' papers'),
       data.comments + (data.comments === 1 ? ' comment' : ' comments'),
     )

@@ -2,7 +2,7 @@ import type { Hono } from 'hono'
 import type { Pool } from 'pg'
 import { member } from './accounts.ts'
 import { check, clean, first, integer, rows, tx, type DB } from './db.ts'
-import { activity, paperEntry, vote, vouch, type Member } from './entries.ts'
+import { activity, award, paperEntry, settleCitations, vote, vouch, type Member } from './entries.ts'
 import { fields } from './forum.ts'
 import { often } from './limits.ts'
 import type { Env } from './views.ts'
@@ -28,7 +28,7 @@ export async function invite(pool: Pool, user: Member, paper: string, handle: st
     )
     check(them, `Nobody here has the handle ${handle}.`)
     check(them.id !== user.id, 'You are an author of this already.')
-    await db.query('SELECT FROM entries WHERE id=$1 FOR UPDATE', [post.id])
+    await db.query('SELECT FROM entries WHERE id=$1 FOR NO KEY UPDATE', [post.id])
     const invited = await coauthors(db, post.id)
     const old = invited.find((p) => p.id === them.id)
     check(!old?.declined, `@${them.handle} declined.`, 409)
@@ -60,7 +60,10 @@ export async function answer(pool: Pool, user: Member, paper: string, yes: boole
       `UPDATE coauthors SET ${yes ? 'joined' : 'declined'}=now() WHERE ${pending}`,
       [post.id, user.id],
     )
-    if (yes && rowCount) await activity(db, post.id, post.rev, user, 'joined')
+    if (!yes || !rowCount) return
+    const event = await activity(db, post.id, post.rev, user, 'joined')
+    // Co-authors earn nothing by citing each other in it.
+    await award(db, event, await settleCitations(db, post.id))
   })
 }
 export async function part(pool: Pool, user: Member, paper: string, who: number) {

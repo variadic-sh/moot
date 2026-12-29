@@ -2,7 +2,7 @@
 body{overflow-x:clip}
 main{isolation:isolate}
 .mast{border-bottom-color:var(--signal)}
-.hero-band{container-type:inline-size;position:relative;color:#000;padding:38px 0 40px}
+.hero-band{container-type:inline-size;position:relative;color:#000;padding:38px 0 48px}
 .hero-band::before{content:"";position:absolute;z-index:-1;inset:0 calc(50% - 50vw);background:var(--signal)}
 .hero-figure{position:absolute;z-index:-1;inset:-1px calc(50% - 50vw) 0 auto;width:calc(50vw - 5cqi);overflow:hidden}
 .hero-figure img{position:absolute;left:0;top:50%;width:128%;height:auto;transform:translateY(-50%)}
@@ -10,8 +10,8 @@ main{isolation:isolate}
 .tagline span{white-space:nowrap}
 .hero-actions{display:flex;gap:12px;margin-top:26px}
 .hero-actions :is(a,button){display:inline-flex;align-items:center;font:650 16px/20px var(--ui);letter-spacing:-.01em}
-.hero-actions a{height:46px;padding:1px 20px 0;border:1px solid #000;border-radius:var(--round);color:#000}
-.hero-actions a:hover{background:#000;color:#fff;text-decoration:none}
+.hero-actions a{height:46px;padding:1px 20px 0;border-radius:var(--round);background:#000;color:#fff}
+.hero-actions a:hover{background:#2b2b2b;text-decoration:none}
 .hero-actions form{display:flex;gap:5px;width:410px;height:46px;padding:5px;border-radius:var(--round);background:#000}
 .hero-actions input{flex:1;width:auto;height:36px;padding:1px 6px 0 11px;border:0;background:none;color:#fff;font:500 16px/20px var(--ui);letter-spacing:-.01em}
 .hero-actions input::placeholder{color:#b8b8b8;opacity:1}

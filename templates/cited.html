@@ -1,0 +1,31 @@
+{# What a paper cites and what cites it: a drawing of both, and the papers cited most. #}
+{% from "ui.html" import icon with context %}
+{% macro row(l) %}
+<li>{% if l.paper %}<a href="{{at(l.paper)}}" rel="nofollow">{{l.title|tex}}</a>{% else %}<span>{{l.title|tex}}</span>{% endif %}
+<small>{{l.by}}{{', ' if l.by and l.date}}{{l.date.slice(0,4) if l.date}}{% if l.replies %} <a href="{{at(l.paper)}}#discussion">{{l.replies}} {{'comment' if l.replies==1 else 'comments'}} here</a>{% endif %}</small>
+{% if l.count %}<b title="Cited {{l.count|digits}} {{'time' if l.count==1 else 'times'}}">{{l.count|digits}}</b>{% endif %}</li>
+{% endmacro %}
+{% if web.cites|length or web.cited|length %}
+{% if brief %}<h2>Citations</h2>{% endif %}
+{% if map %}<figure class="web" aria-hidden="true">
+<svg class="strands" viewBox="0 0 1000 1000" preserveAspectRatio="none">{% for d in map.dots %}<path d="{{d.line}}"/>{% endfor %}</svg>
+<svg class="stars">
+{% for s in map.steps %}<line class="level" x1="0" x2="100%" y1="{{s.y}}%" y2="{{s.y}}%"/><text x="0" y="{{s.y}}%" dy="-5">{{s.name}}{{' citations' if loop.last}}</text>{% endfor %}
+{% for y in map.years %}<text class="year" x="{{y.x}}%" y="100%" dy="-3">{{y.name}}</text>{% endfor %}
+{% for d in map.dots %}<a{% if d.paper %} href="{{at(d.paper)}}" rel="nofollow" tabindex="-1"{% endif %} class="{{d.side}}" data-title="{{d.title}}" data-by="{{d.by}}{{', ' if d.by}}{{d.date.slice(0,4)}}" data-count="{{'Cited '~(d.count|digits)~(' time' if d.count==1 else ' times') if d.count!=null}}"><circle class="reach" cx="{{d.x}}%" cy="{{d.y}}%" r="10"/><circle cx="{{d.x}}%" cy="{{d.y}}%" r="4.5"/></a>
+{% endfor %}
+<circle class="self" cx="{{map.here.x}}%" cy="{{map.here.y}}%" r="8"/>
+</svg>
+<figcaption hidden><b></b><span></span><span></span></figcaption>
+</figure>{% endif %}
+<div class="both">
+{% for side,name,list,count in [['cites','Cites',web.cites,web.total.cites],['cited','Cited by',web.cited,web.total.cited]] %}<section id="{{side}}">
+<h3><i class="{{side}}"></i>{{name}} <span>{{count|digits}}</span></h3>
+{% if list|length %}<ol>{% for l in (list.slice(0,3) if brief else list) %}{{row(l)}}{% endfor %}</ol>
+{% if brief and list|length>3 %}<a class="onward" href="{{about.at}}/citations#{{side}}">{{'All '~(count|digits) if list|length>=count else 'More'}}</a>{% elif not brief and list|length<count %}<p class="caption">These are the {{list|length}} cited most.</p>{% endif %}
+{% else %}<p class="muted">{{'No references.' if side=='cites' else 'Nothing yet.'}}</p>{% endif %}
+</section>{% endfor %}
+</div>
+{% if web.credited %}<p class="caption credit">Citations from <a href="https://openalex.org">OpenAlex</a></p>{% endif %}
+{% elif not brief %}<div class="empty"><h2>{{'OpenAlex did not answer' if web.unknown else 'No citations yet'}}</h2><p>{{'Try again in a minute.' if web.unknown else 'A new paper takes a few weeks to show up here.'}}</p></div>
+{% endif %}

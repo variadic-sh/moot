@@ -30,6 +30,7 @@
 {% if uid and not discussion.mine and not discussion.result and versions[0].number==m.version %}<form method="post" action="{{base}}/vouch" data-entry="{{discussion.id}}" class="back"><button class="quiet" name="value" value="{{0 if discussion.vouched else 1}}" aria-pressed="{{'true' if discussion.vouched else 'false'}}">{{icon('vouch')}}<span>{{'Vouched' if discussion.vouched else 'Vouch'}}</span></button></form>{% endif %}
 <a class="vouch-total" href="{{base}}/history"{% if not discussion.backers %} hidden{% endif %}>{{discussion.backers}} {{'vouch' if discussion.backers==1 else 'vouches'}}</a>
 <a href="#discussion">{{discussion.replies}} {{'comment' if discussion.replies==1 else 'comments'}}</a>
+<a href="#citations" hidden></a>
 </div>
 {% if discussion.withdrawn %}<blockquote class="decision">Withdrawn by its author on {{discussion.withdrew|day}}: {{discussion.withdrawn|tex}}</blockquote>{% endif %}
 {% if versions[0].number!=m.version %}<p class="problem">This is edition {{m.version}}. <a href="/papers/{{m.paper}}/v{{versions[0].number}}">Read the latest, edition {{versions[0].number}}</a>.</p>{% endif %}
@@ -66,7 +67,6 @@
 </section>
 <section><h3>License</h3><p>{{m.license}}</p>{% if m.origin %}<p><a href="{{m.origin}}">Where it came from</a></p>{% endif %}</section>
 {% if public %}{% if versions|length>1 %}<section><h3>Editions</h3>{% for v in versions %}<a class="file" href="/papers/{{m.paper}}/v{{v.number}}"{% if v.number==m.version %} aria-current="page"{% endif %}>Edition {{v.number}}<small>{{v.created|day}}</small></a>{% endfor %}</section>{% endif %}
-{% if incoming|length %}<section><h3>Cited by</h3>{% for r in incoming %}<p><a href="{{link(r)}}">{{r.title|tex}}</a></p>{% endfor %}</section>{% endif %}
 <section><h3>Cite</h3><p class="cite">{{cite.authors|join(', ')}} ({{cite.when.slice(0,4)}}). {{m.title}}{{'' if m.title|last in ['.','?','!'] else '.'}} OpenKen, edition {{m.version}}. {{cite.url}}</p><p><a href="{{base}}.bib">BibTeX</a></p></section>
 <section><h3>Fingerprint</h3><code class="digest">{{row.digest}}</code><p><a href="/api{{base}}">This edition as JSON</a></p></section>
 {% if not discussion.mine %}<p class="report-link"><a href="/papers/{{m.paper}}/report">Report this paper</a></p>{% endif %}
@@ -94,6 +94,8 @@
 <label class="check"><input required type="checkbox" name="approve" value="yes"> I may publish all of these files, and everyone who did the work is credited.{% if legal %} OpenKen may keep and share them for good, as the <a href="/terms">terms</a> say.{% endif %}</label>
 <button>Publish</button></form>{% endif %}</section>
 {% endif %}
-{% if public %}{% set edition=m.version %}{% set quotable=true %}{% include "discussion.html" %}{% endif %}
+{% if public %}{% set edition=m.version %}{% set quotable=true %}{% include "discussion.html" %}
+<section id="citations" data-src="{{base}}/citations?brief=1" hidden></section>
+<noscript><p><a href="{{base}}/citations">Citations</a></p></noscript>{% endif %}
 <dialog id="confirm-vouch"><form method="dialog"><button class="bare dismiss" aria-label="Close">×</button><h2>Vouch for this edition?</h2><p>Only vouch for what you have checked. If a review upholds the paper you gain 2 reputation, and if it is overturned you lose 2.</p><button value="yes">Vouch</button></form></dialog>
 {% endblock %}

@@ -43,8 +43,9 @@ export async function opened(db: DB, values: unknown) {
   check(!missing, 'There is no board called ' + missing + '. See /boards for the list.')
   return found.map((b) => b.name)
 }
-// The boards a list is for: one, those someone follows, or every one of them.
-export async function chosen(db: DB, slug?: string, follower = 0) {
+// What a list is for: one board, or the boards and the people someone follows. Without either it is for everything.
+export type Scope = { boards: number[]; papers: string[] } | null
+export async function chosen(db: DB, slug?: string, follower = 0): Promise<Scope> {
   if (!slug && !follower) return null
   const found = await rows<{ id: number }>(
     db,
@@ -58,7 +59,17 @@ export async function chosen(db: DB, slug?: string, follower = 0) {
     'There is no board called ' + slug + '. See /boards for the list.',
     404,
   )
-  return found.map((b) => b.id)
+  // Someone who asks for one board that they follow gets that board, and not the people too.
+  const papers =
+    follower && !slug
+      ? await rows<{ paper: string }>(
+          db,
+          `SELECT DISTINCT e.paper FROM follows f CROSS JOIN works(f.followed) AS w(id) JOIN entries e USING(id)
+ WHERE f.follower=$1 AND e.root IS NULL`,
+          follower,
+        )
+      : []
+  return { boards: found.map((b) => b.id), papers: papers.map((p) => p.paper) }
 }
 export async function suggest(db: DB, uid: number, body: Record<string, unknown>) {
   const name = clean(body.name, 50).replace(/\s+/g, ' '),

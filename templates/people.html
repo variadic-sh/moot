@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "ui.html" import icon,follow,place with context %}
+{% set all=request.args.period=='all' %}
+{% block title %}People / OpenKen{% endblock %}
+{% block meta %}<meta name="description" content="The people whose papers and comments did best on OpenKen">{% endblock %}
+{% block main %}
+<div class="page wide-page">
+<div class="headline">
+<h1>People</h1>
+<div class="sort">{% for name,v in [['This month',''],['All time','all']] %}<a href="{{url('/people',{period:v,board:request.args.board})}}"{% if v==(request.args.period or '') %} aria-current="page"{% endif %}>{{name}}</a>
+{% endfor %}</div>
+</div>
+<div class="within"><select data-go aria-label="Board">
+<option value="{{url('/people',{period:request.args.period})}}">All boards</option>
+{% for g in groups %}<optgroup label="{{g.field}}">{% for b in g.boards %}<option value="{{url('/people',{period:request.args.period,board:b.slug})}}"{% if board and b.slug==board.slug %} selected{% endif %}>{{b.name}}</option>{% endfor %}</optgroup>{% endfor %}
+</select></div>
+{% if people|length %}<table class="ranks">
+<thead><tr><th class="spot"><span class="unseen">Place</span></th><th>Person</th><th class="count narrowly">Followers</th>{% if all and not board %}<th class="count">Reputation</th>{% else %}<th class="count narrowly">Reputation</th><th class="count">{{'Earned here' if all else 'This month'}}</th>{% endif %}{% if uid %}<th><span class="unseen">Follow</span></th>{% endif %}</tr></thead>
+<tbody>{% for p in people %}<tr>
+<td class="spot">{{place(p.place)}}</td>
+<td><a class="person" href="/people/{{p.handle}}">{{p.name or '@'~p.handle}}</a>{% if p.name %} <span class="at">@{{p.handle}}</span>{% endif %} <span class="kind">{{level(p).name}}</span></td>
+<td class="count narrowly">{{p.followers|digits}}</td>
+{% if all and not board %}<td class="count"><b>{{p.reputation|digits}}</b></td>{% else %}<td class="count narrowly">{{p.reputation|digits}}</td><td class="count"><b>{{p.earned|signed}}</b></td>{% endif %}
+{% if uid %}<td class="doing">{% if p.id!=uid %}{{follow({at:'/people/'~p.handle,name:'@'~p.handle,following:p.following},true)}}{% endif %}</td>{% endif %}
+</tr>{% endfor %}</tbody></table>
+{% else %}<div class="empty"><h2>Nobody yet</h2><p>People get on this list when others vote for their papers and comments. <a href="/about#reputation">How reputation works</a></p></div>{% endif %}
+{% if more_url %}<a class="older" href="{{more_url}}">More {{icon('down')}}</a>{% endif %}
+</div>
+{% endblock %}

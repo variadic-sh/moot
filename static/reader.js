@@ -1,5 +1,4 @@
 const byId = id => document.getElementById(id)
-if (byId('boards')) byId('boards').onchange = e => { location.href = e.target.value }
 async function copyLink(button, hash) {
   const link = location.origin + location.pathname + hash
   try {
