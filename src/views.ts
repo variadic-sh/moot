@@ -6,7 +6,7 @@ import type { Context } from 'hono'
 import { reasons, type Member } from './entries.ts'
 import { orcid } from './orcid.ts'
 import { nonce } from './db.ts'
-import { at, page } from './names.ts'
+import { at, origin, page } from './names.ts'
 import { prose } from './tex.ts'
 import { imageType, isPdf, kinds, labels, link, pdfjs } from './paper.ts'
 
@@ -102,6 +102,7 @@ export function view(c: Ctx, name: string, fields: Record<string, unknown> = {})
       address,
       at,
       page,
+      origin,
       thread,
       labels,
       reasons,

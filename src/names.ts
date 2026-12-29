@@ -48,3 +48,10 @@ export const at = (paper: string) => '/papers/' + encodeURI(paper).replace(/[?#]
 // The page of an edition, or of a paper that came out somewhere else and has none here.
 export const page = (p: { paper: string; number?: number | null }) =>
   at(p.paper) + (p.number ? '/v' + p.number : '')
+// Where a paper came out: arXiv, the preprint server or journal that has it, or here.
+export const origin = (p: {
+  paper: string
+  authors?: unknown
+  venue?: string | null
+  number?: number | null
+}) => (p.authors ? (isArxiv(p.paper) ? 'arXiv' : p.venue || 'DOI') : p.number ? 'OpenKen' : null)

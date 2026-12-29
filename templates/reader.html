@@ -7,13 +7,13 @@
 <meta name="citation_publication_date" content="{{cite.when|replace('-','/')}}"><meta name="citation_technical_report_institution" content="OpenKen"><meta name="citation_abstract_html_url" content="{{cite.url}}">{% if original>=0 %}<meta name="citation_pdf_url" content="{{cite.url}}/files/{{original}}">{% endif %}
 {% else %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
 {% block head %}<link rel="preload" href="/static/newsreader-normal.woff2" as="font" type="font/woff2" crossorigin>{% endblock %}
-{% from "ui.html" import figure,icon,badge,viewer,vote,invitation with context %}
+{% from "ui.html" import figure,icon,label,badge,viewer,vote,invitation with context %}
 {% block main %}
 {% set base=link(m) if public else request.path %}
 <div class="paper-head">
 <div class="title-block">
 <div class="meta">
-{% if public %}{% for b in discussion.boards %}<a href="/boards/{{b.slug}}">{{b.name}}</a>{% endfor %}<span>Edition {{m.version}}</span><time>{{row.created|day}}</time>
+{% if public %}{{label('OpenKen')}}{% for b in discussion.boards %}<a href="/boards/{{b.slug}}">{{b.name}}</a>{% endfor %}<span>Edition {{m.version}}</span><time>{{row.created|day}}</time>
 {% else %}<span>{{'Private draft' if draft else 'Draft shared by link'}}</span>{% for name in labels(m) %}<span>{{name}}</span>{% endfor %}{% endif %}
 </div>
 <h1>{{m.title|tex}}</h1><p class="byline">{{m.byline}}</p>

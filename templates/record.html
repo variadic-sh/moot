@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "ui.html" import icon,viewer,vote,removal with context %}
+{% from "ui.html" import icon,label,viewer,vote,removal with context %}
 {% set there=at(p.paper) %}
 {% set base=there~('?read=1' if reading) %}
 {% block title %}{{p.title}} / OpenKen{% endblock %}
@@ -10,7 +10,7 @@
 {% block main %}
 <div class="paper-head">
 <div class="title-block">
-<div class="meta">{% for b in p.boards %}<a href="/boards/{{b.slug}}">{{b.name}}</a>{% endfor %}<time>{{p.created|day}}</time></div>
+<div class="meta">{{label(origin(p))}}{% for b in p.boards %}<a href="/boards/{{b.slug}}">{{b.name}}</a>{% endfor %}<time>{{p.created|day}}</time></div>
 <h1>{{p.title|tex}}</h1>
 {% if p.authors|length>12 %}<details class="byline"><summary>{{p.authors|names(8)}}</summary><p>{{p.authors|join(', ')}}</p></details>{% else %}<p class="byline">{{p.authors|join(', ')}}</p>{% endif %}
 {% if authors|length %}<p class="publisher">Here as {% for a in authors %}<a href="/people/{{a.handle}}">@{{a.handle}}</a>{% if a.orcid %} (<a href="https://orcid.org/{{a.orcid}}">ORCID {{a.orcid}}</a>){% endif %}{{', ' if not loop.last}}{% endfor %}</p>{% endif %}

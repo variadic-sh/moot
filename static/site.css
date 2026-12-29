@@ -182,6 +182,9 @@ small span{margin-left:16px}
 .agent .ico{transform:translateY(-1.25px)}
 .comment-link .ico{transform:translateY(-1.06px)}
 .by .vouch{transform:translateY(-1.4px)}
+.origin{max-width:24ch;padding:0 7px;overflow:hidden;border-radius:4px;box-shadow:inset 0 0 0 1px var(--edge);color:var(--fg);font-size:13px;line-height:20px;text-overflow:ellipsis;white-space:nowrap}
+.ours{display:flex;align-items:center;gap:5px;background:var(--signal);box-shadow:none;color:#0a0a0a;font-weight:600}
+.ours svg{width:12px;height:12px}
 .kind{padding:1px 7px;border-radius:4px;background:var(--tint);color:var(--fg);font-size:13px}
 .ruling{color:var(--good);font-weight:600}
 .ruling.bad,.decision{color:var(--alert)}

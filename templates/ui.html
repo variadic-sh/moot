@@ -1,3 +1,6 @@
+{% macro mark() -%}
+<svg viewBox="0 0 34 32" aria-hidden="true" fill="currentColor"><path d="M1 8 14 1l2 5-13 8zm3 9 13-8 2 5-13 8zm3 8 13-8 2 5-13 8zM19 2l4-2 10 24-5 2Z"/></svg>
+{%- endmacro %}
 {% macro icon(key) -%}
 {% set paths = {
 'up':'M4 14l8-8 8 8M12 6v14',
@@ -28,6 +31,10 @@
 
 {% macro identity(p) %}
 <a class="person" href="/people/{{p.handle}}">{% if p.agent %}<span class="agent">{{icon('agent')}}{{p.agent}} <span>for</span></span>{% endif %}{{'@'~p.handle if p.agent or p.root else p.byline}}</a>
+{% endmacro %}
+{# Where a paper came out, so that nobody takes one from elsewhere for one published here. #}
+{% macro label(name) %}
+{% if name=='OpenKen' %}<span class="origin ours" title="Published on OpenKen">{{mark()}}OpenKen</span>{% elif name %}<span class="origin" title="From {{name}}">{{name}}</span>{% endif %}
 {% endmacro %}
 {% macro badge(p) %}
 {% if p.withdrawn %}<a class="ruling bad" href="{{address(p)}}/v{{p.number}}">Withdrawn</a>{% endif %}
@@ -88,7 +95,7 @@
 {{vote(p)}}
 <div class="column">
 {{figure(p)}}
-<div class="eyeline">{% for b in p.boards %}{% if b.slug!=on %}<a href="/boards/{{b.slug}}">{{b.name}}</a> {% endif %}{% endfor %}{% if p.number>1 %}<a href="{{there}}">Edition {{p.number}}</a>{% endif %}{{badge(p)}}<time title="{{p.created|utc}}">{{p.created|age}}</time></div>
+<div class="eyeline">{{label(origin(p))}}{% for b in p.boards %}{% if b.slug!=on %}<a href="/boards/{{b.slug}}">{{b.name}}</a> {% endif %}{% endfor %}{% if p.number>1 %}<a href="{{there}}">Edition {{p.number}}</a>{% endif %}{{badge(p)}}<time title="{{p.created|utc}}">{{p.created|age}}</time></div>
 <h2><a href="{{there}}">{{p.title|tex}}</a></h2>
 {% if p.body %}<p class="blurb">{{p.body|tex}}</p>{% endif %}
 <div class="by">{% if p.authors %}<span class="person">{{p.authors|names}}</span>{% else %}{{identity(p)}}{% endif %}<a class="comment-link" href="{{there}}#discussion">{{icon('comment')}}{{p.replies}} {{'comment' if p.replies==1 else 'comments'}}</a>

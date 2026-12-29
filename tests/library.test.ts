@@ -221,6 +221,18 @@ test('papers from elsewhere are listed and found with those published here', asy
   assert.equal((await order({ board: 'law', sort: 'top' }))[0], 'old')
   const shown = await page(req('/boards/law'))
   assert(shown.includes(`href="/papers/${old.paper}"`) && shown.includes('120 on Hacker News'))
+  // Each says where it came out.
+  const journal = await outside({ paper: '10.5555/' + word(), venue: 'Nature', boards: ['Law'] })
+  const articles = (await page(req('/boards/law?sort=new'))).split('<article')
+  for (const [name, from] of [
+    [own.pid, 'OpenKen'],
+    [old.paper, 'arXiv'],
+    [journal.paper, 'Nature'],
+  ])
+    assert.match(
+      articles.find((r) => r.includes(`<h2><a href="/papers/${name}`)) ?? '',
+      new RegExp(`class="origin[^>]*>(<svg.*?</svg>)?${from}<`),
+    )
   const { papers } = await json(req('/api/papers?q=' + rare))
   assert.deepEqual(
     papers.map((p: { paper: string; version: number | null }) => [mine.get(p.paper), p.version]),
