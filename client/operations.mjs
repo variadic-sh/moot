@@ -13,14 +13,15 @@ const paper = z
   .string()
   .regex(/^[a-f0-9]{16}(\/v[1-9][0-9]*)?$/)
   .describe('A paper, from papers, e.g. 0123456789abcdef')
-// A paper that came out somewhere else goes by its arXiv ID or its DOI, or a link that has one in it.
+// A paper that came out somewhere else goes by its arXiv ID or its DOI, or a link that has one in it, and one from an AI lab by
+// the lab and its name there.
 const link =
   /^(?:https?:\/\/)?(?:(?:www\.|export\.)?arxiv\.org\/(?:abs|pdf|html)\/|(?:dx\.)?doi\.org\/)|^(?:arxiv|doi):/i
 const elsewhere = z
   .string()
   .max(400)
   .refine((ref) =>
-    /^(\d{4}\.\d{4,5}|[a-z-]+(\.[a-z-]+)?\/\d{7})(v\d+)?$|^10\.\d{4,9}\/\S+$/i.test(
+    /^(\d{4}\.\d{4,5}|[a-z-]+(\.[a-z-]+)?\/\d{7})(v\d+)?$|^10\.\d{4,9}\/\S+$|^openai\/[a-z\d-]+$|^anthropic\/\d{6}$/i.test(
       ref.replace(link, ''),
     ),
   )
@@ -66,12 +67,16 @@ export function operations({ origin, request }) {
   }
   return {
     papers: op(
-      'Search papers by word, best match first, or list the ones people are talking about. That covers papers published here and papers from arXiv, bioRxiv, and medRxiv. Quote a phrase to match it exactly. Set everywhere to search all of arXiv and Crossref. Use before for the next page.',
+      'Search papers by word, best match first, or list the ones people are talking about. That covers papers published here and papers from arXiv, bioRxiv, medRxiv, OpenAI, and Anthropic. Quote a phrase to match it exactly. Set everywhere to search all of arXiv and Crossref. Use before for the next page.',
       [],
       {
         query: text.max(200).optional(),
         board: board.optional(),
         author: handle.optional().describe('Only the papers this account published. Not with query.'),
+        from: z
+          .enum(['openken', 'arxiv', 'openai', 'anthropic'])
+          .optional()
+          .describe('Only the papers that came out there.'),
         sort: z.enum(['hot', 'new', 'top']).optional(),
         everywhere: z
           .boolean()

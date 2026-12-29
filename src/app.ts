@@ -33,7 +33,7 @@ export function createApp(pool = database()) {
       c.header('Strict-Transport-Security', 'max-age=31536000')
     c.header(
       'Content-Security-Policy',
-      `default-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:${near}; connect-src 'self' https://arxiv.org${near}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+      `default-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:${near}; connect-src 'self' https://arxiv.org https://raw.githubusercontent.com${near}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     )
     await next()
   })

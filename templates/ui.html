@@ -36,7 +36,7 @@
 {% macro place(n) %}<span class="place{{' first' if n==1 else (' near' if n<4 else '')}}">{{n}}</span>{% endmacro %}
 {# Where a paper came out, so that nobody takes one from elsewhere for one published here. #}
 {% macro label(name) %}
-{% if name=='OpenKen' %}<span class="origin ours" title="Published on OpenKen">{{mark()}}OpenKen</span>{% elif name %}<span class="origin" title="From {{name}}">{{name}}</span>{% endif %}
+{% if name=='OpenKen' %}<a class="origin ours" href="/papers?from=openken" title="Published on OpenKen">{{mark()}}OpenKen</a>{% elif sources[name|lower] %}<a class="origin" href="/papers?from={{name|lower}}" title="From {{name}}">{{name}}</a>{% elif name %}<span class="origin" title="From {{name}}">{{name}}</span>{% endif %}
 {% endmacro %}
 {% macro badge(p) %}
 {% if p.withdrawn %}<a class="ruling bad" href="{{address(p)}}/v{{p.number}}">Withdrawn</a>{% endif %}
@@ -98,7 +98,7 @@
 {{vote(p)}}
 <div class="column">
 {{figure(p)}}
-<div class="eyeline">{{label(origin(p))}}{% for b in p.boards %}{% if b.slug!=on %}<a href="/boards/{{b.slug}}">{{b.name}}</a> {% endif %}{% endfor %}{% if p.number>1 %}<a href="{{there}}">Edition {{p.number}}</a>{% endif %}{{badge(p)}}<time title="{{p.created|utc}}">{{p.created|age}}</time></div>
+<div class="eyeline">{{label(origin(p))}}{% for b in p.boards %}{% if b.slug!=on %}<a href="/boards/{{b.slug}}">{{b.name}}</a> {% endif %}{% endfor %}{% if p.number>1 %}<a href="{{there}}">Edition {{p.number}}</a>{% endif %}{% if p.proof %}<a class="kind" href="{{p.proof}}">Proved in Lean</a>{% endif %}{{badge(p)}}<time title="{{p.created|utc}}">{{p.created|age}}</time></div>
 <h2><a href="{{there}}">{{p.title|tex}}</a></h2>
 {% if p.body %}<p class="blurb">{{p.body|tex}}</p>{% endif %}
 <div class="by">{% if p.authors %}<span class="person">{{p.authors|names}}</span>{% else %}{{identity(p)}}{% endif %}<a class="comment-link" href="{{there}}#discussion">{{icon('comment')}}{{p.replies}} {{'comment' if p.replies==1 else 'comments'}}</a>
@@ -117,11 +117,11 @@
 <article class="latest-note"><div class="by">{{identity(p)}}{% if whole and p.kind!='Comment' %}<span class="kind">{{p.kind}}</span>{% endif %}{{badge(p)}}<time>{{p.created|age}}</time></div>
 <a href="/comments/{{p.id}}" class="snippet">{{p.body|truncate(480 if whole else 108)|tex}}</a><a href="{{page(p)}}" class="on-paper">{{p.thread_title|tex}}</a></article>
 {% endmacro %}
-{% macro viewer(src,text=false,away=false) %}
+{% macro viewer(src,text=false,away='') %}
 <div class="viewer-bar">
 {% if text %}<div class="views" role="group" aria-label="Show">{% for key,name in [['pdf','PDF'],['text','Text']] %}<button type="button" class="bare" data-show="{{key}}" aria-pressed="{{'true' if loop.first else 'false'}}">{{name}}</button>{% endfor %}</div>{% endif %}
 <div class="zoom" role="group" aria-label="Zoom"><button type="button" class="bare" data-zoom="-1" aria-label="Zoom out">{{icon('minus')}}</button><output>100%</output><button type="button" class="bare" data-zoom="1" aria-label="Zoom in">{{icon('plus')}}</button></div>
-<a href="{{src}}">{{'Open the PDF' if away else 'Download PDF'}}</a>
+<a href="{{away or src}}">{{'Open the PDF' if away else 'Download PDF'}}</a>
 </div>
 <div class="pdf" data-src="{{src}}" data-lib="{{pdfjs}}"><p role="status">Loading PDF…</p></div>
 <script type="module" src="{{asset('pdf.js')}}"></script>

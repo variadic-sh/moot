@@ -2,7 +2,8 @@ import { after, test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { nonce, required, rows, tx } from '../src/db.ts'
 import { comments, inbox, paperEntry, vouch } from '../src/entries.ts'
-import { at, called, meant } from '../src/names.ts'
+import { readNote, readOpenAI } from '../src/labs.ts'
+import { at, called, meant, origin as from } from '../src/names.ts'
 import { erase, remove } from '../src/moderation.ts'
 import { forget, heard, keep, recorded, taken, type Found } from '../src/records.ts'
 import { harvest, people, readArxiv, readBiorxiv, readDoi, untexed } from '../src/sources.ts'
@@ -58,6 +59,18 @@ function answers(t: TestContext, reply: (url: URL) => Response) {
   return asked
 }
 
+// The three files OpenAI describes its manuscripts in, and one of Anthropic's notes.
+const contents = (...list: [title: string, folder: string, abstract: string][]) =>
+  list
+    .map(
+      ([title, folder, abstract]) =>
+        `<tbody><tr>\n<td>\n\n&emsp;[${title}](preprints/${folder}/main.pdf)\n\n${abstract}\n\n</td>\n</tr></tbody>`,
+    )
+    .join('\n')
+const overview = `\\cataloguesection{Convex and metric geometry}{1}
+\\resultentry{001}{Chords}{Counts chords.}{https://github.com/openai/math/tree/main/preprints/Counting-chords-October-7-2026/main.pdf}`
+const lean = `  - title: "Counting chords"\n    id: ../preprints/Counting-chords-October-7-2026/main.pdf\n`
+
 test('a paper has one name, however someone writes it', () => {
   const names: [string, string | null][] = [
     ['2412.01234', '2412.01234'],
@@ -79,6 +92,14 @@ test('a paper has one name, however someone writes it', () => {
     ['https://example.com/2412.01234', null],
     ['chords', null],
     ['0123456789abcdef', null],
+    ['openai/counting-chords', 'openai/counting-chords'],
+    [
+      'https://github.com/openai/math/blob/main/preprints/Counting-chords-October-7-2026/main.pdf',
+      'openai/counting-chords',
+    ],
+    ['https://github.com/anthropics/crypto-notes/tree/main/notes/000042-chords', 'anthropic/000042'],
+    ['anthropic/42', null],
+    ['https://github.com/openai/math', null],
   ]
   // The brackets in this one are part of it.
   names[9][1] = '10.1002/(sici)1097-0258(19980815)17:15<1661::aid-sim968>3.0.co;2-2'
@@ -132,6 +153,55 @@ test('what a source says about a paper is read into plain text', () => {
   assert.deepEqual(
     [two.authors, two.created.slice(0, 10), two.venue, two.license, two.doi],
     [['M. Curie', 'P. Curie'], '2026-01-02', 'bioRxiv', 'CC BY-NC 4.0', null],
+  )
+})
+test('what an AI lab keeps on GitHub is read into papers', () => {
+  const [one, two, three] = readOpenAI(
+    contents(
+      [
+        'Counting *chords* in $`\\mathbb R^2`$',
+        'Counting-chords-October-7-2026',
+        'We count <i>n</i> chords in ℝ<sup>2</sup>, &amp; prove $`a<b`$.\n\nSecond.',
+      ],
+      ['Counting chords, again', 'Counting-chords-2026-10-09', 'A longer count.'],
+      ['Another', 'No-date-here', 'Left out.'],
+    ),
+    overview,
+    lean,
+  )
+  assert.deepEqual(one, {
+    paper: 'openai/counting-chords',
+    doi: null,
+    title: 'Counting chords in $\\mathbb R^2$',
+    authors: ['OpenAI'],
+    abstract: 'We count n chords in ℝ$^{2}$, & prove $a<b$.\n\nSecond.',
+    created: '2026-10-07T00:00:00.000Z',
+    venue: null,
+    license: 'Apache 2.0',
+    boards: ['Geometry'],
+    link: 'https://github.com/openai/math/tree/main/preprints/Counting-chords-October-7-2026',
+    pdf: 'https://raw.githubusercontent.com/openai/math/main/preprints/Counting-chords-October-7-2026/main.pdf',
+    proof: 'https://github.com/openai/math/tree/main/lean',
+  })
+  // The second of a name keeps its day, and one with no field is mathematics.
+  assert.deepEqual(
+    [two.paper, two.boards, two.proof, three],
+    ['openai/counting-chords-2026-10-09', ['Mathematics'], null, undefined],
+  )
+  const note = readNote(
+    '000042-chords',
+    '# 000042: Chords as keys\n\nBy Claude.\n\nA **new** use for chords:\n\n- one\n\nIt is [fast](x.md).\n\n## Setup\n\nMore.',
+    '2026-12-22T10:00:00Z',
+    null,
+  )!
+  assert.deepEqual(
+    [note.paper, note.title, note.authors, note.abstract, note.license, note.boards],
+    ['anthropic/000042', 'Chords as keys', ['Claude'], 'It is fast.', 'CC0 1.0', ['Cryptography']],
+  )
+  assert.equal(readNote('000042-chords', 'Nothing here', '2026-12-22T10:00:00Z', null), null)
+  assert.deepEqual(
+    [one, note, { paper: '2601.00001' }].map((p) => from({ authors: ['A'], ...p })),
+    ['OpenAI', 'Anthropic', 'arXiv'],
   )
 })
 test('nothing a source says can stop the others or hold up the server', async (t) => {
@@ -513,7 +583,29 @@ test('each source is read from where it was left, and a lost paper is found agai
   await taken(pool, lost)
   await pool.query('DELETE FROM records WHERE paper=$1', [lost])
   let fails = true
-  const asked = answers(t, ({ host, searchParams }) => {
+  const note = '0' + digits(5),
+    manuscript = word()
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, 'x')
+  let quiet = false
+  const github = (path: string) =>
+    path.endsWith('.atom')
+      ? new Response(
+          `<feed><updated>${quiet ? '2020-01-01T00:00:00Z' : today.toISOString()}</updated></feed>`,
+        )
+      : path.endsWith('/notes')
+        ? new Response(`<a href="/anthropics/crypto-notes/tree/main/notes/${note}-chords">Chords</a>`)
+        : path.endsWith('README.md')
+          ? new Response(`# ${note}: Chords\n\nBy Claude.\n\nA use for chords.`)
+          : new Response(
+              path.endsWith('CONTENTS.md')
+                ? contents(['Manuscript', manuscript + '-October-7-2026', 'It counts.'])
+                : path.endsWith('overview.tex')
+                  ? overview
+                  : lean,
+            )
+  const asked = answers(t, ({ host, pathname, searchParams }) => {
+    if (!fails && host.includes('github')) return github(pathname)
     if (host === 'oaipmh.arxiv.org')
       return new Response(
         searchParams.get('until') === searchParams.get('from') || searchParams.get('from') !== from
@@ -542,13 +634,46 @@ test('each source is read from where it was left, and a lost paper is found agai
       ]),
     )
   const day = today.toISOString().slice(0, 10)
-  assert.deepEqual(await through(), { arXiv: day, 'Hacker News': day, bioRxiv: from, medRxiv: from })
+  const stopped = { bioRxiv: from, medRxiv: from, OpenAI: from, Anthropic: from }
+  assert.deepEqual(await through(), { arXiv: day, 'Hacker News': day, ...stopped })
   assert.equal((await recorded(pool, name))?.title, 'T')
   fails = false
   await harvest(pool, from)
   assert.deepEqual(new Set(Object.values(await through())), new Set([day]))
   const { records } = await required(pool, "SELECT records FROM boards WHERE name='Geometry'")
   assert(records > 0)
+  // A lab's papers have a list of their own, a page, and nobody to claim them. They stay, however old they are.
+  const mine = 'openai/' + manuscript
+  const has = async (query: Parameters<typeof listed>[0]) =>
+    (await listed(query, 0, 100)).items.some((p) => p.paper === mine)
+  assert.deepEqual(
+    [
+      await has({ from: 'openai' }),
+      await has({ from: 'openai', q: 'manuscript' }),
+      await has({ from: 'anthropic' }),
+      await has({ from: 'arxiv', q: 'manuscript' }),
+    ],
+    [true, true, false, false],
+  )
+  assert.equal((await req('/papers?from=nowhere')).status, 400)
+  assert.match(await page(req('/papers?from=openai')), /<h1>OpenAI<\/h1>[^]*openai\/math on GitHub/)
+  const shown = await page(req('/papers/' + mine))
+  assert.match(shown, /Written by an OpenAI model/)
+  assert.doesNotMatch(shown, /Is this your paper/)
+  const said = await json(req('/api/papers/anthropic/' + note))
+  assert.deepEqual([said.title, said.authors, said.doi], ['Chords', 'Claude', null])
+  assert.match(said.pdf, /^https:\/\/raw\.githubusercontent\.com\/anthropics\//)
+  assert.equal((await req('/papers/openai/no-such-paper')).status, 404)
+  await pool.query("UPDATE records SET created='2020-01-01',opened=NULL WHERE paper=$1", [mine])
+  await forget(pool, 90)
+  assert(await recorded(pool, mine))
+  // When nothing in the repository has changed, nothing in it is read again.
+  const before = asked.length
+  await pool.query("DELETE FROM harvests WHERE source NOT IN ('OpenAI','Anthropic')")
+  await pool.query('UPDATE harvests SET through=through-1')
+  quiet = true
+  await harvest(pool)
+  assert.equal(asked.slice(before).filter((url) => url.includes('raw.githubusercontent')).length, 0)
 })
 test('a search goes on to everything arXiv and Crossref have', async (t) => {
   const topic = word(),

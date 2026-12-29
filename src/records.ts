@@ -12,6 +12,10 @@ export type Found = {
   venue: string | null
   license: string | null
   boards: string[]
+  // Where to read one that has no DOI, and where its main result is proved in Lean.
+  link?: string | null
+  pdf?: string | null
+  proof?: string | null
 }
 export type Kept = Omit<Found, 'boards' | 'created'> & { boards: number[]; created: Date }
 
@@ -72,20 +76,20 @@ export async function keep(pool: Pool, found: Found[], opened = false) {
 }
 async function save(db: DB, papers: Found[], opened: boolean) {
   await db.query(
-    `INSERT INTO records(paper,doi,title,authors,abstract,created,venue,license,boards,here,elsewhere,stir,opened)
+    `INSERT INTO records(paper,doi,title,authors,abstract,created,venue,license,boards,here,elsewhere,stir,opened,link,pdf,proof)
  SELECT f.paper,f.doi,f.title,f.authors,f.abstract,least(f.created,now()),f.venue,f.license,coalesce(
   (SELECT array_agg(board ORDER BY position) FROM listings WHERE entry=e.id),
   (SELECT array_agg(b.id ORDER BY n.at) FROM unnest(f.boards) WITH ORDINALITY AS n(name,at)
    JOIN boards b USING(name) WHERE b.opened IS NOT NULL),'{}'),
-  coalesce(e.attention,0),coalesce(m.total,0),greatest(m.stir,e.stir),CASE WHEN $2 THEN now() END
+  coalesce(e.attention,0),coalesce(m.total,0),greatest(m.stir,e.stir),CASE WHEN $2 THEN now() END,f.link,f.pdf,f.proof
  FROM json_to_recordset($1) AS f(paper text,doi text,title text,authors text[],abstract text,created timestamptz,
-  venue text,license text,boards text[]) LEFT JOIN entries e ON e.paper=f.paper LEFT JOIN LATERAL (${threads('paper=f.paper')}) m ON true
+  venue text,license text,boards text[],link text,pdf text,proof text) LEFT JOIN entries e ON e.paper=f.paper LEFT JOIN LATERAL (${threads('paper=f.paper')}) m ON true
  WHERE NOT EXISTS(SELECT FROM removals WHERE entry=e.id AND erased IS NOT NULL)
  ON CONFLICT(paper) DO UPDATE SET doi=coalesce(excluded.doi,records.doi),title=excluded.title,authors=excluded.authors,
   abstract=excluded.abstract,created=least(records.created,excluded.created),venue=coalesce(excluded.venue,records.venue),
-  license=excluded.license,boards=excluded.boards
- WHERE (records.title,records.authors,records.abstract,records.license,records.boards) IS DISTINCT FROM
-  (excluded.title,excluded.authors,excluded.abstract,excluded.license,excluded.boards)
+  license=excluded.license,boards=excluded.boards,link=excluded.link,pdf=excluded.pdf,proof=excluded.proof
+ WHERE (records.title,records.authors,records.abstract,records.license,records.boards,records.link,records.pdf,records.proof)
+  IS DISTINCT FROM (excluded.title,excluded.authors,excluded.abstract,excluded.license,excluded.boards,excluded.link,excluded.pdf,excluded.proof)
   OR coalesce(excluded.doi,records.doi) IS DISTINCT FROM records.doi
   OR coalesce(excluded.venue,records.venue) IS DISTINCT FROM records.venue`,
     [sent(papers), opened],
@@ -119,12 +123,12 @@ export async function heard(pool: Pool, all: Thread[]) {
     )
 }
 // Lets go of the papers older than so many days that nobody has voted for, commented on, or opened lately. Anyone who opens
-// one gets it back.
+// one gets it back, except for one from a lab, which is kept.
 export async function forget(pool: Pool, days: number) {
   for (let size = 5000, gone: number | null = size; gone === size;)
     ({ rowCount: gone } = await pool.query(
       `DELETE FROM records WHERE paper IN (SELECT paper FROM records r WHERE created<now()-make_interval(days=>$1)
- AND elsewhere=0 AND coalesce(opened<now()-interval '30 days',true) AND NOT EXISTS(SELECT FROM entries WHERE paper=r.paper) LIMIT $2)`,
+ AND elsewhere=0 AND link IS NULL AND coalesce(opened<now()-interval '30 days',true) AND NOT EXISTS(SELECT FROM entries WHERE paper=r.paper) LIMIT $2)`,
       [days, size],
     ))
 }

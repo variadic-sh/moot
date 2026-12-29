@@ -16,7 +16,7 @@ import {
 import { edit, entry, feed, place, review, vote, type Fields } from './entries.ts'
 import { hand, show } from './files.ts'
 import { often } from './limits.ts'
-import { asked, everywhere, listing } from './listing.ts'
+import { asked, everywhere, listing, fromLabs } from './listing.ts'
 import { at } from './names.ts'
 import type { FileInfo } from './paper.ts'
 import { followed as companions, followPerson, profile, ranking } from './people.ts'
@@ -253,6 +253,7 @@ export function forum(app: Hono<Env>, pool: Pool) {
       companions: args.following === '1' ? await companions(pool, uid) : [],
       ledger,
       recent,
+      origins: person || board ? [] : await fromLabs(pool),
       groups: grouped(all),
       beside: followed.length ? followed : busiest.slice(0, 8),
       following: !!followed.length,

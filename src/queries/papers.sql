@@ -1,7 +1,7 @@
 WITH x AS (SELECT :uid::int AS viewer)
 SELECT p.paper,f.id,f.author,f.agent,f.handle,f.rev,f.number,f.byline,f.plot,f.plot_idx,f.edition,f.reason,f.withdrawn,f.withdrew,
  f.removed,f.hidden, NULL::int AS root,coalesce(f.result,0) AS result,coalesce(o.title,f.title) AS title,coalesce(o.abstract,f.body) AS body,
- coalesce(o.created,f.created) AS created,o.authors,o.venue,o.doi,o.license,
+ coalesce(o.created,f.created) AS created,o.authors,o.venue,o.doi,o.license,o.link,o.pdf,o.proof,
  coalesce(f.points,0) AS points,coalesce(f.replies,0) AS replies,coalesce(f.backers,0) AS backers,
  coalesce(f.boards,(SELECT jsonb_agg(jsonb_build_object('slug',b.slug,'name',b.name) ORDER BY n.at)
   FROM unnest(o.boards) WITH ORDINALITY AS n(id,at) JOIN boards b USING(id)),'[]') AS boards,

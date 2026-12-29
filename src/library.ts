@@ -9,27 +9,47 @@ import { activity, comments, entry, here, list, remarked, vote, type Member } fr
 import { answered, choice, fields, isApi } from './forum.ts'
 import { limit, often } from './limits.ts'
 import { papers, type Listed } from './listing.ts'
-import { at, called, isArxiv, meant, outside } from './names.ts'
+import { at, called, isArxiv, lab, meant, outside } from './names.ts'
 import { orcid } from './orcid.ts'
 import { comment } from './paper.ts'
 import { recorded, taken, type Kept } from './records.ts'
-import { look, lookup } from './sources.ts'
+import { lookup } from './sources.ts'
 import { agent } from './tokens.ts'
 import { names, thread, view, type Ctx, type Env } from './views.ts'
+import { look } from './web.ts'
 
 // Where a paper from elsewhere can be read.
-export const source = (paper: string) =>
-  isArxiv(paper)
+export const source = ({
+  paper,
+  link,
+  pdf,
+}: {
+  paper: string
+  link?: string | null
+  pdf?: string | null
+}) =>
+  link
     ? {
-        name: 'arXiv',
-        url: 'https://arxiv.org/abs/' + paper,
-        pdf: 'https://arxiv.org/pdf/' + paper,
+        name: 'GitHub',
+        url: link,
+        pdf: pdf ?? null,
+        // GitHub only shows the file on this page of its own.
+        open: pdf?.replace(
+          /^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)/,
+          'https://github.com/$1/blob',
+        ),
       }
-    : {
-        name: null,
-        url: 'https://doi.org/' + encodeURI(paper).replace(/[?#]/g, encodeURIComponent),
-        pdf: null,
-      }
+    : isArxiv(paper)
+      ? {
+          name: 'arXiv',
+          url: 'https://arxiv.org/abs/' + paper,
+          pdf: 'https://arxiv.org/pdf/' + paper,
+        }
+      : {
+          name: null,
+          url: 'https://doi.org/' + encodeURI(paper).replace(/[?#]/g, encodeURIComponent),
+          pdf: null,
+        }
 type Threads = { site: string; id: string; points: number; comments: number; created: string }[]
 // How the API writes one.
 export const catalogued = (p: Listed, most = 10) => ({
@@ -42,9 +62,10 @@ export const catalogued = (p: Listed, most = 10) => ({
   license: p.license,
   published: p.created,
   venue: p.venue,
-  doi: p.doi ?? (isArxiv(p.paper!) ? '10.48550/arXiv.' + p.paper : p.paper),
-  source: source(p.paper!).url,
-  pdf: source(p.paper!).pdf,
+  doi: p.doi ?? (isArxiv(p.paper!) ? '10.48550/arXiv.' + p.paper : lab(p.paper!) ? null : p.paper),
+  source: source({ ...p, paper: p.paper! }).url,
+  pdf: source({ ...p, paper: p.paper! }).pdf,
+  proof: p.proof,
   votes: p.points,
   comments: p.replies,
   elsewhere: ((p.threads as Threads | null) ?? []).map((t) => ({
@@ -92,7 +113,7 @@ export async function claim(pool: Pool, user: Member, asked = '') {
   const mine = await rows<{ paper: string }>(
     pool,
     `SELECT r.paper FROM records r LEFT JOIN entries e USING(paper)
- WHERE (r.paper=ANY($1) OR r.doi=ANY($1) AND EXISTS(SELECT FROM unnest(r.authors) a WHERE surname(a)=surname($2)))
+ WHERE r.link IS NULL AND (r.paper=ANY($1) OR r.doi=ANY($1) AND EXISTS(SELECT FROM unnest(r.authors) a WHERE surname(a)=surname($2)))
  AND NOT EXISTS(SELECT FROM removals WHERE entry=e.id) AND (r.paper=$4 OR
  NOT EXISTS(SELECT FROM coauthors c WHERE c.entry=e.id AND c.member=$3 AND c.declined IS NOT NULL)) LIMIT 500`,
     await written(orcid),
@@ -133,6 +154,8 @@ export function library(app: Hono<Env>, pool: Pool) {
     )
     here(removal?.reason, removal?.created)
     if (kept) return kept
+    const from = lab(name)
+    if (from) check(false, `${from.name} has no paper called ${name}.`, 404)
     await limit(pool, 'lookup ' + address(c), 60, 3600)
     const [who, none] = isArxiv(name)
       ? ['arXiv', 'arXiv has no paper ' + name + '.']
@@ -186,7 +209,7 @@ export function library(app: Hono<Env>, pool: Pool) {
           p.id,
         )
       : []
-    const from = source(record.paper)
+    const from = source(record)
     return view(c, 'record', {
       p,
       from,
@@ -197,7 +220,7 @@ export function library(app: Hono<Env>, pool: Pool) {
       authors,
       groups: user && !record.boards.length ? grouped(await boards(pool)) : null,
       chosen: [],
-      claimable: !p.mine && orcid(),
+      claimable: !p.mine && !record.link && orcid(),
     })
   })
   app.on('POST', [paper + '/comments', api + '/comments'], async (c) => {

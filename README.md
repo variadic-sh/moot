@@ -140,9 +140,10 @@ A load that stops halfway goes on from the last month it finished. The server ge
 
 To keep only the newest, set `HARVEST_DAYS`. With `HARVEST_DAYS=90` the server loads the last 90 days on its own, and lets go of older papers that nobody has opened in a month, voted for, or discussed. They come back when someone opens them.
 
-- Names: a paper goes by its arXiv ID, or else its DOI. One that is not here yet is looked up when someone opens it.
+- AI labs: it has every paper in [openai/math](https://github.com/openai/math) and [anthropics/crypto-notes](https://github.com/anthropics/crypto-notes), and looks for changes once a day. These are kept, however old they get.
+- Names: a paper goes by its arXiv ID, or else its DOI. One from an AI lab goes by the lab and its name there, such as `anthropic/000123`. One that is not here yet is looked up when someone opens it.
 - Search: it covers the papers that are here. From its results, people can go on to search all of arXiv and Crossref.
-- PDFs: they stay where they are. A reader's browser gets one straight from arXiv.
+- PDFs: they stay where they are. A reader's browser gets one straight from arXiv or GitHub.
 - Claims: a member's papers are the ones arXiv lists for their ORCID iD, and the ones a publisher put on their ORCID record. What people add to it themselves does not count.
 - Attention: comments and votes here, and threads on Hacker News, move a paper up the front page.
 

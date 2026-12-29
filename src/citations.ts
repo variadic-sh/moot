@@ -2,11 +2,11 @@ import type { Pool } from 'pg'
 import { address } from './auth.ts'
 import { first, rows, type DB } from './db.ts'
 import { limit } from './limits.ts'
-import { called, isArxiv, meant } from './names.ts'
+import { called, isArxiv, lab, meant } from './names.ts'
 import type { Manifest } from './paper.ts'
 import { cited as paperOf } from './paper.ts'
-import { look, said } from './sources.ts'
 import { names, view, type Ctx } from './views.ts'
+import { look, said } from './web.ts'
 
 // A paper at the other end of a citation. OpenAlex knows how often the world cites it.
 export type Cited = {
@@ -105,14 +105,17 @@ async function connect({ paper, doi: other, references }: Subject): Promise<Conn
   if (references) {
     const outside = references
       .map((r) => r.target && paperOf(r.target))
-      .filter((name) => name && !/^[a-f0-9]{16}$/.test(name) && !/[,|]/.test(name)) as string[]
+      .filter(
+        (name) => name && !/^[a-f0-9]{16}$/.test(name) && !lab(name) && !/[,|]/.test(name),
+      ) as string[]
     const cites = outside.length ? await several('doi:' + outside.slice(0, 100).map(doi).join('|')) : []
     return { cites: references.length, cited: 0, links: { cites, cited: [] } }
   }
   const select = 'id,cited_by_count,referenced_works',
     ask = (name: string) =>
       openalex<Work>('/doi:' + encodeURI(name).replace(/[?#]/g, encodeURIComponent), { select })
-  const work = (await ask(doi(paper))) ?? (other ? await ask(other) : null)
+  // It has no paper without a DOI.
+  const work = lab(paper) ? null : ((await ask(doi(paper))) ?? (other ? await ask(other) : null))
   if (!work) return { cites: 0, cited: 0, links: { cites: [], cited: [] } }
   const id = work.id.split('/').at(-1)!,
     total = work.referenced_works?.length ?? 0

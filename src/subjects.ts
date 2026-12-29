@@ -106,6 +106,26 @@ const arxiv: Record<string, string> = {
   stat: 'Statistics',
   'stat.ML': 'Machine learning',
 }
+const openai: Record<string, string> = {
+  'Algebraic and complex geometry': 'Algebraic geometry',
+  Algebra: 'Algebra',
+  Combinatorics: 'Combinatorics',
+  'Convex and metric geometry': 'Geometry',
+  'Differential geometry': 'Geometry',
+  'Dynamical systems and ergodic theory': 'Dynamical systems',
+  'Functional analysis': 'Analysis',
+  'Group theory': 'Algebra',
+  'Mathematical logic': 'Logic',
+  'Mathematical physics': 'Physics',
+  'Number theory': 'Number theory',
+  'Operator algebras': 'Analysis',
+  'Partial differential equations': 'Differential equations',
+  'Probability and statistical mechanics': 'Probability, Statistical mechanics',
+  'Real and complex analysis': 'Analysis',
+  'Theoretical computer science': 'Computational complexity',
+  Topology: 'Topology',
+}
+export const fromOpenAI = (field = '') => (openai[field] ?? 'Mathematics').split(', ')
 const biorxiv: Record<string, string> = {
   biorxiv: 'Biology',
   biochemistry: 'Biochemistry',

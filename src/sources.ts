@@ -1,74 +1,10 @@
 import type { Pool } from 'pg'
 import { check, first, rows } from './db.ts'
-import { called, isArxiv, meant } from './names.ts'
+import { labs } from './labs.ts'
+import { called, isArxiv, lab, meant } from './names.ts'
 import { count, heard, keep, type Found, type Thread } from './records.ts'
 import { fromArxiv, fromBiorxiv } from './subjects.ts'
-
-// Asks another site for something. Each says how often it may be asked, and everything that asks it waits its turn here.
-const lines = new Map<string, { last: Promise<void>; waiting: number }>()
-async function ask(url: string, apart: number, init: RequestInit = {}, patience = 90000) {
-  const { host } = new URL(url),
-    line = lines.get(host) ?? { last: Promise.resolve(), waiting: 0 },
-    before = line.last
-  let done!: () => void
-  line.last = new Promise((resolve) => (done = resolve))
-  line.waiting++
-  lines.set(host, line)
-  await before
-  const start = Date.now()
-  try {
-    return await fetch(url, {
-      ...init,
-      headers: { ...init.headers, 'User-Agent': 'research-index/1.0' },
-      signal: AbortSignal.timeout(patience),
-    })
-  } finally {
-    setTimeout(
-      () => {
-        line.waiting--
-        done()
-      },
-      Math.max(0, start + apart - Date.now()),
-    )
-  }
-}
-async function answer(url: string, apart: number) {
-  for (let tries = 1; ; tries++) {
-    const res = await ask(url, apart).catch((e: Error) => e)
-    if (res instanceof Response && res.ok) return res.text()
-    const why = res instanceof Response ? res.status : String(res.cause ?? res.message)
-    // Asking again does not help when the question was wrong.
-    const wrong = res instanceof Response && res.status < 500 && ![408, 429].includes(res.status)
-    if (tries === 4 || wrong) throw Error(`${new URL(url).host} answered ${why}.`)
-    const wait = res instanceof Response ? Number(res.headers.get('retry-after')) : 0
-    await new Promise((resolve) => setTimeout(resolve, Math.min(120, wait || 5 * tries ** 2) * 1000))
-  }
-}
-
-const named: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
-const decoded = (text: string) =>
-  text.replace(/&(?:#x([\da-f]+)|#(\d+)|(\w+));/gi, (all, hex, code, name) =>
-    name ? (named[name] ?? all) : character(hex ? parseInt(hex, 16) : Number(code)),
-  )
-const character = (code: number) => (code <= 0x10ffff ? String.fromCodePoint(code) : '')
-// Reads each paper a source lists, and leaves out one that makes no sense.
-const each = <T>(list: Iterable<T>, read: (item: T) => Found | null) =>
-  [...list].flatMap((item) => {
-    try {
-      return read(item) ?? []
-    } catch (e) {
-      console.error('Left out', (e as Error).message, JSON.stringify(item).slice(0, 200))
-      return []
-    }
-  })
-// Paragraphs, each on one line.
-const flowed = (text: string) =>
-  text
-    .trim()
-    .split(/\n\s*\n|\n {2,}/)
-    .map((part) => part.replace(/\s+/g, ' ').trim())
-    .filter(Boolean)
-    .join('\n\n')
+import { answer, decoded, each, flowed, look, said } from './web.ts'
 
 const accents: Record<string, string> = {
   '"': '\u0308',
@@ -321,19 +257,23 @@ export async function harvest(pool: Pool, from?: string, say: (line: string) => 
       await pool.query(
         `INSERT INTO harvests(source,since,through) SELECT unnest($1::text[]),$2::date,$2::date
  ON CONFLICT(source) DO UPDATE SET since=excluded.since,through=excluded.through WHERE excluded.since<harvests.since`,
-        [[...Object.keys(archives), 'Hacker News'], from],
+        [[...Object.keys({ ...archives, ...labs }), 'Hacker News'], from],
       )
     const today = day(new Date())
-    const read = async (source: string, load: (from: string, until: string) => Promise<void>) => {
+    const read = async (
+      source: string,
+      load: (from: string, until: string, first: boolean) => Promise<void>,
+      days = 30,
+    ) => {
       for (;;) {
         const row = await first(
           pool,
-          "SELECT to_char(through,'YYYY-MM-DD') AS through FROM harvests WHERE source=$1",
+          "SELECT to_char(through,'YYYY-MM-DD') AS through,through=since AS first FROM harvests WHERE source=$1",
           source,
         )
         if (!row) return
-        const until = [later(row.through, 30), today].sort()[0]
-        await load(row.through, until)
+        const until = [later(row.through, days), today].sort()[0]
+        await load(row.through, until, row.first)
         await pool.query('UPDATE harvests SET through=$2 WHERE source=$1', [source, until])
         if (until === today) return
         // A long load shows how full the boards are as it goes. Only one source does, so that two never count at once.
@@ -351,8 +291,25 @@ export async function harvest(pool: Pool, from?: string, say: (line: string) => 
           }
         }).catch((e) => console.error('Harvest', source, e.message)),
       ),
+      // The first time, everything a lab has is new, and so is what people have said about it.
+      ...Object.entries(labs).map(([source, { repository, list }]) =>
+        read(
+          source,
+          async (from, until, first) => {
+            let total = 0
+            for await (const found of list(first ? null : from, until)) {
+              await keep(pool, found)
+              total += found.length
+            }
+            if (first) await threads(pool, repository, from, until)
+            say(`${source} ${from} to ${until}: ${total}`)
+          },
+          36500,
+        ).catch((e) => console.error('Harvest', source, e.message)),
+      ),
       read('Hacker News', async (from, until) => {
-        for (const host of ['arxiv.org', 'biorxiv.org', 'medrxiv.org'])
+        const repositories = Object.values(labs).map((l) => l.repository)
+        for (const host of ['arxiv.org', 'biorxiv.org', 'medrxiv.org', ...repositories])
           await threads(pool, host, later(from, -7), until)
         say(`Hacker News ${from} to ${until}`)
       }).catch((e) => console.error('Harvest', 'Hacker News', e.message)),
@@ -421,25 +378,6 @@ export function readDoi(paper: string, work: Csl): Found | null {
 // The registries that describe what a DOI is for. One from anywhere else leads to an address its owner chose, which could be
 // anything, so nobody goes there.
 const registries = ['api.crossref.org', 'data.crosscite.org', 'data.medra.org', 'japanlinkcenter.org']
-// Someone is waiting for this one, so it is asked for once.
-export async function look(url: string, apart: number, init?: RequestInit) {
-  const { host } = new URL(url)
-  if ((lines.get(host)?.waiting ?? 0) > 5) throw Error('Too many are waiting for ' + host + '.')
-  const res = await ask(url, apart, init, 15000)
-  if (res.status >= 500 || res.status === 429) throw Error(`${host} answered ${res.status}.`)
-  return res
-}
-// What it says, unless that is far too much.
-export async function said(res: Response) {
-  const parts: Uint8Array[] = []
-  let size = 0
-  for await (const part of res.body ?? []) {
-    size += part.length
-    if (size > 5e6) throw Error('The answer is longer than 5 MB.')
-    parts.push(part)
-  }
-  return Buffer.concat(parts).toString()
-}
 async function described(name: string) {
   const headers = { Accept: 'application/vnd.citationstyles.csl+json' }
   const sent = await look('https://doi.org/' + encodeURIComponent(name), 200, {
@@ -451,8 +389,9 @@ async function described(name: string) {
   const res = await look(to.href, 200, { headers, redirect: 'error' })
   return res.ok ? readDoi(name, JSON.parse(await said(res)) as Csl) : null
 }
-// Asks for one paper by its name.
+// Asks for one paper by its name. A lab lists all of its own, and has no others.
 export async function lookup(pool: Pool, name: string) {
+  if (lab(name)) return false
   const id = `verb=GetRecord&metadataPrefix=arXivRaw&identifier=oai:arXiv.org:${name}`
   const found = isArxiv(name)
     ? readArxiv(await said(await look(oai + id, 3000)))

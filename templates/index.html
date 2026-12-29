@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% from "ui.html" import preview,follow,said,recent as remark,icon,place with context %}
 {% set query=request.args.q or '' %}
-{% set home='/boards/'~board.slug if board else '/papers' %}
+{% set home='/boards/'~board.slug if board else url('/papers',{from:request.args.from}) %}
+{% set whence=sources[request.args.from] if not board and not person %}
 {% set beyond=url('/papers',{q:query,everywhere:1}) %}
-{% set title=(person.name or '@'~person.handle) if person else (board.name if board else ('Following' if request.args.following else 'Papers')) %}
+{% set title=(person.name or '@'~person.handle) if person else (board.name if board else ('Following' if request.args.following else (whence.name if whence else 'Papers'))) %}
 {% block title %}{{'OpenKen / '~copy.tagline if front else title~' / OpenKen'}}{% endblock %}
-{% block meta %}{% if not front %}<meta name="description" content="{{'What '~title~' published and said on OpenKen' if person else (board.name~' papers and what people say about them, on OpenKen' if board else copy.tagline)}}">{% else %}{{super()}}{% endif %}{% if not person %}<link rel="alternate" type="application/atom+xml" title="{{title}}" href="{{home}}.atom">{% endif %}{% endblock %}
+{% block meta %}{% if not front %}<meta name="description" content="{{'What '~title~' published and said on OpenKen' if person else (board.name~' papers and what people say about them, on OpenKen' if board else copy.tagline)}}">{% else %}{{super()}}{% endif %}{% if not person %}<link rel="alternate" type="application/atom+xml" title="{{title}}" href="{{home if board else '/papers'}}.atom">{% endif %}{% endblock %}
 {% block head %}{% if front %}<link rel="stylesheet" href="{{asset('front.css')}}">{% endif %}{% endblock %}
 {% block main %}
 {% if front %}<section class="hero-band">
@@ -21,10 +22,11 @@
 {% if board %}{{follow(board)}}{% endif %}
 {% if person %}{% if person.name %}<span class="at">@{{person.handle}}</span>{% endif %}<span class="chips"><span class="kind">{{progress.name}}</span>{% if rank %}<a class="kind{{' first' if rank==1}}" href="/people">No. {{rank}} this month</a>{% endif %}</span>{% if person.orcid %}<a class="orcid" href="https://orcid.org/{{person.orcid}}">ORCID {{person.orcid}}</a>{% endif %}{% if person.id!=uid %}{{follow({at:'/people/'~person.handle,name:'@'~person.handle,following:person.following})}}{% endif %}
 {% elif not wide %}<div class="sort">
-{% for name,v in [['Best match',''],['New','new'],['Top','top']] if query else [['Hot',''],['New','new'],['Top','top']] %}<a href="{{url(request.path,{q:query,sort:v,following:request.args.following})}}"{% if v==(request.args.sort or '') %} aria-current="page"{% endif %}>{{name}}</a>
+{% for name,v in [['Best match',''],['New','new'],['Top','top']] if query else [['Hot',''],['New','new'],['Top','top']] %}<a href="{{url(request.path,{q:query,sort:v,following:request.args.following,from:request.args.from})}}"{% if v==(request.args.sort or '') %} aria-current="page"{% endif %}>{{name}}</a>
 {% endfor %}</div>{% endif %}
 </div>
 {% if person %}<dl class="facts">{% for n,one,many in [[person.reputation,'Reputation','Reputation'],[person.papers,'Paper','Papers'],[person.comments,'Comment','Comments'],[person.followers,'Follower','Followers']] %}<div><dt>{{one if n==1 else many}}</dt><dd{% if loop.last %} class="followers"{% endif %}>{{n|digits}}</dd></div>{% endfor %}</dl>{% endif %}
+{% if whence.about and not query %}<p class="found">{{whence.about}} <a href="https://github.com/{{whence.repository}}">{{whence.repository}} on GitHub</a></p>{% endif %}
 {% if query %}<p class="found">{{'From arXiv and Crossref, for' if wide else 'Results for'}} “{{query}}” <a href="{{home}}">Clear</a></p>{% endif %}
 {% if not person and not board %}<select class="mobile-filters" data-go aria-label="Boards">
 <option value="/papers">All boards</option>
@@ -55,6 +57,9 @@
 {% for b in beside %}<div class="topic-line"><a href="/boards/{{b.slug}}"{% if board and board.slug==b.slug %} aria-current="page"{% endif %}>{{b.name}}</a><small>{{(b.papers+b.records)|digits}}</small></div>
 {% endfor %}<a href="/boards" class="onward">All boards</a>
 </section>{% endif %}
+{% if origins|length %}<section class="topics"><h3>AI labs</h3>
+{% for l in origins %}<div class="topic-line"><a href="/papers?from={{l.key}}"{% if request.args.from==l.key %} aria-current="page"{% endif %}>{{l.name}}</a><small>{{l.papers|digits}}</small></div>
+{% endfor %}</section>{% endif %}
 <section><h3>Recent comments</h3>
 {% for p in recent %}{{remark(p)}}{% else %}<p class="muted">No comments yet.</p>{% endfor %}
 </section></aside></div>
