@@ -71,10 +71,11 @@ export async function held(db: DB, account: number) {
   )
   return list.map((t) => ({ ...t, permissions: current(t.permissions, t.version) }))
 }
+const page = () => new URL('/settings#tokens', process.env.BETTER_AUTH_URL).href
 // The account behind a request's token, when the token allows what is asked.
 export async function agent(c: Ctx, db: Pool, needs?: Permission) {
   const token = c.req.header('Authorization')?.match(/^Bearer (\S+)$/i)?.[1]
-  check(token, 'Send a token. Make one at /settings#tokens.', 401)
+  check(token, 'Send a token. Make one at ' + page() + '.', 401)
   const [, body, sum] = written.exec(token) ?? []
   const row =
     body && check6(body) === sum
@@ -90,7 +91,7 @@ export async function agent(c: Ctx, db: Pool, needs?: Permission) {
   const allowed = current(row.permissions, row.version)
   check(
     !needs || allowed.includes(needs),
-    `This token does not have the "${needs}" permission. Run openken login again, or make a token at /settings#tokens.`,
+    `This token does not have the "${needs}" permission. Run openken login again, or make a token at ${page()}.`,
     403,
   )
   if (needs) welcome(row.until)

@@ -20,8 +20,46 @@ const decided = (item) =>
     ? 'Withdrawn: ' + item.withdrawn.reason
     : item.result && (item.result === 'overturned' ? 'Overturned: ' : 'Supported: ') + item.reason
 const joined = (...parts) => parts.filter(Boolean).join('  ')
+const many = (n, one, more) => n + ' ' + (n === 1 ? one : more)
+// The commands that never reach the site's own operations.
+const around = {
+  login: 'Sign in through your browser, and choose what this command and your agents may do.',
+  logout: 'Sign out, and revoke the token.',
+  config: 'Print MCP configuration for an agent.',
+  mcp: 'Start the MCP server. An agent can write once you sign in.',
+  update: 'Install the newest version.',
+}
+// What to type for an argument: the few values it takes, or its name.
+function choices({ type, options, minValue: low, maxValue: high }) {
+  if (type === 'enum') return options
+  if (type !== 'number' || !(high - low < 3)) return
+  return Array.from({ length: high - low + 1 }, (_, i) => String(high - i))
+}
+const typed = (name, schema) => '<' + (choices(schema)?.join('|') ?? name) + '>'
 
-function print(data) {
+const answers = {
+  vote: ({ points, vote }) =>
+    many(points, 'point', 'points') +
+    '. ' +
+    ({ 1: 'You voted for it.', '-1': 'You voted against it.' }[vote] ?? 'You have no vote on it.'),
+  vouch: ({ backers, vouched }) =>
+    (vouched ? 'You vouch for it. ' : 'You don’t vouch for it. ') +
+    many(backers, 'person does.', 'people do.'),
+  follow: ({ following }) => (following ? 'You follow this board.' : 'You don’t follow this board.'),
+  verify: ({ edition, files }) =>
+    many(files, 'file', 'files') + ' checked. ' + edition + ' is what was published.',
+  download: ({ output, files }) =>
+    'Saved ' + output + ', with ' + many(files, 'file', 'files') + ' checked.',
+  me: ({ handle, name, token, permissions, expires }) =>
+    [
+      joined('@' + handle, name),
+      'Token    ' + token,
+      'Can      ' + (permissions.join(', ') || 'read'),
+      'Expires  ' + (expires?.slice(0, 10) ?? 'never'),
+    ].join('\n'),
+}
+function print(data, command) {
+  if (Object.hasOwn(answers, command)) return answers[command](data)
   const lines = (list, none, next, flag) =>
     (list.join('\n') || none) + (next == null ? '' : '\n\nContinue with --' + flag + ' ' + next)
   if (Array.isArray(data.papers))
@@ -179,19 +217,23 @@ async function main([name, ...argv]) {
   if (!name || ['help', '-h', '--help'].includes(name)) {
     console.log('OpenKen   ' + client.origin + '\n\nUsage: openken <command> [arguments] [--json]\n')
     for (const [n, op] of Object.entries(available)) console.log(n.padEnd(12) + op.description)
-    console.log(
-      'login       Sign in, and choose what this command and your agents may do.\nlogout      Sign out, and revoke the token.\nconfig      Print MCP configuration for an agent.\nmcp         Start the MCP server. An agent can write once you sign in.\nupdate      Install the newest version.\n\nFor one command, run openken <command> --help.',
-    )
-    return
+    for (const [n, description] of Object.entries(around)) console.log(n.padEnd(12) + description)
+    return console.log('\nFor one command, run openken <command> --help.')
+  }
+  if (Object.hasOwn(around, name)) {
+    const options = {
+      help: { type: 'boolean', short: 'h' },
+      ...(name === 'config' && { json: { type: 'boolean' } }),
+    }
+    if (parseArgs({ args: argv, options }).values.help)
+      return console.log(
+        around[name] +
+          '\nopenken ' +
+          name +
+          (name === 'login' ? '\n\nOPENKEN_TOKEN, when it is set, is used instead.' : ''),
+      )
   }
   if (name === 'login' || name === 'logout') {
-    const { values } = parseArgs({ args: argv, options: { help: { type: 'boolean' } } })
-    if (values.help)
-      return console.log(
-        name === 'login'
-          ? 'Sign in through your browser, and choose what this command and your agents may do.\nopenken login\n\nOPENKEN_TOKEN, when it is set, is used instead.'
-          : 'Sign out, and revoke the token openken login saved.\nopenken logout',
-      )
     const { handle, permissions } = await (name === 'login' ? login : logout)(client)
     if (process.env.OPENKEN_TOKEN) console.error('OPENKEN_TOKEN is set, so that token is used instead.')
     return console.log(
@@ -203,25 +245,11 @@ async function main([name, ...argv]) {
     )
   }
   if (name === 'config') {
-    const { values } = parseArgs({
-      args: argv,
-      options: { json: { type: 'boolean' }, help: { type: 'boolean' } },
-    })
-    if (values.help) return console.log('openken config   /   MCP configuration')
     const openken = { ...launch(installed(script), script), env: { OPENKEN_URL: client.origin } }
     return console.log(JSON.stringify({ mcpServers: { openken } }, null, 2))
   }
-  if (name === 'mcp') {
-    const { values } = parseArgs({
-      args: argv,
-      options: { help: { type: 'boolean' } },
-    })
-    if (values.help) return console.log('openken mcp   /   stdio server')
-    return (await import('./mcp.mjs')).serve(client, commands)
-  }
+  if (name === 'mcp') return (await import('./mcp.mjs')).serve(client, commands)
   if (name === 'update') {
-    const { values } = parseArgs({ args: argv, options: { help: { type: 'boolean' } } })
-    if (values.help) return console.log('openken update   /   install the newest version')
     const how = {
       npm: `Installed with npm. To update: npm install --global ${metadata.name}@latest`,
       homebrew: 'Installed with Homebrew. To update: brew upgrade openken',
@@ -238,7 +266,7 @@ async function main([name, ...argv]) {
   if (!Object.hasOwn(available, name)) throw Error('Unknown command. See openken --help.')
   const op = available[name]
   const options = { json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } }
-  const usage = ['openken', name, ...op.args.map((k) => '<' + k + '>')]
+  const usage = ['openken', name, ...op.args.map((k) => typed(k, op.schema.shape[k]))]
   for (const [field, schema] of Object.entries(op.schema.shape)) {
     if (op.args.includes(field)) continue
     const type = schema.isOptional() ? schema.unwrap() : schema
@@ -246,7 +274,7 @@ async function main([name, ...argv]) {
       name = several[field] ?? field
     const switched = type.type === 'boolean'
     options[name] = { type: switched ? 'boolean' : 'string', multiple: many }
-    const flag = '--' + name + (switched ? '' : ' <' + (type.options?.join('|') || name) + '>')
+    const flag = '--' + name + (switched ? '' : ' ' + typed(name, type))
     usage.push(schema.isOptional() ? '[' + flag + ']' : flag)
   }
   // parseArgs otherwise treats a negative positional vote as a flag.
@@ -278,7 +306,9 @@ async function main([name, ...argv]) {
       raw[key] = /^-?\d+$/.test(v) ? Number(v) : NaN
   }
   const data = await op.run(op.schema.parse(raw))
-  console.log(json ? JSON.stringify(data) : print(data).replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, ''))
+  console.log(
+    json ? JSON.stringify(data) : print(data, name).replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, ''),
+  )
 }
 main(process.argv.slice(2)).catch((e) => {
   const message =

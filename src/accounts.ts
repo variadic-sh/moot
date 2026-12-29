@@ -239,7 +239,12 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     const known = await first(pool, 'SELECT FROM "user" WHERE email=$1', email)
     const code = await auth.api.createVerificationOTP({ body: { email, type: 'sign-in' } })
     const link = new URL('/code', baseURL)
-    for (const [key, value] of Object.entries({ email, code, next: c.req.query('next') }))
+    for (const [key, value] of Object.entries({
+      email,
+      code,
+      new: known ? '' : '1',
+      next: c.req.query('next'),
+    }))
       if (value) link.searchParams.set(key, value)
     const how = 'open the link or enter the code. They work once, for 15 minutes.'
     await mail({
@@ -294,7 +299,9 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     if (c.get('member')) return c.redirect(onward(c), 303)
     const email = c.req.query('email'),
       code = c.req.query('code')
-    return email ? form(c, 'enter', { email, code }) : c.redirect('/signin', 303)
+    return email
+      ? form(c, 'enter', { email, code, joining: c.req.query('new') })
+      : c.redirect('/signin', 303)
   })
   app.post('/code', async (c) => {
     const data = await c.req.formData(),

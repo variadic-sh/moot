@@ -228,7 +228,11 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   const mine = await start(null, home)
   assert.deepEqual(added(mine), ['inbox', 'comment', 'edit'])
   const run = async (...args) => (await exec(process.execPath, [bin, ...args], { env: home })).stdout
-  await assert.rejects(run('vote', paper, '1'), /"vote" permission. Run openken login again/)
+  await assert.rejects(
+    run('vote', paper, '1'),
+    /"vote" permission. Run openken login again.*http\S+\/settings#tokens/,
+  )
+  assert.match(await run('me'), /^@.+\nToken {4}Laptop\nCan {6}comment\nExpires {2}20\d\d-/)
   // An agent whose sign-in was revoked still starts, reads, and says what to do about it.
   await pool.query(`UPDATE tokens SET revoked=now() WHERE name='Laptop'`)
   const cut = await start(null, home)
@@ -253,6 +257,13 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   assert.equal((await talker.run('vote', { target: String(first.id), value: 1 })).isError, true)
   assert.equal((await talker.call('vouch', { edition, value: 1 })).backers, 1)
   assert.equal((await cli(reader.token, 'follow', 'physics', 'on')).following, true)
+  const plain = async (...args) =>
+    (await exec(process.execPath, [bin, ...args], { env: env(reader.token) })).stdout.trim()
+  assert.equal(await plain('vote', paper, '1'), '1 point. You voted for it.')
+  assert.equal(await plain('follow', 'physics', 'off'), 'You don’t follow this board.')
+  assert.match(await plain('vote', '--help'), /<target> <1\|0\|-1>/)
+  assert.match(await plain('follow', '--help'), /<board> <on\|off>/)
+  assert.match(await plain('update', '--help'), /^Install the newest version.\nopenken update$/)
   assert((await cli(null, 'boards')).boards.some((b) => b.slug === 'physics' && b.papers > 0))
   assert((await guest.call('events', { board: 'physics' })).after > 0)
   assert.deepEqual((await cli(reader.token, 'me')).permissions, ['comment', 'vote'])

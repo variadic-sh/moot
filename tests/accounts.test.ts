@@ -78,9 +78,9 @@ test('an emailed link or code signs someone in once, and makes an account for so
     assert.match(mail[0].text, /finish signing up/)
     assert.equal(mail[0].subject, code() + ' is your OpenKen code')
     // A mail scanner that opens the link does not use it up.
-    for (let n = 0; n < 2; n++) assert.match(await page(link()), new RegExp('signing in as <b>' + email))
+    for (let n = 0; n < 2; n++) assert.match(await page(link()), new RegExp('signing up as <b>' + email))
     const used = form({ email, code: code().replace(/(...)/, '$1 ') })
-    const target = link().replace(/email=[^&]*&code=\d+&/, '')
+    const target = link().replace(/email=[^&]*&code=\d+&new=1&/, '')
     const entered = await send(target, used)
     assert.equal(entered.headers.get('location'), '/papers?q=a%20b')
     const mine = jar(entered)

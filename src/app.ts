@@ -28,6 +28,9 @@ export function createApp(pool = database()) {
     c.header('X-Content-Type-Options', 'nosniff')
     c.header('Referrer-Policy', 'same-origin')
     c.header('Cache-Control', 'private, no-store')
+    // Browsers then never try this site without encryption.
+    if (process.env.BETTER_AUTH_URL?.startsWith('https:'))
+      c.header('Strict-Transport-Security', 'max-age=31536000')
     c.header(
       'Content-Security-Policy',
       `default-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:${near}; connect-src 'self' https://arxiv.org${near}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,

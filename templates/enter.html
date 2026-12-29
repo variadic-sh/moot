@@ -1,6 +1,6 @@
-{% extends "base.html" %}{% block title %}{{'Sign in' if code else 'Check your email'}} / OpenKen{% endblock %}{% block main %}
-<section class="narrow">{% if code %}<h1>Sign in</h1>
-<p>You are signing in as <b>{{email}}</b>.</p>
+{% extends "base.html" %}{% block title %}{{('Sign '~('up' if joining else 'in')) if code else 'Check your email'}} / OpenKen{% endblock %}{% block main %}
+<section class="narrow">{% if code %}<h1>Sign {{'up' if joining else 'in'}}</h1>
+<p>You are signing {{'up' if joining else 'in'}} as <b>{{email}}</b>.</p>
 <form class="stack" method="post" action="{{url('/code',{next:next})}}">
 <input type="hidden" name="email" value="{{email}}"><input type="hidden" name="code" value="{{code}}">
 <button autofocus>Continue</button>

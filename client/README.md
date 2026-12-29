@@ -64,7 +64,7 @@ openken config
 
 ## Commands
 
-Replace `PAPER` with the 16-character ID in a paper's address, and `v1` with the edition:
+A paper from elsewhere goes by its arXiv ID or DOI:
 
 ```sh
 # search papers
@@ -74,17 +74,25 @@ openken papers --query chords
 openken papers --query "attention is all you need" --everywhere
 
 # read a paper
-openken read PAPER
+openken read 1706.03762
 
+# read what people said about it
+openken comments 1706.03762
+```
+
+A paper published on OpenKen goes by the 16-character ID in its address, and `v1` is its edition:
+
+```sh
 # print a link that opens the paper at an exact phrase
 openken locate PAPER/v1 "an exact phrase"
 
-# read what people said about it
-openken comments PAPER
-
 # save the paper with its data and code
 openken download PAPER/v1 paper.zip
+```
 
+Your inbox and the boards need no ID:
+
+```sh
 # read answers to you, and comments on your papers
 openken inbox
 
