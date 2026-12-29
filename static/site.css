@@ -155,6 +155,9 @@ small span{margin-left:16px}
 .chips{display:flex;gap:6px}
 .kind.first{background:var(--signal);color:#0a0a0a}
 .headline .sort{margin-right:-11px}
+/* Level with the middle of the buttons at the other end of the row. */
+.headline>h1{position:relative;top:1px}
+.chips .kind{top:0}
 .headline>a,.score,.at,.backlink,.older,.eyeline,.by,.entry-actions,.found{font:14px/20px var(--ui)}
 .backlink,.older{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
 .backlink{margin-bottom:10px}
@@ -220,6 +223,9 @@ small span{margin-left:16px}
 .award b{min-width:26px;font-variant-numeric:tabular-nums}
 
 /* Who did best, and what someone has done */
+/* A filled chip is read by its box, so it is centred on the capitals beside it and not set on their baseline. */
+:is(.origin,.kind,.place){position:relative;top:-1px}
+.ranks :is(.kind,.place){top:-1.5px}
 .place{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:5px;color:var(--muted);font:600 13px/20px var(--ui);font-variant-numeric:tabular-nums}
 .place.near{background:var(--tint);color:var(--ink)}
 .place.first{background:var(--signal);color:#0a0a0a}
@@ -474,7 +480,7 @@ dialog .dismiss{position:absolute;right:14px;top:14px;width:32px;height:32px;fon
 .zoom{display:flex;align-items:center;gap:2px;margin-left:auto}
 .zoom button{display:grid;place-items:center;width:36px;height:36px}
 .zoom button:disabled{color:var(--muted);opacity:.5;cursor:default}
-.zoom output{min-width:44px;text-align:center;font-variant-numeric:tabular-nums;color:var(--muted)}
+.zoom output{position:relative;top:1px;min-width:44px;text-align:center;font-variant-numeric:tabular-nums;color:var(--muted)}
 .pdf{overflow-x:auto;padding-top:20px}
 .pdf>p{padding:30vh 0;text-align:center;color:var(--muted)}
 .leaf{width:max-content;margin:0 auto 28px;scroll-margin-top:68px}
@@ -563,6 +569,7 @@ dialog .dismiss{position:absolute;right:14px;top:14px;width:32px;height:32px;fon
  .find:focus-within input[type=search]{position:static;width:100%;opacity:1;cursor:text}
  .facts{gap:14px 26px}
  .headline{flex-wrap:wrap;gap:6px 16px}
+ .headline>h2{position:relative;top:1px}
  .page{margin-top:32px}
  .narrow{margin-top:40px}
  .entry{gap:12px;padding:20px 0}

@@ -251,7 +251,7 @@ export async function harvest(pool: Pool, from?: string, say: (line: string) => 
   const db = await pool.connect()
   try {
     const lock = await first(db, "SELECT pg_try_advisory_lock(hashtext('openken harvest')) AS mine")
-    if (!lock?.mine) return
+    if (!lock?.mine) return say('Papers are being loaded already.')
     // Each source starts on the day given here, and after that goes on from where it was.
     if (from)
       await pool.query(
