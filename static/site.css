@@ -1,6 +1,6 @@
 /* The look of every page: black and white, one sans, hairlines, and small round corners. Every page has some orange:
-   the mark, the button for a new paper, and votes. Only the front page's band is loud (front.css). Newsreader is only
-   for a paper's own text. About, Agents, and the API add guide.css. */
+   the mark, the line under the tab you are on, and votes. Only the front page's band is loud (front.css). Newsreader is
+   only for a paper's own text. About, Agents, and the API add guide.css. */
 @font-face{
  font-family:Archivo;src:url('/static/archivo.woff2') format('woff2');
  font-weight:100 900;font-stretch:62% 125%;font-display:swap
@@ -10,7 +10,7 @@
 :root{
  color-scheme:light dark;
  --paper:#fff;--ink:#0a0a0a;--fg:#333;--muted:#646464;--tint:#f4f4f4;--rule:#e4e4e4;--edge:#c4c4c4;
- --mark:#ffe14d;--alert:#c0271a;--good:#1d6b45;--signal:#ff4326;--glow:#ff6248;--round:6px;
+ --mark:#ffe14d;--alert:#c0271a;--good:#1d6b45;--signal:#ff4326;--round:6px;
  --ui:Archivo,-apple-system,"Segoe UI",Arial,sans-serif;--text:Newsreader,Georgia,serif;--code:ui-monospace,Menlo,Consolas,monospace;
 }
 @media(prefers-color-scheme:dark){:root{
@@ -103,14 +103,15 @@ textarea[name=source]{font:15px/1.5 var(--code)}
 .navlinks{gap:30px}
 .navlinks a{color:var(--muted)}
 .navlinks a:is(:hover,[aria-current]){color:var(--ink)}
+.navlinks a[aria-current]{position:relative}
+.navlinks a[aria-current]::after{content:"";position:absolute;inset:auto 0 -9px;height:2px;border-radius:1px;background:var(--signal)}
 .navlinks a[aria-current]{font-weight:600}
 .actions{gap:22px;margin-left:auto}
 .find{display:flex;align-items:center;gap:8px;width:214px;height:40px;padding-inline:12px 4px;border-radius:var(--round);background:var(--tint);color:var(--muted)}
 .find:focus-within{outline:1px solid var(--edge)}
 .find input[type=search]{padding:0;border:0;outline:0;background:none;font:15px/20px var(--ui)}
 .find .ico{transform:translateY(-.62px)}
-.make{height:40px;padding:0 16px 0 13px;border-color:var(--signal);background:var(--signal);color:#0a0a0a}
-.make:hover{border-color:var(--glow);background:var(--glow)}
+.make{height:40px;padding:0 16px 0 13px}
 .make .ico{transform:translateY(-.69px)}
 .account{position:relative}
 .account>summary{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--paper);font:650 15px/20px var(--ui);list-style:none;cursor:pointer}
@@ -574,6 +575,7 @@ dialog .dismiss{position:absolute;right:14px;top:14px;width:32px;height:32px;fon
  .mast nav{flex-wrap:wrap;gap:4px 28px;padding:12px 0 4px;min-height:0}
  .navlinks{order:3;width:100%}
  .navlinks a{padding:9px 0}
+ .navlinks a[aria-current]::after{bottom:3px}
  .directory ul{columns:2}
  .reading{gap:44px}
 }
