@@ -21,8 +21,7 @@
 {% if problem %}<p class="problem" role="alert">{{problem}}</p>{% endif %}
 {% if changing %}<p>We sent a code to <b>{{email}}</b>, unless another account uses it. It works for 15 minutes.</p>
 {{entry('/settings/email/code','Change email')}}
-{% else %}<p>We sent a link to <b>{{email}}</b>. Open it within 15 minutes to continue.</p>
-<p><a href="{{again}}">Send another</a></p>
+{% else %}<p>We sent a link to <b>{{email}}</b>. Open it within 15 minutes to continue, or <a href="{{again}}">send another</a>.</p>
 <details class="other"{% if problem %} open{% endif %}><summary>Reading it on another device?</summary>
 <p>Enter the code from the email here.</p>
 {{entry(url('/code',{next:next}),'Continue')}}</details>{% endif %}
