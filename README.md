@@ -199,7 +199,7 @@ npm run catalog -- REVISION PATH HANDLE AUTHORS LICENSE
 
 The Hono Fetch handler lives in `src/app.ts`, with the Node 24 HTTP server in `src/server.ts` (`GET /healthz` checks that PostgreSQL answers) and container build in `Dockerfile`.
 
-The JSON API is documented on the site itself, at `/api`.
+The JSON API is documented on the site itself, at `/cli#api`.
 
 Paper files and evidence attachments are stored by their SHA-256:
 

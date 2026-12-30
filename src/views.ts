@@ -9,6 +9,7 @@ import { orcid } from './orcid.ts'
 import { nonce } from './db.ts'
 import { at, lab, origin, page, sources } from './names.ts'
 import { prose } from './tex.ts'
+import { paint, printed } from './paint.ts'
 import { imageType, isPdf, kinds, labels, link, pdfjs } from './paper.ts'
 import { level } from './reputation.ts'
 
@@ -74,6 +75,8 @@ engine.addFilter('size', (n: number) => {
 })
 engine.addFilter('tex', (text: unknown) => new nunjucks.runtime.SafeString(prose(String(text ?? ''))))
 engine.addFilter('names', names)
+engine.addFilter('paint', (text: unknown) => new nunjucks.runtime.SafeString(paint(String(text))))
+engine.addFilter('printed', (text: unknown) => new nunjucks.runtime.SafeString(printed(String(text))))
 // A thread about a paper on another site.
 export const thread = (t: { id: string }) => 'https://news.ycombinator.com/item?id=' + t.id
 engine.addFilter('digits', (n: number) => n.toLocaleString('en'))

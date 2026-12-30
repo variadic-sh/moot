@@ -1,65 +1,126 @@
-/* About, Agents, and the API. */
-.guide{display:grid;grid-template-columns:184px minmax(0,820px);gap:clamp(48px,7vw,120px);padding-top:52px}
-.guide h1{font-size:round(clamp(30px,2.6vw,38px),1px);line-height:round(1.15em,1px);font-weight:600;letter-spacing:-.028em}
-.guide .lead{margin:14px 0 0;font:21px/30px var(--ui);letter-spacing:-.012em;color:var(--fg)}
-.guide section{margin-top:64px;scroll-margin-top:32px}
-/* Tall enough that the last section can reach the place where it counts as the one in view. */
-.guide section:last-of-type{min-height:calc(66vh - 140px)}
-.guide section h2{margin-bottom:12px}
-.guide p{margin-block:14px;max-width:64ch;line-height:25px;color:var(--fg)}
-.guide h2+p{margin-top:0}
-.guide ul:not(.contents ul){margin-block:14px;padding-left:20px;line-height:27px;color:var(--fg)}
-.guide p code{font-size:.88em;white-space:nowrap}
-.guide p.caption{margin-block:10px 0;font:13px/19px var(--ui);color:var(--muted)}
-.caption code{font-size:12px;color:var(--fg)}
-.guide .caption+p{margin-top:28px}
-
-/* Where you are: the section in view carries the bar. */
-.contents{display:block;min-height:0;position:sticky;top:32px;align-self:start;font:500 15px/20px var(--ui)}
-.contents>div{border-left:1px solid var(--rule);padding-bottom:18px}
-.contents>div:last-child{padding-bottom:0}
-.contents a{display:block;margin-left:-1px;padding-left:18px;border-left:2px solid transparent;color:var(--muted)}
-.contents a:hover{color:var(--ink)}
-.contents>div>[aria-current]{color:var(--ink);font-weight:650}
-.contents ul{margin:8px 0 0;padding:0;list-style:none;font-weight:400}
-.contents li a{padding-block:6px}
-.contents li [aria-current]{border-color:var(--ink);color:var(--ink);font-weight:500}
+/* The CLI page and About: the contents at the left, and the page beside them. A new token, the terms, and the privacy
+   policy use the code and the lists below. */
+@font-face{font-family:"Geist Mono";src:url('/static/geist-mono.woff2') format('woff2');font-weight:100 900;font-display:swap}
+:root{--flag:#1f5fbf;--hole:#b03d0c;--panel:color-mix(in srgb,var(--tint) 66%,var(--paper))}
+@media(prefers-color-scheme:dark){:root{--flag:#8fb8ff;--hole:#ffb084}}
+.guide{--code:"Geist Mono",ui-monospace,Menlo,Consolas,monospace}
+/* The contents stay at the left, in line with the logo. The page is as wide as the rest of the site, on one left edge. */
+.guide{display:grid;grid-template-columns:200px minmax(0,1fr);gap:clamp(40px,6.6vw,96px)}
+.contents{position:sticky;top:0;align-self:start;max-height:100vh;overflow-y:auto;margin-left:-16px;padding:64px 0 32px 16px;font-size:15px;line-height:20px}
+.contents h2{margin-bottom:5px;font:600 14px/20px var(--ui);letter-spacing:0}
+.contents ul{padding:0;list-style:none}
+.contents ul+h2{margin-top:26px}
+.contents ul:first-child{margin-top:-6px}
+.contents a{position:relative;display:block;padding:6px 0 5px;color:var(--muted)}
+.contents a:hover{text-decoration:none}
+.contents [aria-current]{color:var(--ink);font-weight:600}
+.contents [aria-current]::before{content:"";position:absolute;inset:6px auto 7px -16px;width:3px;background:var(--signal)}
 .jump{display:none}
 
-.code{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;margin-block:14px;border-radius:8px;background:var(--tint)}
-.code pre{margin:0;padding:15px 0 15px 18px;overflow-x:auto;white-space:pre}
-.code.said pre{white-space:pre-wrap;overflow-wrap:break-word}
-.code code{font-size:14px;line-height:22px}
-.copy{display:grid;place-items:center;width:40px;height:40px;margin:6px 6px 6px 8px;padding:0;border:0;background:none;color:var(--muted)}
+/* A rule goes under the title and under every heading, the way it does over a list of papers. */
+.guide header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px 24px;padding:48px 0 28px;border-bottom:1px solid var(--ink)}
+.guide h1{font-size:48px;line-height:52px;font-weight:680;letter-spacing:-.04em}
+.guide .lead{grid-column:1/-1;max-width:none;margin:0;font-size:19px;line-height:28px;letter-spacing:-.008em;text-wrap:balance;color:var(--muted)}
+.whole{padding:7px 12px 5px 10px;font-size:14px}
+.whole svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;transform:translateY(-1.3px)}
+.guide section{padding-top:64px;scroll-margin-top:-8px}
+.guide section>h2{margin-bottom:22px;padding-bottom:12px;border-bottom:1px solid var(--edge);font-size:28px;line-height:34px;font-weight:660;letter-spacing:-.032em;word-spacing:.06em}
+.guide section>*+*{margin-top:12px}
+.guide section>h2+*{margin-top:0}
+.guide p{max-width:76ch;line-height:26px;color:var(--fg)}
+.guide p+p{margin-top:18px}
+.guide section>.code+p:not(.caption),.guide .caption+p{margin-top:28px}
+.guide section>:is(table,.listed)+p{margin-top:28px}
+.guide section>*+h3{margin-top:40px}
+.guide h3{font-size:17px;line-height:24px;font-weight:620;letter-spacing:-.012em}
+.guide section>ul{padding-left:20px;line-height:26px;color:var(--fg)}
+.guide .caption{font-size:15px;line-height:24px;color:var(--muted)}
+.guide :is(p,dd) code{padding:2px 5px;border-radius:4px;background:var(--tint);color:var(--ink);font-size:.86em;white-space:nowrap}
+.other,:has(#agent-3:checked)>.usual{display:none}
+:has(#agent-3:checked)>.other{display:block}
+
+.code{position:relative;border-radius:var(--round);background:var(--panel)}
+.page>.code{margin-top:18px}
+.code pre{margin:0;padding:15px 18px;overflow-x:auto;border-radius:0;background:none;color:var(--fg);font-size:13.5px;line-height:22px;font-feature-settings:"liga" 0;white-space:pre;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+/* A long line fades out before the button, or at the edge. The rule over what a command prints does not. */
+.code pre{--end:44px;padding-right:calc(var(--end) + 30px);mask:linear-gradient(#000 0 0) top/100% 1px no-repeat,linear-gradient(90deg,#000 calc(100% - var(--end) - 26px),#0000 calc(100% - var(--end)))}
+:is(.out,.tabs pre){--end:14px!important}
+.code.said pre{padding-right:56px;mask:none;color:var(--ink);font:16px/26px var(--ui);white-space:pre-wrap;overflow-wrap:break-word}
+.said code{font:inherit}
+.code .out{color:var(--muted)}
+.code .out,.tabs .choice{border-top:1px solid color-mix(in srgb,var(--edge) 60%,transparent)}
+.program{color:var(--ink);font-weight:550}
+.flag{color:var(--flag)}
+.quoted{color:var(--good)}
+.hole{color:var(--hole)}
+.joint{color:var(--muted)}
+.copy{position:absolute;top:8px;right:7px;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;background:none;color:var(--muted)}
 .copy:not(.bare,.quiet,.text):hover{background:none;color:var(--ink)}
 .copy svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8}
+.said .copy{top:10px}
 
-.tabs{flex-wrap:wrap;margin:14px 0}
+.tabs{flex-wrap:wrap;gap:0 20px}
 .tabs legend,.tabs input{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
 .tabs input{appearance:none;border:0}
-.tabs label{order:-1;margin-bottom:8px}
-.tabs :focus-visible+label{outline:2px solid var(--ink);outline-offset:3px}
+.tabs label{order:-1;height:42px;padding:12px 0 0;border-radius:0}
+.tabs label:first-of-type{margin-left:18px}
+.tabs :checked+label{background:none;box-shadow:inset 0 -2px var(--signal)}
+.tabs :focus-visible+label{outline:2px solid var(--ink);outline-offset:-2px}
 .tabs .choice{display:none;flex:0 0 100%;min-width:0}
 .tabs :checked+label+.choice{display:block}
-.tabs .code{margin:0}
+.tabs .copy{top:3px}
 
-.listed{margin:14px 0 0;border-bottom:1px solid var(--rule)}
-.listed>div{display:grid;grid-template-columns:minmax(0,11fr) minmax(0,9fr);gap:4px 32px;align-items:baseline;padding:12px 0;border-top:1px solid var(--rule)}
+.guide table{width:100%;border-collapse:collapse;font-size:15px;line-height:22px}
+.guide th{padding:0 24px 9px 0;color:var(--muted);font:500 14px/20px var(--ui);text-align:left}
+.guide td{width:42%;padding:11px 24px 10px 0;border-top:1px solid var(--rule);color:var(--fg);vertical-align:baseline}
+.guide td+td{width:auto}
+.guide td:nth-child(3){width:120px;padding-right:0}
+.guide .named td:first-child{width:28%;color:var(--ink);font-weight:600}
+.guide td>code{color:var(--ink);font-size:13.5px}
+td .program{color:inherit;font-weight:inherit}
+
+.listed{border-bottom:1px solid var(--rule)}
+.page>.listed{margin-top:14px}
+.listed>div{display:grid;grid-template-columns:minmax(0,23fr) minmax(0,20fr);gap:4px 24px;align-items:baseline;padding:11px 0 10px;border-top:1px solid var(--rule)}
 .listed :is(dt,dd){margin:0;font-weight:400;line-height:22px;color:var(--fg)}
+.guide .listed{font-size:15px}
 .listed dt{color:var(--ink)}
-.listed code{font-size:13.5px;line-height:21px}
-.listed small{display:block;margin-top:3px}
-.listed small code{color:var(--muted);font-size:12.5px;line-height:19px}
-.grants>div{grid-template-columns:184px minmax(0,1fr)}
+.listed dt:has(b){display:flex;gap:10px}
+.listed dt b{flex:none;width:38px;color:var(--good);font:600 12px/22px var(--code)}
+.listed dt .post{color:var(--hole)}
+.listed code{font-size:13.5px}
+.grants>div{grid-template-columns:28% minmax(0,1fr)}
 .grants dt{font-weight:600}
 
-@media(max-width:760px){
- .guide{display:block;padding-top:28px}
+@media(max-width:960px){
+ .guide{display:block}
  .contents{display:none}
- .jump:not([hidden]){display:block;position:sticky;top:0;z-index:2;margin:0 0 28px;background:var(--paper)}
- .guide section{margin-top:52px;scroll-margin-top:72px}
- .listed>div{grid-template-columns:1fr}
- .code pre{padding-left:14px}
- .copy{margin-left:2px}
- .code code{font-size:13px}
+ .jump:not([hidden]){display:flex;align-items:center;position:sticky;z-index:2;top:0;border-bottom:1px solid var(--rule);background:var(--paper);color:var(--muted);font:500 15px/20px var(--ui);white-space:nowrap}
+ .jump select{margin:0;padding:15px 20px 15px 12px;border:0;background-color:transparent;background-position:right 1px center;color:var(--ink);font:600 15px/20px var(--ui);text-align-last:right}
+ .jump:focus-within{outline:2px solid var(--ink)}
+ .jump select:focus-visible{outline:0}
+ .guide section{padding-top:48px;scroll-margin-top:22px}
 }
+@media(max-width:760px){
+ .guide header{padding:30px 0 22px}
+ .guide h1{font-size:44px;line-height:48px}
+ .guide .lead{font-size:17px;line-height:26px}
+ .guide section>h2{font-size:26px;line-height:32px}
+ .code pre{padding-left:16px;font-size:13px}
+ .tabs{gap:0 16px}
+ .tabs label:first-of-type{margin-left:16px}
+ /* There is no room for the button beside the tabs. */
+ .tabs .choice{position:relative}
+ .tabs .copy{top:8px}
+ .tabs pre{--end:44px!important}
+ .listed>div,.listed>.grants>div{grid-template-columns:1fr}
+ .listed dt:has(b)+dd{padding-left:48px}
+ .guide :is(table,tbody,tr,td){display:block}
+ .guide thead{display:none}
+ .guide tr{padding:11px 0 10px;border-top:1px solid var(--rule)}
+ .guide :is(td,.named td:first-child){width:auto!important;padding:0;border:0}
+ .guide td+td{margin-top:3px}
+ .guide td:nth-child(3){color:var(--muted);font-size:14px}
+ .guide td:nth-child(3)::before{content:"Permission: "}
+}
+@media(max-width:380px){.tabs{gap:0 10px}}

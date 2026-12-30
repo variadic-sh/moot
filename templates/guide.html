@@ -2,15 +2,11 @@
 {% block head %}<link rel="stylesheet" href="{{asset('guide.css')}}"><script defer src="{{asset('guide.js')}}"></script><script defer src="{{asset('code.js')}}"></script>{% endblock %}
 {% block main %}
 <div class="guide">
-<nav class="contents" aria-label="Contents">
-{% set pages=[['clients','/tools','Agents'],['api','/api','HTTP API'],['about','/about','About']] %}
-{% for name,path,label in pages %}<div><a href="{{path}}"{% if name==request.endpoint %} aria-current="page"{% endif %}>{{label}}</a>
-{% if name==request.endpoint %}<ul>{% for id,title in sections %}<li><a href="#{{id}}">{{title}}</a></li>{% endfor %}</ul>{% endif %}</div>
-{% endfor %}</nav>
-<select class="jump" aria-label="Contents" hidden>
-{% for name,path,label in pages %}{% if name==request.endpoint %}<optgroup label="{{label}}">{% for id,title in sections %}<option value="#{{id}}">{{title}}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}
-<optgroup label="Other pages">{% for name,path,label in pages %}{% if name!=request.endpoint %}<option value="{{path}}">{{label}}</option>{% endif %}{% endfor %}</optgroup>
-</select>
-<article>{% block guide %}{% endblock %}</article>
+<nav class="contents" aria-label="Contents">{% for name,sections in groups %}{% if name %}<h2>{{name}}</h2>{% endif %}<ul>{% for id,title in sections %}<li><a href="#{{id}}">{{title}}</a></li>{% endfor %}</ul>{% endfor %}</nav>
+<article>
+<header><h1>{{heading}}</h1>{% if copied %}<button type="button" class="quiet whole" hidden>Copy page</button>{% endif %}<p class="lead">{{lead}}</p></header>
+<label class="jump" hidden>On this page<select>{% for name,sections in groups %}{% if name %}<optgroup label="{{name}}">{% endif %}{% for id,title in sections %}<option value="#{{id}}">{{title}}</option>{% endfor %}{% if name %}</optgroup>{% endif %}{% endfor %}</select></label>
+{% block guide %}{% endblock %}
+</article>
 </div>
 {% endblock %}

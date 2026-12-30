@@ -82,8 +82,7 @@ export function forum(app: Hono<Env>, pool: Pool) {
   // A token is for the site that made it, so a copy of OpenKen has to name itself.
   const { origin } = new URL(process.env.BETTER_AUTH_URL!)
   for (const [path, name] of [
-    ['/tools', 'clients'],
-    ['/api', 'api'],
+    ['/cli', 'cli'],
     ['/about', 'about'],
   ])
     app.get(path, (c) =>
@@ -94,6 +93,10 @@ export function forum(app: Hono<Env>, pool: Pool) {
         elsewhere: origin === 'https://openken.org' ? '' : origin,
       }),
     )
+
+  // These were two pages. A link to one part of the first still lands on it.
+  app.get('/tools', (c) => c.redirect('/cli', 301))
+  app.get('/api', (c) => c.redirect('/cli#api', 301))
 
   for (const name of ['terms', 'privacy'])
     app.get('/' + name, (c) => {

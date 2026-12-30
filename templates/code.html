@@ -1,11 +1,19 @@
-{% macro code(text,said) %}<div class="code{{' said' if said}}"><pre><code>{{text}}</code></pre></div>{% endmacro %}
+{# A command and what it prints, some JSON, or something to say to an agent. #}
+{% macro code(text,said,out) %}<div class="code{{' said' if said}}"><pre><code>{% if said %}{{text}}{% else %}{{text|paint}}{% endif %}</code></pre>{% if out %}<pre class="out"><code>{{out|printed}}</code></pre>{% endif %}</div>{% endmacro %}
 {# One of several ways to do the same thing. The choice is a radio button, so it works without a script. #}
 {% macro tabs(name,choices) %}
-<fieldset class="tabs"><legend>{{name}}</legend>
-{% for label,text,caption in choices %}<input type="radio" name="{{name}}" id="{{name|lower|replace(' ','-')}}-{{loop.index}}"{% if loop.first %} checked{% endif %}><label for="{{name|lower|replace(' ','-')}}-{{loop.index}}">{{label}}</label>
-<div class="choice">{{code(text)}}{% if caption %}<p class="caption">{{caption|safe}}</p>{% endif %}</div>
+<fieldset class="code tabs"><legend>{{name}}</legend>
+{% for label,text in choices %}<input type="radio" name="{{name}}" id="{{name|lower|replace(' ','-')}}-{{loop.index}}"{% if loop.first %} checked{% endif %}><label for="{{name|lower|replace(' ','-')}}-{{loop.index}}">{{label}}</label>
+<div class="choice"><pre><code>{{text|paint}}</code></pre></div>
 {% endfor %}</fieldset>
 {% endmacro %}
+{# The first thing in each row is code, unless it's named. #}
+{% macro table(heads,rows,named) %}
+<table{% if named %} class="named"{% endif %}><thead><tr>{% for head in heads %}<th>{{head}}</th>{% endfor %}</tr></thead>
+<tbody>{% for row in rows %}<tr>{% for cell in row %}<td>{% if loop.first and not named %}<code>{{cell|paint}}</code>{% else %}{{cell|safe}}{% endif %}</td>{% endfor %}</tr>
+{% endfor %}</tbody></table>
+{% endmacro %}
 {% macro listed(rows) %}
-<dl class="listed">{% for name,what,body in rows %}<div><dt><code>{{name}}</code></dt><dd>{{what|safe}}{% if body %}<small><code>{{body}}</code></small>{% endif %}</dd></div>{% endfor %}</dl>
+<dl class="listed">{% for how,path,what in rows %}<div><dt><b class="{{how|lower}}">{{how}}</b><code>{{path}}</code></dt><dd>{{what|safe}}</dd></div>
+{% endfor %}</dl>
 {% endmacro %}

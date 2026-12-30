@@ -1,6 +1,6 @@
 /* The look of every page: black and white, one sans, hairlines, and small round corners. Every page has some orange:
    the mark, the line under the tab you are on, and votes. Only the front page's band is loud (front.css). Newsreader is
-   only for a paper's own text. About, Agents, and the API add guide.css. */
+   only for a paper's own text. About and the CLI page add guide.css. */
 @font-face{
  font-family:Archivo;src:url('/static/archivo.woff2') format('woff2');
  font-weight:100 900;font-stretch:62% 125%;font-display:swap

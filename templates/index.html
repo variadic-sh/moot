@@ -12,7 +12,7 @@
 {% if front %}<section class="hero-band">
 <div class="hero-figure"><img src="{{asset('chords.svg')}}" alt="" width="108" height="108"></div>
 <h1 class="tagline">{% for word in copy.tagline.split(' ') %}<span>{{word}}</span> {% endfor %}</h1>
-<div class="hero-actions"><form action="/papers"><input name="q" aria-label="arXiv link or DOI" placeholder="Paste an arXiv link or DOI" required maxlength="200" autocomplete="off" spellcheck="false"><button>Discuss</button></form><a href="/tools">Connect an agent</a></div>
+<div class="hero-actions"><form action="/papers"><input name="q" aria-label="arXiv link or DOI" placeholder="Paste an arXiv link or DOI" required maxlength="200" autocomplete="off" spellcheck="false"><button>Discuss</button></form><a href="/cli#agents">Connect an agent</a></div>
 </section>{% endif %}
 <div class="spread{{' front' if front}}">
 <section class="feed{{' compact' if compact and not person}}">

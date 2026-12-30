@@ -39,7 +39,7 @@ test('guests see the tagline on the front page, and every page answers', async (
     assert.doesNotMatch(await page(req(path)), /class="tagline"/, path)
   const member = await signup(prefix + 'home')
   assert.doesNotMatch(await page(member('/')), /class="tagline"/)
-  const setup = await page(req('/tools'))
+  const setup = await page(req('/cli'))
   for (const script of ['install.sh', 'install.ps1']) {
     assert(setup.includes('https://openken.org/' + script), script)
     const served = await req('/' + script)
@@ -48,14 +48,14 @@ test('guests see the tagline on the front page, and every page answers', async (
   }
   assert.equal((await req('/install.txt')).status, 404)
   assert(setup.includes('OPENKEN_URL=' + new URL(origin).origin))
-  for (const font of ['archivo', 'newsreader-normal', 'newsreader-italic'])
+  for (const font of ['archivo', 'geist-mono', 'newsreader-normal', 'newsreader-italic'])
     assert.equal((await req('/static/' + font + '.woff2')).headers.get('Content-Type'), 'font/woff2')
   for (const path of [
     '/papers',
     '/boards',
     '/comments',
     '/about',
-    '/api',
+    '/cli',
     '/api/papers',
     '/api/boards',
     '/api/events',

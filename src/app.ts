@@ -80,6 +80,7 @@ export function createApp(pool = database()) {
       '@fontsource-variable/newsreader/files/newsreader-latin-standard-normal.woff2',
     'newsreader-italic.woff2':
       '@fontsource-variable/newsreader/files/newsreader-latin-standard-italic.woff2',
+    'geist-mono.woff2': '@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2',
     'STIXTwoMath.woff2': '@fontsource/stix-two-math/files/stix-two-math-latin-400-normal.woff2',
     'Temml.woff2': 'temml/dist/Temml.woff2',
     'temml.css': 'temml/dist/Temml-STIX2.css',

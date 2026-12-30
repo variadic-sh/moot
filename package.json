@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "@fontsource-variable/newsreader": "^5.3.1",
     "@fontsource/stix-two-math": "^5.3.1",
     "@hono/node-server": "^2.1.11",

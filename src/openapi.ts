@@ -745,7 +745,7 @@ export const openapi = (origin: string) => ({
     license: { name: 'MIT', identifier: 'MIT' },
   },
   servers: [{ url: origin }],
-  externalDocs: { url: origin + '/api' },
+  externalDocs: { url: origin + '/cli#api' },
   tags: ['Papers', 'Comments', 'Votes', 'Boards and people', 'Publishing', 'Your account'].map(
     (name) => ({
       name,
