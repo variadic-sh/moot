@@ -1,6 +1,6 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { required } from '../src/db.ts'
+import { hash, required } from '../src/db.ts'
 import { connect, dir, form, json, page, paper, person, pool, prefix, req, signup } from './help.ts'
 
 after(() => pool.end())
@@ -97,4 +97,19 @@ test('a token stops when it is revoked or expires, and a mistyped one is caught'
     (await http('/tokens', form({ name: 'Lab', permissions: ['comment'], days: '31' }))).status,
     400,
   )
+})
+test('a copy of the command from before the site was renamed keeps working', async () => {
+  const made = await connect(await signup(prefix + 'early'), 'comment')
+  const old = async (token: string) => {
+    await pool.query('UPDATE tokens SET hash=$1 WHERE hash=$2', [hash(token), hash(made.token)])
+    return req('/api/me', undefined, { authorization: 'Bearer ' + token })
+  }
+  assert.equal((await old(made.token.replace('moot_', 'openken_'))).status, 200)
+  assert.equal((await made('/api/me')).status, 401)
+
+  const { pid } = await paper(await person('older'))
+  const from = async (name: string) =>
+    (await json(req('/api/papers?sort=new&from=' + name))).papers.map((p: { paper: string }) => p.paper)
+  assert((await from('openken')).includes(pid))
+  assert.deepEqual(await from('openken'), await from('moot'))
 })

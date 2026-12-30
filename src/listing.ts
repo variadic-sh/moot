@@ -39,6 +39,8 @@ const standing = (paper: string) =>
   `NOT EXISTS(SELECT FROM entries g JOIN removals x ON x.entry=g.id WHERE g.paper=${paper})`
 // One page of every paper, or of those on some boards.
 export async function listing(db: DB, query: Query, scope: Scope, uid = 0, size = 25) {
+  // Copies of the command from before the site was renamed still say this.
+  if (query.from === 'openken') query = { ...query, from: 'moot' }
   const q = clean(query.q || '', 200, true)
   if (q) return search(db, q, query, scope, uid, size)
   const [key, type] = sorts[sorted(query.sort)]
