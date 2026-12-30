@@ -3,6 +3,7 @@ import { HTTPException } from 'hono/http-exception'
 import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
 import { cors } from 'hono/cors'
+import { getPath } from 'hono/utils/url'
 import { readFile } from 'node:fs/promises'
 import { accounts, resume } from './accounts.ts'
 import { archive } from './archive.ts'
@@ -22,7 +23,8 @@ import { database, check, required } from './db.ts'
 export const masked = (path: string) => path.replace(/^(\/preview\/)\w+/, '$1…')
 
 export function createApp(pool = database()) {
-  const app = new Hono<Env>()
+  // A DOI has a slash in it, which many programs encode.
+  const app = new Hono<Env>({ getPath: (request) => getPath(request).replace(/%2f/gi, '/') })
   const near = process.env.EDGE_URL ? ' ' + new URL(process.env.EDGE_URL).origin : ''
   app.use('*', async (c, next) => {
     c.header('X-Content-Type-Options', 'nosniff')

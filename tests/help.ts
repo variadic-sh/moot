@@ -6,6 +6,7 @@ import { chosen } from '../src/boards.ts'
 import { listing } from '../src/listing.ts'
 import { draft, edition, publish, unpack } from '../src/paper.ts'
 import type { Member } from '../src/entries.ts'
+import { matches } from './schema.ts'
 
 // A migrated database, and a site running on it. Each suite makes its own accounts, so suites can share one database.
 const connection = process.env.TEST_DATABASE_URL
@@ -26,6 +27,7 @@ export async function req(path: string, body?: Body, headers: Record<string, str
     headers: { origin, ...(json ? { 'content-type': 'application/json' } : {}), ...headers },
     body: json ? JSON.stringify(body) : (body as FormData | undefined),
   })
+  await matches(body ? 'POST' : 'GET', origin + path, body, res, 'authorization' in headers)
   if (res.status >= 400) {
     const text = await res.clone().text()
     refusals.set(res, (/<main[^]*<\/main>/.exec(text)?.[0] ?? text).replace(/<[^>]*>/g, ' ').trim())
