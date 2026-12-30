@@ -121,8 +121,21 @@ textarea[name=source]{font:15px/1.5 var(--code)}
 .account>div{position:absolute;z-index:4;right:0;top:44px;min-width:178px;padding:6px;border:1px solid var(--rule);border-radius:8px;background:var(--paper);box-shadow:0 10px 28px #0002}
 .account :is(a,button.bare){display:block;width:100%;padding:7px 11px;border-radius:4px;text-align:left}
 .account :is(a,button.bare):hover{background:var(--tint);text-decoration:none}
-footer.wrap{display:flex;flex-wrap:wrap;gap:14px 22px;padding:24px 0 40px;border-top:1px solid var(--rule);font-size:14px;color:var(--muted)}
-footer a:first-child{margin-right:auto}
+footer.wrap{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,clamp(150px,20.35%,280px));padding:40px 0 52px;border-top:1px solid var(--rule);font-size:14px;line-height:20px;color:var(--muted)}
+footer>div{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+footer h3{margin-bottom:4px;color:var(--ink)}
+footer .colophon{flex-direction:row;gap:0}
+footer .brand{gap:7px;margin:-2px 10px 0 0;font-size:19px;line-height:24px;color:var(--ink)}
+footer .brand svg{width:18px;height:18px;transform:none}
+/* Each mark is easier to hit than it looks: its link reaches about 9px past it on every side. */
+.colophon>a:not(.brand){display:grid;place-items:center;height:36px;margin-top:-8px;padding-inline:9px}
+.logo{display:block;width:17px;height:17px;transform:translateY(-.88px)}
+.logo.x{width:16px;height:14.5px;transform:translateY(-.56px)}
+@media(max-width:700px){
+ footer.wrap{grid-template-columns:repeat(3,auto);justify-content:space-between;gap:28px 14px;padding:32px 0 44px}
+ /* It spans the columns, and has no say in how wide they are. */
+ .colophon{grid-column:1/-1;width:0;min-width:100%}
+}
 #notice{position:fixed;z-index:8;bottom:22px;left:50%;transform:translateX(-50%);padding:12px 18px;border-radius:8px;background:var(--ink);color:var(--paper)}
 
 /* A plain page and a sign-in form */

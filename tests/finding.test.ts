@@ -32,6 +32,18 @@ test('a copy of the site has terms and a privacy policy once it says who runs it
     assert.match(await page(req(path)), /Example, Inc\. runs OpenKen[^]*mailto:hello@example\.com/)
   assert.match(await page(req('/signup')), /you agree to the <a href="\/terms">/)
 })
+test('every link in the footer opens a page, at the part it names', async (t) => {
+  Object.assign(process.env, { OPERATOR: 'Example, Inc.', CONTACT: 'hello@example.com' })
+  t.after(() => ['OPERATOR', 'CONTACT'].forEach((name) => delete process.env[name]))
+  const footer = (await page(req('/about'))).split('<footer')[1]
+  const links = [...footer.matchAll(/href="(\/[^"#]*)#?([^"]*)"/g)]
+  assert(links.length > 9)
+  for (const [link, path, id] of links) {
+    const res = await req(path)
+    assert.equal(res.status, 200, link)
+    if (id) assert((await page(res)).includes(`id="${id}"`), link)
+  }
+})
 test('a search finds words in any order, without their accents, with the best match first', async () => {
   const author = await person('scholar'),
     rare = word(5)

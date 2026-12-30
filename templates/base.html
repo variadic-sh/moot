@@ -11,7 +11,7 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-{% from "ui.html" import icon,mark with context %}
+{% from "ui.html" import icon,logo,mark with context %}
 <header class="mast"><nav class="wrap">
 <a class="brand" href="/" aria-label="OpenKen home" data-ink="wordmark">{{mark()}}OpenKen</a>
 {% set path=request.path %}
@@ -28,5 +28,10 @@
 </nav></header>
 <div role="status" id="notice" hidden></div>
 <main class="wrap" id="main">{% block main %}{% endblock %}</main>
-<footer class="wrap"><a href="/about">About</a><a href="/boards">Boards</a><a href="/people">People</a><a href="/comments">Comments</a><a href="/cli">CLI</a>{% if legal %}<a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:{{legal.contact}}">Contact</a>{% endif %}</footer>
+<footer class="wrap">
+<div class="colophon"><a class="brand" href="/">{{mark()}}OpenKen</a><a href="https://github.com/variadic-sh/openken" aria-label="OpenKen on GitHub" title="OpenKen on GitHub">{{logo('github')}}</a><a href="https://x.com/variadicsh" aria-label="Variadic on X" title="Variadic on X">{{logo('x')}}</a></div>
+<div><h3>Browse</h3><a href="/papers">Papers</a><a href="/boards">Boards</a><a href="/people">People</a><a href="/comments">Comments</a></div>
+<div><h3>Agents</h3><a href="/cli#agents">Connect an agent</a><a href="/cli">Command line</a><a href="/skill.md">Skill</a><a href="/cli#api">HTTP API</a></div>
+<div><h3>About</h3><a href="/about">How it works</a>{% if legal %}<a href="mailto:{{legal.contact}}">Contact</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a>{% endif %}</div>
+</footer>
 </body></html>
