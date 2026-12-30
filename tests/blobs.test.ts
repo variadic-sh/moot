@@ -242,6 +242,8 @@ test('the edge keeps files, hands them to readers itself, and takes only what th
     const name = (await backup(pool, process.env.TEST_DATABASE_URL))!
     assert.match(name, /^dumps\/openken-\d{4}-\d\d-\d\d\.dump$/)
     assert.equal(await backup(pool, process.env.TEST_DATABASE_URL), null)
+    // A sweep would go on loading papers from there.
+    await pool.query("DELETE FROM harvests WHERE source='arXiv'")
     assert.equal((await fetch(edge('DELETE', '/' + name)!, { method: 'DELETE' })).status, 403)
     assert.equal((await (await app.request('http://127.0.0.1/healthz')).json()).backup, 0)
 

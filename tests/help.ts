@@ -8,6 +8,17 @@ import { draft, edition, publish, unpack } from '../src/paper.ts'
 import type { Member } from '../src/entries.ts'
 import { matches } from './schema.ts'
 
+// No test asks another site for anything. One that needs an answer from somewhere gives it. The site may go on without the
+// answer, so the suite fails here.
+const ask = globalThis.fetch
+globalThis.fetch = async (input, init) => {
+  const { hostname, href } = new URL(input instanceof Request ? input.url : input)
+  if (hostname === '127.0.0.1') return ask(input, init)
+  process.exitCode = 1
+  console.error('A test asked for ' + href)
+  throw Error('A test asked for ' + href)
+}
+
 // A migrated database, and a site running on it. Each suite makes its own accounts, so suites can share one database.
 const connection = process.env.TEST_DATABASE_URL
 assert(connection && connection !== process.env.DATABASE_URL, 'Use a separate test database.')

@@ -267,6 +267,11 @@ test('an ORCID iD is proved by signing in to ORCID, and belongs to one account',
     res.end(JSON.stringify({ orcid, name: 'Josiah Carberry' }))
   }).listen(0, '127.0.0.1')
   await once(server, 'listening')
+  // arXiv has nothing under this iD.
+  const ask = globalThis.fetch
+  t.mock.method(globalThis, 'fetch', async (at: string, init?: RequestInit) =>
+    at.startsWith('https://arxiv.org/a/') ? new Response('', { status: 404 }) : ask(at, init),
+  )
   const [http, other] = await Promise.all(['orcid', 'orcid2'].map((n) => signup(prefix + n)))
   assert.equal((await http('/orcid')).status, 404)
   const names = ['ORCID_CLIENT_ID', 'ORCID_CLIENT_SECRET', 'ORCID_URL']
