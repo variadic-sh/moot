@@ -151,7 +151,8 @@ small span{margin-left:16px}
 .feed{min-width:0}
 .headline{display:flex;align-items:center;gap:16px;padding-bottom:16px;border-bottom:1px solid var(--rule)}
 .headline>:is(.score,a){margin-left:auto}
-.headline>.sort{margin:0 -11px 0 auto}
+.headline>.sort{margin:0 0 0 auto}
+.headline>.sort a:last-child:not([aria-current]){margin-right:-11px}
 .headline>.at,.chips{flex:none;white-space:nowrap}
 .chips{display:flex;gap:6px}
 .kind.first{background:var(--signal);color:#0a0a0a}
@@ -160,7 +161,7 @@ small span{margin-left:16px}
 .layouts{display:flex;gap:2px}
 .layouts a{display:grid;place-items:center;width:32px;height:30px;border-radius:var(--round);color:var(--muted)}
 .layouts a:hover{color:var(--ink)}
-.layouts [aria-current]{background:var(--tint);color:var(--ink)}
+.layouts [aria-current]{color:var(--ink)}
 .compact .paper{gap:14px;padding:12px 0}
 .compact .paper :is(.blurb,.plate){display:none}
 .compact .paper .column{display:flex;flex-wrap:wrap;align-items:center;gap:3px 14px;color:var(--muted);font:14px/20px var(--ui)}
