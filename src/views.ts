@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import nunjucks from 'nunjucks'
 import type { Context } from 'hono'
+import { getCookie } from 'hono/cookie'
 import { reasons, type Member } from './entries.ts'
 import { orcid } from './orcid.ts'
 import { nonce } from './db.ts'
@@ -41,7 +42,7 @@ const engine = new nunjucks.Environment(
   new nunjucks.FileSystemLoader(fileURLToPath(new URL('templates', base))),
   { autoescape: true },
 )
-engine.addFilter('age', (date: Date) => {
+engine.addFilter('age', (date: Date, days = 7) => {
   const seconds = Math.max(0, (Date.now() - new Date(date).getTime()) / 1000)
   return seconds < 60
     ? 'now'
@@ -49,10 +50,19 @@ engine.addFilter('age', (date: Date) => {
       ? Math.floor(seconds / 60) + 'm'
       : seconds < 86400
         ? Math.floor(seconds / 3600) + 'h'
-        : seconds < 604800
+        : seconds < 86400 * days
           ? Math.floor(seconds / 86400) + 'd'
-          : new Date(date).toISOString().slice(0, 10)
+          : called(date, new Date(date).getUTCFullYear() === new Date().getUTCFullYear())
 })
+// A date in words. The year goes without saying when it is this one.
+const called = (date: Date, recent = false) =>
+  new Date(date).toLocaleDateString('en-US', {
+    timeZone: 'UTC',
+    month: 'short',
+    day: 'numeric',
+    ...(!recent && { year: 'numeric' }),
+  })
+engine.addFilter('date', (date: Date) => called(date))
 engine.addFilter(
   'utc',
   (date: Date) => new Date(date).toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
@@ -121,6 +131,7 @@ export function view(c: Ctx, name: string, fields: Record<string, unknown> = {})
       pdfjs: pdfjsPath,
       g: { user: member },
       uid: member?.id,
+      compact: (args.view ?? getCookie(c, 'view')) === 'compact',
       request: { path: c.req.path, args, endpoint: name },
       nonce,
       url_for: urlFor,

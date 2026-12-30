@@ -107,7 +107,7 @@ document.addEventListener('submit', async e => {
       total.textContent = saved.backers + (saved.backers === 1 ? ' vouch' : ' vouches')
       total.hidden = !saved.backers
     } else {
-      form.querySelector('.points').textContent = saved.points
+      form.querySelector('.points').textContent = saved.points || ''
       for (const b of form.querySelectorAll('button')) {
         const selected = Number(b.dataset.sign) === saved.vote
         b.value = selected ? 0 : b.dataset.sign
@@ -157,6 +157,18 @@ if (feed?.querySelector('.sort')) {
     if (to !== shown) sort(to)
   })
 }
+
+// The list as full papers, or compact with one line each. The next page is told by the cookie.
+feed?.addEventListener('click', e => {
+  const link = e.target.closest('.layouts a')
+  if (!link || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+  e.preventDefault()
+  document.cookie = `view=${link.dataset.view}; path=/; max-age=31536000; samesite=lax` + (location.protocol === 'https:' ? '; secure' : '')
+  feed.classList.toggle('compact', link.dataset.view === 'compact')
+  for (const a of link.parentNode.children)
+    if (a === link) a.setAttribute('aria-current', 'true')
+    else a.removeAttribute('aria-current')
+})
 
 // What a paper cites and what cites it. The page asks for that once it is open, because another site has to be asked.
 const web = document.querySelector('#citations[data-src]')

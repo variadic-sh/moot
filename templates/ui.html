@@ -5,6 +5,17 @@
 {% set paths = {
 'up':'M4 14l8-8 8 8M12 6v14',
 'down':'M4 10l8 8 8-8M12 18V4',
+'rise':'M5 15.5l7-7 7 7',
+'fall':'M5 8.500l7 7 7-7',
+'person':'M12 11.500a4.200 4.200 0 1 0 0-8.400 4.200 4.200 0 0 0 0 8.400ZM4 20.800c.6-3.800 3.700-5.800 8-5.800s7.400 2 8 5.800',
+'people':'M9 11.500a3.900 3.900 0 1 0 0-7.800 3.900 3.900 0 0 0 0 7.800ZM1.800 20.300c.5-3.500 3.300-5.300 7.200-5.300s6.700 1.800 7.200 5.300M15.800 4.100a3.900 3.900 0 0 1 0 7M18.300 15.500c2.200.8 3.600 2.400 3.900 4.800',
+'date':'M5.500 5h13q2 0 2 2v11.500q0 2-2 2h-13q-2 0-2-2V7q0-2 2-2ZM3.500 10h17M8 2.800v4M16 2.800v4',
+'edition':'M12 3 21.500 8 12 13 2.500 8ZM3.500 12.500 12 17l8.500-4.500M3.500 16.700l8.500 4.500 8.500-4.500',
+'ycombinator':'M5.500 3.500h13q2 0 2 2v13q0 2-2 2h-13q-2 0-2-2v-13q0-2 2-2ZM8.300 7.700l3.700 5.300 3.700-5.300M12 13v4.200',
+'good':'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM8 12.300l2.800 2.800 5.200-5.700',
+'bad':'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM9 9l6 6M15 9l-6 6',
+'full':'M4 4.500h16v6H4ZM4 13.500h16v6H4Z',
+'compact':'M4 5.500h16M4 12h16M4 18.500h16',
 'comment':'M20.5 11a8.5 8.5 0 0 1-8.8 8.5c-1.4 0-2.8-.3-4-.9L3 20l1.3-4.5a8 8 0 0 1-1.2-4.4A8.5 8.5 0 0 1 12 3a8.5 8.5 0 0 1 8.5 8Z',
 'check':'M4.5 12.5 10 18 20 6',
 'vouch':'M8 12l3 3 5-6M12 2l8.5 3v6c0 5-4 9-8.5 11-4.5-2-8.5-6-8.5-11V5Z',
@@ -38,15 +49,27 @@
 {% macro label(name) %}
 {% if name=='OpenKen' %}<a class="origin ours" href="/papers?from=openken" title="Published on OpenKen">{{mark()}}OpenKen</a>{% elif sources[name|lower] %}<a class="origin" href="/papers?from={{name|lower}}" title="From {{name}}">{{name}}</a>{% elif name %}<span class="origin" title="From {{name}}">{{name}}</span>{% endif %}
 {% endmacro %}
+{# The source and the boards of a paper, joined in one tag. #}
+{% macro tags(p,on='') %}<div class="tags">{{label(origin(p))}}{% for b in p.boards %}{% if b.slug!=on %}<a href="/boards/{{b.slug}}" title="{{b.name}}">{{b.name}}</a>{% endif %}{% endfor %}</div>{% endmacro %}
 {% macro badge(p) %}
-{% if p.withdrawn %}<a class="ruling bad" href="{{address(p)}}/v{{p.number}}">Withdrawn</a>{% endif %}
-{% if p.result %}<a class="ruling {{'bad' if p.result<0}}" href="{{address(p)}}{{'' if p.root else '/v'~p.number}}/history">{{'Overturned' if p.result<0 else 'Supported'}}</a>{% endif %}
+{% if p.withdrawn %}<a class="ruling bad" href="{{address(p)}}/v{{p.number}}">{{icon('bad')}}Withdrawn</a>{% endif %}
+{% if p.result %}<a class="ruling {{'bad' if p.result<0}}" href="{{address(p)}}{{'' if p.root else '/v'~p.number}}/history">{{icon('bad' if p.result<0 else 'good')}}{{'Overturned' if p.result<0 else 'Supported'}}</a>{% endif %}
 {% endmacro %}
+{# One box to press. In a list it stands beside the paper, and on the paper's own page it is a button with the others. #}
+{% macro upvote(p,named=false) %}
+{% set inside %}{{icon('rise')}}<span{% if not named %} class="unseen"{% endif %}>Upvote</span><b class="points">{{p.points or ''}}</b>{% endset %}
+<form action="{{address(p)}}/vote" method="post" class="voting upvote{{' named' if named}}" data-entry="{{p.id}}">
+{% if uid and not p.mine and not p.result %}<button class="bare" name="value" value="{{0 if p.vote==1 else 1}}" data-sign="1" aria-pressed="{{'true' if p.vote==1 else 'false'}}">{{inside|safe}}</button>
+{% elif not uid %}<a href="{{url_for('auth',next=request.path)}}" title="Sign in to vote">{{inside|safe}}</a>
+{% else %}<span class="locked"{% if p.mine %} title="Votes for your paper"{% endif %}>{{inside|safe}}</span>{% endif %}
+</form>
+{% endmacro %}
+{# A comment goes up or down. #}
 {% macro vote(p) %}
 {% set allowed=uid and not p.mine and not p.result %}
 <form action="{{address(p)}}/vote" method="post" class="voting" data-entry="{{p.id}}">
-{% for sign,label,symbol in [[1,'Upvote','up'],[-1,'Downvote','down']] %}
-{% if loop.last %}<span class="points">{{p.points}}</span>{% endif %}
+{% for sign,label,symbol in [[1,'Upvote','rise'],[-1,'Downvote','fall']] %}
+{% if loop.last %}<span class="points">{{p.points or ''}}</span>{% endif %}
 {% if allowed %}<button class="bare" aria-label="{{label}}" name="value" value="{{0 if p.vote==sign else sign}}" data-sign="{{sign}}" aria-pressed="{{'true' if p.vote==sign else 'false'}}">{{icon(symbol)}}</button>
 {% elif not uid %}<a href="{{url_for('auth',next=request.path)}}" aria-label="Sign in to {{label|lower}}">{{icon(symbol)}}</a>
 {% else %}<span class="locked">{{icon(symbol)}}</span>{% endif %}
@@ -92,25 +115,34 @@
 {% endif %}
 </figure>{% endif %}
 {% endmacro %}
+{# What is known about a paper, under its title. Each thing has an icon. #}
+{% macro details(p,there,own=false) %}
+{% if not own and p.authors and not lab(p.paper) %}<span class="person">{{icon('people' if p.authors|length>1 else 'person')}}{% if p.authors|length>2 %}<span class="some">{{p.authors|names}}</span><span class="few">{{p.authors|names(1)}}</span>{% else %}{{p.authors|names}}{% endif %}</span>{% elif not own and not p.authors %}<span>{{icon('person') if not p.agent}}{{identity(p)}}</span>{% endif %}
+<time title="{{p.created|utc}}">{{icon('date')}}{{p.created|date if own else p.created|age(1)}}</time>
+{% if p.number>1 %}<a href="{{there}}">{{icon('edition')}}Edition {{p.number}}</a>{% endif %}
+{% if p.proof %}<a href="{{p.proof}}">{{icon('check')}}Proved in Lean</a>{% endif %}{{badge(p)}}
+{% endmacro %}
 {% macro preview(p,on='') %}
 {% set there=page(p) %}
-<article class="entry">
-{{vote(p)}}
+<article class="entry paper">
+{{upvote(p)}}
 <div class="column">
 {{figure(p)}}
-<div class="eyeline">{{label(origin(p))}}{% for b in p.boards %}{% if b.slug!=on %}<a href="/boards/{{b.slug}}">{{b.name}}</a> {% endif %}{% endfor %}{% if p.number>1 %}<a href="{{there}}">Edition {{p.number}}</a>{% endif %}{% if p.proof %}<a class="kind" href="{{p.proof}}">Proved in Lean</a>{% endif %}{{badge(p)}}<time title="{{p.created|utc}}">{{p.created|age}}</time></div>
+{{tags(p,on)}}
 <h2><a href="{{there}}">{{p.title|tex}}</a></h2>
 {% if p.body %}<p class="blurb">{{p.body|tex}}</p>{% endif %}
-<div class="by">{% if p.authors %}<span class="person">{{p.authors|names}}</span>{% else %}{{identity(p)}}{% endif %}<a class="comment-link" href="{{there}}#discussion">{{icon('comment')}}{{p.replies}} {{'comment' if p.replies==1 else 'comments'}}</a>
+<div class="by">{{details(p,there)}}
+<a href="{{there}}#discussion">{{icon('comment')}}{{p.replies or ''}} {{'Comment' if not p.replies else ('comment' if p.replies==1 else 'comments')}}</a>
 {% if p.backers %}<a href="{{there}}/history">{{icon('vouch')}}{{p.backers}} {{'vouch' if p.backers==1 else 'vouches'}}</a>{% endif %}
-{% if p.threads and p.threads[0].comments %}{% set t=p.threads[0] %}<a href="{{thread(t)}}">{{t.comments|digits}} on {{t.site}}</a>{% endif %}</div>
+{% if p.threads and p.threads[0].comments %}{% set t=p.threads[0] %}<a href="{{thread(t)}}">{{icon('ycombinator')}}{{t.comments|digits}} on {{t.site}}</a>{% endif %}</div>
 </div>
 </article>
 {% endmacro %}
 {% macro said(p) %}
 <article class="entry"><span class="remarked">{{icon('comment')}}</span><div class="column">
-<div class="eyeline"><span>{{p.kind if p.kind!='Comment' else 'Commented'}} on <a class="about" href="/comments/{{p.id}}">{{p.thread_title|tex}}</a></span>{% if p.agent %}<span>with {{p.agent}}</span>{% endif %}{{badge(p)}}<time title="{{p.created|utc}}">{{p.created|age}}</time></div>
+<div class="eyeline"><span>{{p.kind if p.kind!='Comment' else 'Commented'}} on <a class="about" href="/comments/{{p.id}}">{{p.thread_title|tex}}</a></span></div>
 <p class="blurb">{{p.body|tex}}</p>
+<div class="by"><time title="{{p.created|utc}}">{{icon('date')}}{{p.created|age}}</time>{% if p.agent %}<span>{{icon('agent')}}{{p.agent}}</span>{% endif %}{{badge(p)}}</div>
 </div></article>
 {% endmacro %}
 {% macro recent(p,whole=false) %}

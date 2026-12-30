@@ -15,15 +15,16 @@
 <div class="hero-actions"><form action="/papers"><input name="q" aria-label="arXiv link or DOI" placeholder="Paste an arXiv link or DOI" required maxlength="200" autocomplete="off" spellcheck="false"><button>Discuss</button></form><a href="/tools">Connect an agent</a></div>
 </section>{% endif %}
 <div class="spread{{' front' if front}}">
-<section class="feed">
+<section class="feed{{' compact' if compact and not person}}">
 {% if board %}<a class="backlink" href="/boards">{{icon('return')}}Boards</a>{% endif %}
 <div class="headline">
 {% if front %}<h2>{{title}}</h2>{% else %}<h1>{{title}}</h1>{% endif %}
 {% if board %}{{follow(board)}}{% endif %}
 {% if person %}{% if person.name %}<span class="at">@{{person.handle}}</span>{% endif %}<span class="chips"><span class="kind">{{progress.name}}</span>{% if rank %}<a class="kind{{' first' if rank==1}}" href="/people">No. {{rank}} this month</a>{% endif %}</span>{% if person.orcid %}<a class="orcid" href="https://orcid.org/{{person.orcid}}">ORCID {{person.orcid}}</a>{% endif %}{% if person.id!=uid %}{{follow({at:'/people/'~person.handle,name:'@'~person.handle,following:person.following})}}{% endif %}
-{% elif not wide %}<div class="sort">
+{% elif not wide %}<div class="order"><div class="sort">
 {% for name,v in [['Best match',''],['New','new'],['Top','top']] if query else [['Hot',''],['New','new'],['Top','top']] %}<a href="{{url(request.path,{q:query,sort:v,following:request.args.following,from:request.args.from})}}"{% if v==(request.args.sort or '') %} aria-current="page"{% endif %}>{{name}}</a>
-{% endfor %}</div>{% endif %}
+{% endfor %}</div>
+<div class="layouts" role="group" aria-label="View">{% for key,name in [['full','Full'],['compact','Compact']] %}<a href="{{url(request.path,{q:query,sort:request.args.sort,following:request.args.following,from:request.args.from,view:key})}}" rel="nofollow" title="{{name}} view" aria-label="{{name}} view" data-view="{{key}}"{% if compact==(key=='compact') %} aria-current="true"{% endif %}>{{icon(key)}}</a>{% endfor %}</div></div>{% endif %}
 </div>
 {% if person %}<dl class="facts">{% for n,one,many in [[person.reputation,'Reputation','Reputation'],[person.papers,'Paper','Papers'],[person.comments,'Comment','Comments'],[person.followers,'Follower','Followers']] %}<div><dt>{{one if n==1 else many}}</dt><dd{% if loop.last %} class="followers"{% endif %}>{{n|digits}}</dd></div>{% endfor %}</dl>{% endif %}
 {% if whence.about and not query %}<p class="found">{{whence.about}} <a href="https://github.com/{{whence.repository}}">{{whence.repository}} on GitHub</a></p>{% endif %}

@@ -150,11 +150,32 @@ small span{margin-left:16px}
 .spread{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,280px);gap:clamp(48px,7vw,112px);padding-top:48px}
 .feed{min-width:0}
 .headline{display:flex;align-items:center;gap:16px;padding-bottom:16px;border-bottom:1px solid var(--rule)}
-.headline>:is(.sort,.score,a){margin-left:auto}
+.headline>:is(.score,a){margin-left:auto}
+.headline>.sort{margin:0 -11px 0 auto}
 .headline>.at,.chips{flex:none;white-space:nowrap}
 .chips{display:flex;gap:6px}
 .kind.first{background:var(--signal);color:#0a0a0a}
-.headline .sort{margin-right:-11px}
+.order{display:flex;align-items:center;gap:10px;margin:0 -7px 0 auto}
+/* Full papers, or one line for each. */
+.layouts{display:flex;gap:2px}
+.layouts a{display:grid;place-items:center;width:32px;height:30px;border-radius:var(--round);color:var(--muted)}
+.layouts a:hover{color:var(--ink)}
+.layouts [aria-current]{background:var(--tint);color:var(--ink)}
+.compact .paper{gap:14px;padding:12px 0}
+.compact .paper :is(.blurb,.plate){display:none}
+.compact .paper .column{display:flex;flex-wrap:wrap;align-items:center;gap:3px 14px;color:var(--muted);font:14px/20px var(--ui)}
+.compact .paper h2{order:-1;width:100%;margin:0;color:var(--ink);font-size:17px;line-height:23px;letter-spacing:-.01em}
+.compact .paper .by{display:contents}
+.compact .person{color:inherit;font-weight:400}
+.compact .some{display:none}
+.compact .few{display:inline}
+.compact .paper .tags{line-height:20px}
+.compact .paper .tags>*{padding:0 7px}
+.compact .voting.upvote{width:44px}
+.compact .upvote :is(.bare,a,.locked){width:44px;height:46px}
+.compact .upvote:not(.named) .points{margin:0;font-size:13px;line-height:16px}
+.compact .upvote .ico:not(:has(~.points:empty)){transform:translateY(-1px)}
+.compact .upvote .ico{width:16px;height:16px}
 /* Level with the middle of the buttons at the other end of the row. */
 .headline>h1{position:relative;top:1px}
 .chips .kind{top:0}
@@ -164,35 +185,58 @@ small span{margin-left:16px}
 .ico.return{transform:translateY(-1.38px)}
 .found{padding-top:14px;color:var(--muted)}
 .mobile-filters{display:none}
-.entry{display:flex;gap:22px;padding:24px 0;border-bottom:1px solid var(--rule);scroll-margin-top:20px}
+.entry{display:flex;gap:20px;padding:24px 0;border-bottom:1px solid var(--rule);scroll-margin-top:20px}
 .column{flex:1;min-width:0}
 .voting{flex:none;display:flex;flex-direction:column;align-items:center;width:32px;margin:-3px 0 0 -9px;color:var(--muted)}
 .voting :is(.bare,a,.locked){display:grid;place-items:center;width:32px;height:26px}
 .voting .ico,.remarked .ico{width:18px;height:18px}
-.remarked{flex:none;width:32px;margin-left:-9px;padding:0 7px;color:var(--muted)}
+.remarked{flex:none;width:50px;padding:0 16px;color:var(--muted)}
 .remarked .ico{transform:translateY(-.38px)}
 .remarked+.column>.blurb{margin-top:6px}
 .eyeline .about{color:var(--ink);font-weight:600}
 .voting :is(.bare,a):hover{color:var(--ink)}
 .voting .locked{opacity:.4}
+.voting .ico{stroke-width:2.200}
 .points{font:600 15px/20px var(--ui);color:var(--fg)}
 .voting:has([aria-pressed=true]) .points,.voting [aria-pressed=true]{color:var(--signal)}
+/* A paper's vote is one box: beside it in a list, and a button with the others on its own page. */
+.voting.upvote{width:50px;margin:0}
+.upvote :is(.bare,a,.locked){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;width:50px;height:56px;border-radius:var(--round);box-shadow:inset 0 0 0 1px var(--edge);text-decoration:none}
+.upvote :is(.bare,a):hover{box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink)}
+.upvote .locked{box-shadow:none;background:var(--tint);opacity:1}
+.upvote .points{line-height:18px;color:var(--ink)}
+.upvote .points:empty{display:none}
+/* Together the arrow and the number sit in the middle of the box. */
+.upvote:not(.named) .points{margin-bottom:2px}
+.upvote [aria-pressed=true],.upvote [aria-pressed=true]:hover{background:var(--signal);box-shadow:none;color:#0a0a0a}
+.voting.upvote:has([aria-pressed=true]) .points{color:#0a0a0a}
+.voting.named{width:auto}
+.named :is(.bare,a,.locked){flex-direction:row;gap:7px;width:auto;height:40px;padding:0 16px 0 12px;color:var(--ink);font:600 15px/20px var(--ui)}
+.named .points{line-height:20px}
+/* Where a paper came out and the boards it is on, joined. Only the first is never cut short. */
+.tags{display:flex;width:fit-content;max-width:100%;border-radius:4px;box-shadow:inset 0 0 0 1px var(--edge);color:var(--muted);font:13px/22px var(--ui)}
+.tags>*{min-width:0;padding:1px 8px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tags>*+*{border-left:1px solid var(--edge)}
+.tags a:hover{color:var(--ink);text-decoration:none}
+.tags .origin{flex:none;max-width:24ch;color:var(--ink);font-weight:600}
+.tags .ours{display:flex;align-items:center;gap:5px}
+.ours svg{width:12px;height:12px;color:var(--signal)}
 .eyeline,.by,.entry-actions{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;color:var(--muted)}
 .entry h2{margin:6px 0 5px;font:600 21px/28px var(--ui);letter-spacing:-.017em;text-wrap:pretty}
 .entry .tex{display:inline-block;height:1lh;vertical-align:top}
 .blurb{display:-webkit-box;max-width:68ch;overflow:hidden;color:var(--fg);-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .by{margin-top:14px;gap:4px 20px}
 .by a{display:flex;align-items:center;gap:5px}
-.by .ico{width:15px;height:15px}
+.by :is(a,time,span):has(>.ico){display:flex;align-items:center;gap:6px}
+.by .ico{width:15px;height:15px;color:var(--muted);transform:translateY(-1.25px)}
+.by .person .ico{align-self:flex-start;margin-top:2.500px}
+.few{display:none}
+.by .ruling .ico{color:inherit}
 .person{color:var(--ink);font-weight:600}
 .agent{display:flex;align-items:center;gap:5px}
 .agent span{font-weight:400;color:var(--muted)}
 .agent .ico{transform:translateY(-1.25px)}
-.comment-link .ico{transform:translateY(-1.06px)}
 .by .vouch{transform:translateY(-1.4px)}
-.origin{max-width:24ch;padding:0 7px;overflow:hidden;border-radius:4px;box-shadow:inset 0 0 0 1px var(--edge);color:var(--fg);font-size:13px;line-height:20px;text-overflow:ellipsis;white-space:nowrap}
-.ours{display:flex;align-items:center;gap:5px;background:var(--signal);box-shadow:none;color:#0a0a0a;font-weight:600}
-.ours svg{width:12px;height:12px}
 .kind{display:inline-block;padding:0 7px;border-radius:4px;background:var(--tint);color:var(--fg);font-size:13px;line-height:20px;white-space:nowrap}
 .ruling{color:var(--good);font-weight:600}
 .ruling.bad,.decision{color:var(--alert)}
@@ -224,7 +268,7 @@ small span{margin-left:16px}
 
 /* Who did best, and what someone has done */
 /* A filled chip is read by its box, so it is centred on the capitals beside it and not set on their baseline. */
-:is(.origin,.kind,.place){position:relative;top:-1px}
+:is(.kind,.place){position:relative;top:-1px}
 .ranks :is(.kind,.place){top:-1.5px}
 .place{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:5px;color:var(--muted);font:600 13px/20px var(--ui);font-variant-numeric:tabular-nums}
 .place.near{background:var(--tint);color:var(--ink)}
@@ -378,8 +422,6 @@ h2+.both{margin-top:18px}
 .paper-head .plate{grid-area:1/2/3/3;float:none;align-self:center;width:auto;margin:0}
 .paper-head>.row{margin-top:24px;font-size:15px;line-height:22px}
 .paper-head>:is(details,label,.problem,.change){display:block;margin-top:20px}
-.paper-head .voting{flex-direction:row;gap:2px;width:auto;margin:0 -9px 0 -8px}
-.paper-head .voting :is(.bare,a,.locked){height:32px}
 .back .ico{transform:translateY(-.6px)}
 summary{cursor:pointer}
 details>p,details>pre,details>form{margin-top:12px}
@@ -417,6 +459,8 @@ aside>form{margin-top:28px}
 aside .caption{margin-top:8px}
 .file{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--rule);line-height:22px}
 .file small{white-space:nowrap}
+.file:has(.ico)>span{display:flex;align-items:center;gap:7px}
+.file .ico{color:var(--muted);transform:translateY(-.69px)}
 .file[aria-current]{font-weight:600}
 .cite{margin-bottom:6px;font-size:14px;line-height:21px;color:var(--fg)}
 .digest{display:block;margin-bottom:6px;font-size:12.5px;line-height:18px;color:var(--muted)}
@@ -573,9 +617,15 @@ dialog .dismiss{position:absolute;right:14px;top:14px;width:32px;height:32px;fon
  .page{margin-top:32px}
  .narrow{margin-top:40px}
  .entry{gap:12px;padding:20px 0}
- .voting,.remarked{width:26px;margin-left:-6px}
- .remarked{padding-inline:4px}
- .voting :is(.bare,a,.locked){width:30px;height:30px}
+ .voting{width:26px;margin-left:-6px}
+ .voting.upvote,.remarked{width:44px}
+ .order .sort a{padding-inline:8px}
+ .upvote:not(.named) :is(.bare,a,.locked){width:44px;height:52px}
+ .compact .voting.upvote{width:40px}
+ .compact .upvote :is(.bare,a,.locked){width:40px;height:46px}
+ .compact .paper .column{gap:3px 12px}
+ .remarked{padding-inline:13px}
+ .voting:not(.upvote) :is(.bare,a,.locked){width:30px;height:30px}
  .entry h2{font-size:19px;line-height:25px}
  .blurb{font-size:15px;line-height:22px}
  .feed .plate{width:round(22%,1px);margin:20px 0 0 14px}

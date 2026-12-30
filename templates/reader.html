@@ -7,29 +7,28 @@
 <meta name="citation_publication_date" content="{{cite.when|replace('-','/')}}"><meta name="citation_technical_report_institution" content="OpenKen"><meta name="citation_abstract_html_url" content="{{cite.url}}">{% if original>=0 %}<meta name="citation_pdf_url" content="{{cite.url}}/files/{{original}}">{% endif %}
 {% else %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
 {% block head %}<link rel="preload" href="/static/newsreader-normal.woff2" as="font" type="font/woff2" crossorigin>{% endblock %}
-{% from "ui.html" import figure,icon,label,badge,viewer,vote,invitation with context %}
+{% from "ui.html" import figure,icon,tags,badge,viewer,upvote,invitation with context %}
 {% block main %}
 {% set base=link(m) if public else request.path %}
 <div class="paper-head">
 <div class="title-block">
-<div class="meta">
-{% if public %}{{label('OpenKen')}}{% for b in discussion.boards %}<a href="/boards/{{b.slug}}">{{b.name}}</a>{% endfor %}<span>Edition {{m.version}}</span><time>{{row.created|day}}</time>
-{% else %}<span>{{'Private draft' if draft else 'Draft shared by link'}}</span>{% for name in labels(m) %}<span>{{name}}</span>{% endfor %}{% endif %}
-</div>
+{% if public %}{{tags(discussion)}}
+{% else %}<div class="meta"><span>{{'Private draft' if draft else 'Draft shared by link'}}</span>{% for name in labels(m) %}<span>{{name}}</span>{% endfor %}</div>{% endif %}
 <h1>{{m.title|tex}}</h1><p class="byline">{{m.byline}}</p>
 {% if public %}<p class="publisher">Published by {% if publisher.name and publisher.name not in m.byline %}{{publisher.name}}, {% endif %}<a href="/people/{{publisher.handle}}">@{{publisher.handle}}</a>{% if publisher.orcid %}, <a href="https://orcid.org/{{publisher.orcid}}">ORCID {{publisher.orcid}}</a>{% endif %}{% if discussion.agent %}, with {{discussion.agent}}{% endif %}</p>
-{% if others|length %}<p class="publisher">Co-author{{'s' if others|length>1}}: {% for p in others %}<a href="/people/{{p.handle}}">@{{p.handle}}</a>{{', ' if not loop.last}}{% endfor %}</p>{% endif %}{% endif %}
+{% if others|length %}<p class="publisher">Co-author{{'s' if others|length>1}}: {% for p in others %}<a href="/people/{{p.handle}}">@{{p.handle}}</a>{{', ' if not loop.last}}{% endfor %}</p>{% endif %}
+<div class="by"><time title="{{row.created|utc}}">{{icon('date')}}{{row.created|date}}</time><span>{{icon('edition')}}Edition {{m.version}}</span>{{badge(discussion)}}</div>{% endif %}
 </div>
 {% if public %}{{figure(discussion,true)}}{% endif %}
 {% if public %}
 {% if invitation_open %}<div class="problem"><p>@{{discussion.handle}} invited you to be a co-author. You would be named here, and could publish the next edition.</p>{{invitation(m.paper)}}</div>{% endif %}
 <div class="row">
-{{vote(discussion)}}
+{{upvote(discussion,true)}}
 <a href="{{base}}/archive.zip" class="button">Download</a>
 <button class="quiet copy" data-link="">Copy link</button>
 {% if uid and not discussion.mine and not discussion.result and versions[0].number==m.version %}<form method="post" action="{{base}}/vouch" data-entry="{{discussion.id}}" class="back"><button class="quiet" name="value" value="{{0 if discussion.vouched else 1}}" aria-pressed="{{'true' if discussion.vouched else 'false'}}">{{icon('vouch')}}<span>{{'Vouched' if discussion.vouched else 'Vouch'}}</span></button></form>{% endif %}
 <a class="vouch-total" href="{{base}}/history"{% if not discussion.backers %} hidden{% endif %}>{{discussion.backers}} {{'vouch' if discussion.backers==1 else 'vouches'}}</a>
-<a href="#discussion">{{discussion.replies}} {{'comment' if discussion.replies==1 else 'comments'}}</a>
+<a href="#discussion">{{discussion.replies~(' comment' if discussion.replies==1 else ' comments') if discussion.replies else 'Comment'}}</a>
 <a href="#citations" hidden></a>
 </div>
 {% if discussion.withdrawn %}<blockquote class="decision">Withdrawn by its author on {{discussion.withdrew|day}}: {{discussion.withdrawn|tex}}</blockquote>{% endif %}

@@ -303,6 +303,10 @@ test('papers from elsewhere are listed and found with those published here', asy
       articles.find((r) => r.includes(`<h2><a href="/papers/${name}`)) ?? '',
       new RegExp(`class="origin[^>]*>(<svg.*?</svg>)?${from}<`),
     )
+  // The list is as full or as compact as this reader left it.
+  assert.doesNotMatch(shown, /class="feed compact"/)
+  const kept = await page(req('/boards/law', undefined, { cookie: 'view=compact' }))
+  assert.match(kept, /class="feed compact"/)
   const { papers } = await json(req('/api/papers?q=' + rare))
   assert.deepEqual(
     papers.map((p: { paper: string; version: number | null }) => [mine.get(p.paper), p.version]),
@@ -656,7 +660,10 @@ test('each source is read from where it was left, and a lost paper is found agai
     [true, true, false, false],
   )
   assert.equal((await req('/papers?from=nowhere')).status, 400)
-  assert.match(await page(req('/papers?from=openai')), /<h1>OpenAI<\/h1>[^]*openai\/math on GitHub/)
+  const theirs = await page(req('/papers?from=openai'))
+  assert.match(theirs, /<h1>OpenAI<\/h1>[^]*openai\/math on GitHub/)
+  // Its name is on the tag above the title, so it is not given again as the author.
+  assert.doesNotMatch(/<article[^]*?<\/article>/.exec(theirs)![0], /class="person"/)
   const shown = await page(req('/papers/' + mine))
   assert.match(shown, /Written by an OpenAI model/)
   assert.doesNotMatch(shown, /Is this your paper/)
