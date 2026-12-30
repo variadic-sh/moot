@@ -137,7 +137,7 @@ footer a:hover{color:var(--ink)}
 .legal li+li{margin-top:4px}
 @media(min-width:621px){.legal .listed>div{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}}
 .page>:is(p,form,.caption,.row),.narrow>:is(p,form){margin-top:18px}
-.narrow>form{margin-top:26px}
+.narrow>:is(form,details){margin-top:26px}
 .narrow .button{width:100%}
 .narrow .stack>button{align-self:stretch}
 .narrow :is(code,.id){white-space:nowrap}

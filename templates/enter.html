@@ -22,7 +22,7 @@
 {% if changing %}<p>We sent a code to <b>{{email}}</b>, unless another account uses it. It works for 15 minutes.</p>
 {{entry('/settings/email/code','Change email')}}
 {% else %}<p>We sent a link to <b>{{email}}</b>. Open it within 15 minutes to continue, or <a href="{{again}}">send another</a>.</p>
-<details class="other"{% if problem %} open{% endif %}><summary>Reading it on another device?</summary>
+<details class="review"{% if problem %} open{% endif %}><summary>Reading it on another device?</summary>
 <p>Enter the code from the email here.</p>
 {{entry(url('/code',{next:next}),'Continue')}}</details>{% endif %}
 {% if undelivered %}<p class="caption">This copy of OpenKen can’t send email. {% if undelivered.link %}The message had <a href="{{undelivered.link}}">this link</a> and the code <code>{{undelivered.code}}</code>.{% else %}The code was <code>{{undelivered.code}}</code>.{% endif %}</p>{% endif %}
