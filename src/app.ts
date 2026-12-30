@@ -39,6 +39,9 @@ export function createApp(pool = database()) {
       `default-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:${near}; connect-src 'self' https://arxiv.org https://raw.githubusercontent.com${near}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     )
     await next()
+    // Cloudflare then sends a page as it is, and adds no script of its own. This comes last, because compress heeds it too.
+    if (c.res.headers.get('content-type')?.startsWith('text/html'))
+      c.header('Cache-Control', c.res.headers.get('cache-control') + ', no-transform')
   })
   // Any page anywhere may read the API. It takes a token and never a cookie, so there is nothing to borrow.
   app.use('/api/*', cors({ origin: '*', exposeHeaders: ['Retry-After', 'X-Request-Id'], maxAge: 86400 }))

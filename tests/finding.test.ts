@@ -153,4 +153,8 @@ test('search engines, feed readers, and reference managers find what they look f
     (await req(url, undefined, { 'accept-encoding': 'gzip' })).headers.get('content-encoding')!,
     /gzip/,
   )
+  // Nothing on the way to a reader may add to a page, and it still comes compressed.
+  const sent = await req('/about', undefined, { 'accept-encoding': 'gzip' })
+  assert.match(sent.headers.get('cache-control')!, /no-transform/)
+  assert.equal(sent.headers.get('content-encoding'), 'gzip')
 })
