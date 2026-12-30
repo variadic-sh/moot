@@ -1,5 +1,6 @@
-/* The look of every page: black and white, one sans, hairlines, and small round corners. Only the front page's band is
-   loud (front.css). Newsreader is only for a paper's own text. About, Agents, and the API add guide.css. */
+/* The look of every page: black and white, one sans, hairlines, and small round corners. Every page has some orange:
+   the mark, the button for a new paper, and votes. Only the front page's band is loud (front.css). Newsreader is only
+   for a paper's own text. About, Agents, and the API add guide.css. */
 @font-face{
  font-family:Archivo;src:url('/static/archivo.woff2') format('woff2');
  font-weight:100 900;font-stretch:62% 125%;font-display:swap
@@ -9,7 +10,7 @@
 :root{
  color-scheme:light dark;
  --paper:#fff;--ink:#0a0a0a;--fg:#333;--muted:#646464;--tint:#f4f4f4;--rule:#e4e4e4;--edge:#c4c4c4;
- --mark:#ffe14d;--alert:#c0271a;--good:#1d6b45;--signal:#ff4326;--round:6px;
+ --mark:#ffe14d;--alert:#c0271a;--good:#1d6b45;--signal:#ff4326;--glow:#ff6248;--round:6px;
  --ui:Archivo,-apple-system,"Segoe UI",Arial,sans-serif;--text:Newsreader,Georgia,serif;--code:ui-monospace,Menlo,Consolas,monospace;
 }
 @media(prefers-color-scheme:dark){:root{
@@ -98,7 +99,7 @@ textarea[name=source]{font:15px/1.5 var(--code)}
 .mast nav{gap:44px;min-height:68px;font:500 15px/20px var(--ui)}
 .brand{display:flex;align-items:center;gap:9px;font:680 26px/32px var(--ui);letter-spacing:-.035em}
 .brand:hover,.navlinks a:hover{text-decoration:none}
-.brand svg{width:25px;height:25px;transform:translateY(.15px)}
+.brand svg{width:25px;height:25px;transform:translateY(.15px);color:var(--signal)}
 .navlinks{gap:30px}
 .navlinks a{color:var(--muted)}
 .navlinks a:is(:hover,[aria-current]){color:var(--ink)}
@@ -108,7 +109,8 @@ textarea[name=source]{font:15px/1.5 var(--code)}
 .find:focus-within{outline:1px solid var(--edge)}
 .find input[type=search]{padding:0;border:0;outline:0;background:none;font:15px/20px var(--ui)}
 .find .ico{transform:translateY(-.62px)}
-.make{height:40px;padding:0 16px 0 13px}
+.make{height:40px;padding:0 16px 0 13px;border-color:var(--signal);background:var(--signal);color:#0a0a0a}
+.make:hover{border-color:var(--glow);background:var(--glow)}
 .make .ico{transform:translateY(-.69px)}
 .account{position:relative}
 .account>summary{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--paper);font:650 15px/20px var(--ui);list-style:none;cursor:pointer}
@@ -205,6 +207,7 @@ small span{margin-left:16px}
 .upvote :is(.bare,a,.locked){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;width:50px;height:56px;border-radius:var(--round);box-shadow:inset 0 0 0 1px var(--edge);text-decoration:none}
 .upvote :is(.bare,a):hover{box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink)}
 .upvote .locked{box-shadow:none;background:var(--tint);opacity:1}
+.upvote :is(.bare:not([aria-pressed=true]),a) .rise{color:var(--signal)}
 .upvote .points{line-height:18px;color:var(--ink)}
 .upvote .points:empty{display:none}
 /* Together the arrow and the number sit in the middle of the box. */
