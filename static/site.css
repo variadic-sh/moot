@@ -619,7 +619,7 @@ dialog .dismiss{position:absolute;right:14px;top:14px;width:32px;height:32px;fon
  .narrow{margin-top:40px}
  .entry{gap:12px;padding:20px 0}
  .voting{width:26px;margin-left:-6px}
- .voting.upvote,.remarked{width:44px}
+ .voting.upvote:not(.named),.remarked{width:44px}
  .order .sort a{padding-inline:8px}
  .upvote:not(.named) :is(.bare,a,.locked){width:44px;height:52px}
  .compact .voting.upvote{width:40px}
