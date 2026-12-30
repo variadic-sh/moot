@@ -18,6 +18,15 @@ export const site = () => new URL(process.env.BETTER_AUTH_URL!).origin
 // Where an app that was refused learns how to ask.
 export const guide = () => site() + '/.well-known/oauth-protected-resource/mcp'
 
+// What an app needed when it was last refused, by whose account it used. Some apps then ask for the same permissions as
+// before, and the page could not say which one is new.
+const needed = new Map<number, { names: string[]; until: number }>()
+export function lacking(account: number, names: string[]) {
+  const now = Date.now()
+  for (const [id, { until }] of needed) if (until < now) needed.delete(id)
+  needed.set(account, { names, until: now + 600000 })
+}
+
 export function oauth(app: Hono<Env>, pool: Pool) {
   const origin = site()
   app.use('/.well-known/*', cors({ origin: '*', maxAge: 86400 }))
@@ -72,8 +81,15 @@ export function oauth(app: Hono<Env>, pool: Pool) {
       [origin + '/mcp', origin + '/', origin].includes(asked.resource ?? ''),
       'This app wants to connect to something other than OpenKen.',
     )
-    const wanted = (asked.scope ?? '').split(' ').filter((name) => Object.hasOwn(permissions, name))
-    return { id, back, to, from, asked, wanted: wanted.length ? wanted : usual }
+    const wanted = (asked.scope ?? '').split(' ').filter((name) => Object.hasOwn(permissions, name)),
+      refused = needed.get(user.id)
+    return {
+      ...{ id, back, to, from, asked },
+      wanted: [
+        ...(wanted.length ? wanted : usual),
+        ...(refused && refused.until > Date.now() ? refused.names : []),
+      ],
+    }
   }
   app.get('/connect', async (c) => {
     const { from, to, wanted } = await request(c, member(c))
@@ -97,6 +113,7 @@ export function oauth(app: Hono<Env>, pool: Pool) {
       await spare(pool, user.id)
       await pool.query('DELETE FROM grants WHERE expires<now()')
       delete answer.error
+      needed.delete(user.id)
       answer.code = nonce(32)
       await pool.query(
         `INSERT INTO grants(code,account,app,back,challenge,name,permissions,days,expires)

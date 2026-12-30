@@ -69,6 +69,7 @@ test('programs from before and after July 2026 get the same tools, and know whic
   >
   const listed = after.result.tools as {
     name: string
+    title: string
     annotations: { readOnlyHint: boolean }
     inputSchema: { type: string }
     _meta: { securitySchemes: object[] }
@@ -85,12 +86,11 @@ test('programs from before and after July 2026 get the same tools, and know whic
     const { permission, mine } = shared[tool.name.slice(8)]
     assert.equal(tool.annotations.readOnlyHint, !permission, tool.name)
     assert.equal(tool.inputSchema.type, 'object')
-    assert.deepEqual(
-      tool._meta.securitySchemes,
-      permission
-        ? [{ type: 'oauth2', scopes: [permission] }]
-        : [mine ? { type: 'oauth2', scopes: [] } : { type: 'noauth' }],
-    )
+    assert(tool.title && !/openken/i.test(tool.title), tool.name)
+    // ChatGPT asks for what all of these name, so naming drafts or publishing here would ask everyone for them.
+    assert.deepEqual(tool._meta.securitySchemes, [
+      permission || mine ? { type: 'oauth2', scopes: ['comment', 'vote'] } : { type: 'noauth' },
+    ])
   }
 })
 

@@ -6,7 +6,7 @@ import type { Pool } from 'pg'
 import { asker } from '../client/archive.mjs'
 import { operations } from '../client/operations.mjs'
 import skill from '../client/skill.mjs'
-import { guide, site } from './oauth.ts'
+import { guide, lacking, site } from './oauth.ts'
 import { agent, permissions, usual, type Permission } from './tokens.ts'
 import type { Ctx, Env } from './views.ts'
 
@@ -51,14 +51,14 @@ export function hosted(app: Hono<Env>, pool: Pool) {
       server.registerTool(
         name,
         {
+          title: op.title,
           description: op.description,
           inputSchema: op.schema,
           annotations: { readOnlyHint: !needs, openWorldHint: true },
-          // ChatGPT reads here which tools need a sign-in.
+          // ChatGPT reads here which tools need a sign-in. It asks for what all of them name at once, so none names a
+          // permission that few people need. It hears about that one when it uses the tool.
           _meta: {
-            securitySchemes: [
-              needs || mine ? { type: 'oauth2', scopes: needs ? [needs] : [] } : { type: 'noauth' },
-            ],
+            securitySchemes: [needs || mine ? { type: 'oauth2', scopes: usual } : { type: 'noauth' }],
           },
         },
         async (input: unknown) => {
@@ -120,8 +120,11 @@ export function hosted(app: Hono<Env>, pool: Pool) {
       throw error
     }
     const missing = needed.find((name) => !user.permissions.includes(name))
-    if (missing)
-      return refuse(c, 403, `Allow this app to ${missing} on OpenKen first.`, all(user.permissions), id)
+    if (missing) {
+      const wanted = all(user.permissions)
+      lacking(user.id, wanted)
+      return refuse(c, 403, `Allow this app to ${missing} on OpenKen first.`, wanted, id)
+    }
     const token = c.req.header('authorization')!.replace(/^\S+ /, '')
     return handler.fetch(c.req.raw, {
       authInfo: {

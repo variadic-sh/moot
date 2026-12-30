@@ -32,6 +32,7 @@ export async function serve(client, operations) {
     server.registerTool(
       'openken_' + name,
       {
+        title: op.title,
         description: op.description,
         inputSchema: op.schema,
         annotations: { readOnlyHint: !op.permission, openWorldHint: true },

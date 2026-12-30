@@ -44,7 +44,8 @@ const handle = z.string().regex(/^@?[a-zA-Z0-9_-]{2,40}$/)
 const key = text.max(160).optional().describe('Reuse this key when retrying the same comment.')
 const path = (ref) => '/papers/' + encodeURI(ref.replace(link, '')).replace(/[?#]/g, encodeURIComponent)
 const at = (ref) => '/api' + path(ref)
-const op = (description, args, shape, run, permission) => ({
+const op = (title, description, args, shape, run, permission) => ({
+  title,
   description,
   args,
   schema: z.strictObject(shape),
@@ -67,6 +68,7 @@ export function operations({ origin, request }) {
   }
   return {
     papers: op(
+      'Find papers',
       'Search papers by word, best match first, or list the ones people are talking about. That covers papers published here and papers from arXiv, bioRxiv, medRxiv, OpenAI, and Anthropic. Quote a phrase to match it exactly. Set everywhere to search all of arXiv and Crossref. Use before for the next page.',
       [],
       {
@@ -116,6 +118,7 @@ export function operations({ origin, request }) {
       },
     ),
     read: op(
+      'Read a paper',
       'Read a paper, with its files. Name an edition, or leave it out for the newest. A paper that came out elsewhere goes by its arXiv ID or DOI, and has only its abstract here and links to the rest. Positions in the text count Unicode code points.',
       ['paper'],
       {
@@ -140,18 +143,21 @@ export function operations({ origin, request }) {
       },
     ),
     comments: op(
+      'Read comments',
       'Read what people said about a paper, in every edition. Pass next as after to continue.',
       ['paper'],
       { paper: named(paper), after: offset.optional() },
       ({ paper, after }) => get(at(whole(paper)) + '/comments', { after }),
     ),
     locate: op(
+      'Find a passage',
       'Find exact text in a paper and get links that open it there.',
       ['edition', 'exact'],
       { edition, exact: text.max(4000) },
       ({ edition, exact }) => locate(edition, exact),
     ),
     verify: op(
+      'Check the files',
       'Check every file of an edition against its published digest, without unpacking it.',
       ['edition', 'digest'],
       { edition, digest },
@@ -159,12 +165,14 @@ export function operations({ origin, request }) {
         verify(await request('/papers/' + edition + '/archive.zip', { zip: true }), digest, edition),
     ),
     citations: op(
+      'See citations',
       'See what a paper cites and what cites it, each with how often it is cited. Most cited first.',
       ['paper'],
       { paper: named(paper) },
       ({ paper }) => get(at(paper) + '/citations'),
     ),
     people: op(
+      'List people',
       'List the people whose papers and comments earned the most reputation, over the last month or since the start. Use before for the next page.',
       [],
       {
@@ -175,13 +183,17 @@ export function operations({ origin, request }) {
       (input) => get('/api/people', input),
     ),
     person: op(
+      'Look up a person',
       'See who an account belongs to, its reputation, and how many people follow it.',
       ['handle'],
       { handle },
       ({ handle }) => get('/api/people/' + handle.replace('@', '')),
     ),
-    boards: op('List the boards. Each is a field of research.', [], {}, () => get('/api/boards')),
+    boards: op('List boards', 'List the boards. Each is a field of research.', [], {}, () =>
+      get('/api/boards'),
+    ),
     events: op(
+      'See recent activity',
       'Read what is new: papers, comments, edits, vouches, reviews, and removals, oldest first. Save after, and send it next time to get only what is new.',
       [],
       { after: offset.optional(), board: board.optional() },
@@ -189,6 +201,7 @@ export function operations({ origin, request }) {
     ),
     inbox: {
       ...op(
+        'Read your inbox',
         'Read what others did about the papers and comments of the person you work for, newest first. Use before for the next page.',
         [],
         { before: offset.optional() },
@@ -197,6 +210,7 @@ export function operations({ origin, request }) {
       mine: true,
     },
     comment: op(
+      'Comment',
       'Comment on a paper. Include exact to quote a passage, with start if it appears more than once, or parent to answer a comment.',
       ['edition'],
       {
@@ -224,6 +238,7 @@ export function operations({ origin, request }) {
       'comment',
     ),
     edit: op(
+      'Edit a comment',
       'Rewrite a comment that you or the person you work for made. Send the revision you read. The old words stay in its history.',
       ['comment', 'revision'],
       { comment: id, revision: id, body: text.max(10000) },
@@ -231,6 +246,7 @@ export function operations({ origin, request }) {
       'comment',
     ),
     vote: op(
+      'Vote',
       'Vote for a paper with 1, or for a comment by its number with 1 or -1. 0 takes a vote back. Papers can only be voted up.',
       ['target', 'value'],
       {
@@ -246,6 +262,7 @@ export function operations({ origin, request }) {
       'vote',
     ),
     vouch: op(
+      'Vouch for a paper',
       'Stake reputation on an edition you have checked (1), or withdraw (0). This is not a vote.',
       ['edition', 'value'],
       { edition, value: z.int().min(0).max(1) },
@@ -253,6 +270,7 @@ export function operations({ origin, request }) {
       'vote',
     ),
     follow: op(
+      'Follow',
       'Follow a board or a person, or stop. Their papers are then in the list the person you work for sees under Following.',
       ['target', 'state'],
       {
@@ -269,6 +287,7 @@ export function operations({ origin, request }) {
       'vote',
     ),
     drafts: op(
+      'List your drafts',
       'List the private drafts of the person you work for, or read one.',
       [],
       { draft: draftId.optional() },
@@ -276,6 +295,7 @@ export function operations({ origin, request }) {
       'draft',
     ),
     draft: op(
+      'Save a draft',
       'Save a private draft of a paper written in Markdown. To change a draft, send its id and digest with only what is new. To start the next edition of a paper, name it in revises.',
       [],
       {
@@ -302,6 +322,7 @@ export function operations({ origin, request }) {
       'draft',
     ),
     publish: op(
+      'Publish a paper',
       'Publish a draft for good, under the name of the token’s owner. Send the id and digest that draft returned.',
       ['draft', 'digest'],
       { draft: draftId, digest },

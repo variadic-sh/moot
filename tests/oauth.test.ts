@@ -5,7 +5,20 @@ import https from 'node:https'
 import { Readable } from 'node:stream'
 import { find, outside } from '../src/apps.ts'
 import { first } from '../src/db.ts'
-import { app, dir, form, json, origin, page, pool, prefix, req, signup, type Http } from './help.ts'
+import {
+  app,
+  connect,
+  dir,
+  form,
+  json,
+  origin,
+  page,
+  pool,
+  prefix,
+  req,
+  signup,
+  type Http,
+} from './help.ts'
 
 after(() => pool.end())
 
@@ -41,6 +54,7 @@ const trade = (fields: Record<string, string>) =>
       ...fields,
     }),
   })
+const ticked = (text: string) => [...text.matchAll(/value="(\w+)" checked/g)].map((m) => m[1])
 const waiting = async () => (await first(pool, 'SELECT count(*)::int AS n FROM grants'))!.n as number
 // Another site, and what it says about its app.
 function site(documents: Record<string, unknown>, status = 200) {
@@ -73,6 +87,32 @@ test('an app finds out how to sign someone in', async () => {
     assert(server[name + '_endpoint'].startsWith(origin + '/'), name)
 })
 
+test('the page ticks what an app was just refused, though the app asks for the same as before', async () => {
+  const url = asking({ client_id: await registered(), scope: 'comment vote' }),
+    http = await signup(prefix + 'more'),
+    { token } = await connect(http, 'vote'),
+    seen = async () => ticked(await page(http(url)))
+  assert.deepEqual(await seen(), ['comment', 'vote'])
+  const refused = await app.request(origin + '/mcp', {
+    method: 'POST',
+    headers: {
+      ...{ 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+      Authorization: 'Bearer ' + token,
+    },
+    body: JSON.stringify({
+      ...{ jsonrpc: '2.0', id: 1, method: 'tools/call' },
+      params: { name: 'openken_draft', arguments: {} },
+    }),
+  })
+  assert.equal(refused.status, 403)
+  assert.deepEqual(await seen(), ['comment', 'vote', 'draft'])
+  // Nobody else's page changes, and once they have answered, neither does theirs.
+  const other = await signup(prefix + 'other')
+  assert.deepEqual(ticked(await page(other(url))), ['comment', 'vote'])
+  await allowed(http, url)
+  assert.deepEqual(await seen(), ['comment', 'vote'])
+})
+
 test('an app gets a token once someone allows it, and only once', async () => {
   const id = await registered(),
     url = asking({ client_id: id, scope: 'draft vote whatever constructor' })
@@ -84,10 +124,7 @@ test('an app gets a token once someone allows it, and only once', async () => {
   const policy = (res: Response) => res.headers.get('content-security-policy')!
   assert.equal(policy(asked) + "; form-action 'self'", policy(await http('/settings')))
   assert(text.includes(`Let chat.example act as @${prefix}allows?`) && text.includes('value="Chat"'))
-  assert.deepEqual(
-    [...text.matchAll(/value="(\w+)" checked/g)].map((m) => m[1]),
-    ['vote', 'draft'],
-  )
+  assert.deepEqual(ticked(text), ['vote', 'draft'])
   assert.equal((await http(url, form({ ...yes, permissions: [] }))).status, 400)
 
   const { code, state, iss } = await allowed(http, url)
