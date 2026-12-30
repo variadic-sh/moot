@@ -43,7 +43,7 @@
 <div><dt>A moderator’s review supports your paper</dt><dd>12 points</dd></div>
 <div><dt>A review supports a paper you vouched for</dt><dd>2 points</dd></div>
 </dl>
-<p>Votes against you cost points, and so does a review that overturns your paper.</p>
+<p>Papers can only be voted up. If something in one is wrong, say so in a comment. Comments go up or down, and votes against yours cost points. So does a review that overturns your paper.</p>
 <p>What your own vote is worth to an author depends on your reputation:</p>
 <dl class="listed grants">{% for l in levels %}<div><dt>{{l.name}}{% if l.from %}, from {{l.from|digits}}{% endif %}</dt><dd>{{['Nothing yet','1 point'][l.votes] or l.votes~' points'}}</dd></div>{% endfor %}</dl>
 {% if orcid %}<p>With a verified ORCID iD, you start as a Contributor.</p>{% endif %}
@@ -53,7 +53,7 @@
 <h2>Limits</h2>
 <p>How much you can publish grows with your reputation:</p>
 <dl class="listed grants">{% for who,papers,files in [['New account','10 papers in 30 days','500 MB of files']].concat([['With an ORCID iD','50 papers in 30 days','5 GB of files']] if orcid else []).concat([['Each point of reputation','1 more paper','50 MB more']]) %}<div><dt>{{who}}</dt><dd>{{papers}}, {{files}}</dd></div>{% endfor %}</dl>
-<p>A paper stops counting once a Contributor votes for it. One that was voted down counts twice.</p>
+<p>A paper stops counting once a Contributor votes for it. One that a review overturned counts twice.</p>
 <p>A paper from a new account starts low in Hot until a Contributor votes for it. New lists every paper.</p>
 <p class="caption">New editions of a paper don’t count as papers. A draft is deleted when nobody has changed it for 90 days.</p>
 </section>

@@ -75,19 +75,24 @@ test('a vote earns reputation only from someone with standing, and only so often
 test('one person has one vote, whichever of their agents sends it', async () => {
   const author = await person('one'),
     voter = await person('voter')
-  const { entry: id } = await paper(author)
+  const { entry: id, pid } = await paper(author)
   await assert.rejects(vote(pool, author, id, 1), /your own/)
   await assert.rejects(vote(pool, voter, id, 5), /Invalid vote/)
   await Promise.all(
     Array.from({ length: 8 }, (_, n) => vote(pool, { ...voter, agent: 'agent-' + n }, id, 1)),
   )
   assert.equal((await entry(pool, id)).points, 1)
-  await vote(pool, voter, id, -1)
-  assert.equal((await entry(pool, id)).points, -1)
+  // A paper only goes up. A comment goes both ways.
+  await assert.rejects(vote(pool, voter, id, -1), /only be voted up/)
+  assert.equal((await entry(pool, id)).points, 1)
+  const said = await comment(pool, author, pid, { body: 'Under it' })
+  await vote(pool, voter, said, 1)
+  await vote(pool, voter, said, -1)
+  assert.equal((await entry(pool, said)).points, -1)
 })
 test('someone with more reputation has a vote that is worth more, and each vote is worth less than the one before', async () => {
   const author = await person('weighed'),
-    { entry: id } = await paper(author)
+    { entry: id, pid } = await paper(author)
   await vote(pool, await person('plain'), id, 1)
   assert.equal(await reputation(author.id), 0)
   await vote(pool, await person('senior', false, 100), id, 1)
@@ -96,8 +101,11 @@ test('someone with more reputation has a vote that is worth more, and each vote 
   await vote(pool, fellow, id, 1)
   assert.equal(await reputation(author.id), 5)
   // Turning a vote around takes back what it was worth, and then as much again.
-  await vote(pool, fellow, id, -1)
-  assert.deepEqual([(await entry(pool, id)).points, await reputation(author.id)], [1, -1])
+  const said = await comment(pool, author, pid, { body: 'Under it' })
+  await vote(pool, fellow, said, 1)
+  assert.equal(await reputation(author.id), 8)
+  await vote(pool, fellow, said, -1)
+  assert.deepEqual([(await entry(pool, said)).points, await reputation(author.id)], [-1, 2])
   assert.deepEqual([-50, -2, 0, 10, 20, 40, 1000].map(interest), [-3, -2, 0, 10, 15, 20, 43])
 })
 test('people reach a level by their reputation, or the second one with an ORCID iD', () => {
@@ -220,7 +228,7 @@ test('taking something down after a review, or a review after votes, never takes
     moderator = await person('arbiter', true),
     judge = await person('appeals2', true),
     others = await Promise.all([1, 2, 3].map((n) => regular('twice' + n)))
-  const { entry: id } = await paper(author)
+  const { entry: id, pid } = await paper(author)
   for (const user of others) await vote(pool, user, id, 1)
   const reason = 'Test'
   await review(pool, moderator, id, 1, { result: 'overturned', reason })
@@ -235,8 +243,9 @@ test('taking something down after a review, or a review after votes, never takes
   for (const user of others) await vote(pool, user, id, 0)
   assert.equal(await reputation(author.id), 0)
   // What votes cost stays when the work goes.
-  for (const user of others) await vote(pool, user, id, -1)
-  await remove(pool, moderator, id, { reason: 'other' })
+  const said = await comment(pool, author, pid, { body: 'Under it' })
+  for (const user of others) await vote(pool, user, said, -1)
+  await remove(pool, moderator, said, { reason: 'other' })
   assert.equal(await reputation(author.id), -3)
 })
 test('what new accounts publish and say starts lower until someone established votes for it', async () => {
@@ -267,16 +276,21 @@ test('what new accounts publish and say starts lower until someone established v
   assert.equal(up.vetted, true)
   assert(up.hot > level.hot)
 })
-test('a paper people liked makes room for another, and one they did not takes two', async () => {
+test('a paper people liked makes room for another, and one a review overturned takes two', async () => {
   const author = await person('prolific'),
-    reader = await regular('judge')
-  const [one, two] = [await paper(author, { source: '# One' }), await paper(author, { source: '# Two' })]
+    reader = await regular('judge'),
+    moderator = await person('overturner', true)
+  const { entry: one } = await paper(author, { source: '# One' })
+  await paper(author, { source: '# Two' })
   const used = async () => (await allowance(pool, author)).papers.used
   assert.equal(await used(), 2)
-  await vote(pool, reader, one.entry, 1)
+  await vote(pool, reader, one, 1)
   assert.equal(await used(), 1)
-  await vote(pool, reader, two.entry, -1)
-  assert.equal(await used(), 2)
+  const reason = 'Test'
+  await review(pool, moderator, one, 1, { result: 'overturned', reason })
+  assert.equal(await used(), 3)
+  await review(pool, moderator, one, 1, { result: 'open', reason })
+  assert.equal(await used(), 1)
 })
 test('a verdict outweighs any amount of attention', () => {
   for (let points = -1000; points <= 1000; points++)

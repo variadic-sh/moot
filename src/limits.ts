@@ -38,14 +38,16 @@ export const often = (db: DB, user: Account, what: keyof typeof hourly) =>
 
 const MB = 1024 * 1024
 // What an account may publish in 30 days and keep in files. Reputation adds to both. A paper that people voted up no longer
-// counts, and one they voted down counts twice.
+// counts, and one that a review overturned counts twice.
 export async function allowance(db: DB, user: Account) {
   const [papers, bytes] = user.orcid || user.moderator ? [50, 5120 * MB] : [10, 500 * MB],
     earned = Math.max(0, user.reputation)
   const used = await required(
     db,
-    `SELECT (SELECT coalesce(sum(CASE WHEN e.credit>0 THEN 0 WHEN e.credit<0 THEN 2 ELSE 1 END),0)::int FROM editions v
- JOIN entries e USING(paper) WHERE v.owner=$1 AND v.number=1 AND v.created>now()-interval '30 days') AS papers,
+    `SELECT (SELECT coalesce(sum(CASE WHEN d.result<0 THEN 2 WHEN e.credit>0 THEN 0 ELSE 1 END),0)::int FROM editions v
+ JOIN entries e USING(paper)
+ LEFT JOIN decisions d ON d.entry=e.id AND d.rev=e.rev
+ WHERE v.owner=$1 AND v.number=1 AND v.created>now()-interval '30 days') AS papers,
  (SELECT coalesce(sum(size),0)::float8 FROM (
   SELECT f->>'sha256',(f->>'bytes')::bigint AS size FROM (SELECT manifest FROM editions WHERE owner=$1
    UNION ALL SELECT manifest FROM drafts WHERE owner=$1) m,jsonb_array_elements(m.manifest::jsonb->'files') f

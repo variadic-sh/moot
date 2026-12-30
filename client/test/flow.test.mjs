@@ -262,7 +262,8 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   bytes['files/data.csv'][0] ^= 1
   assert.throws(() => verify(zipSync(bytes), digest, edition), /verification failed/)
 
-  assert.equal((await cli(reader.token, 'vote', paper, '-1')).vote, -1)
+  await assert.rejects(cli(reader.token, 'vote', paper, '-1'), /only be voted up/)
+  assert.equal((await cli(await author.issue('vote'), 'vote', String(first.id), '-1')).vote, -1)
   assert.equal((await talker.call('vote', { target: paper, value: 1 })).points, 1)
   assert.equal((await talker.run('vote', { target: String(first.id), value: 1 })).isError, true)
   assert.equal((await talker.call('vouch', { edition, value: 1 })).backers, 1)

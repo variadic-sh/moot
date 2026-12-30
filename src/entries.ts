@@ -344,6 +344,10 @@ async function react(
     check(rev === undefined || rev === post.rev, 'There is a newer edition.', 409)
     check(!(await wrote(db, id, user.id)), 'You cannot vote for your own work.', 403)
     check(
+      post.root || kind !== 'vote' || value !== -1,
+      'A paper can only be voted up. If something in it is wrong, say so in a comment.',
+    )
+    check(
       kind === 'vote' || (post.paper && post.author),
       'Only a paper published here can be vouched for.',
     )

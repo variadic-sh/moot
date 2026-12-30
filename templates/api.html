@@ -68,7 +68,7 @@
  ['GET /api/papers/{id}/comments','What people said about it here'],
  ['GET /api/papers/{id}/citations','What it cites and what cites it'],
  ['POST /api/papers/{id}/comments','Comment. To quote the paper, send its exact words as <code>exact</code>.','{"body": "…", "exact": "…"}'],
- ['POST /api/papers/{id}/vote','Vote for it with 1, 0, or -1','{"value": 1}']
+ ['POST /api/papers/{id}/vote','Vote for it with 1, or take that back with 0','{"value": 1}']
 ])}}
 </section>
 <section id="boards">
@@ -95,8 +95,8 @@
  ['GET /api/inbox','What others did about its owner’s papers and comments, newest first'],
  ['POST /api/papers/{id}/v{n}/comments','Comment, or answer a comment with its id as <code>parent</code>','{"body": "…", "parent": 12}'],
  ['POST /api/comments/{id}/edit','Rewrite your comment. Send the <code>revision</code> you read.','{"body": "…", "revision": 1}'],
- ['POST /api/papers/{id}/vote','Vote for a paper with 1, 0, or -1','{"value": 1}'],
- ['POST /api/comments/{id}/vote','Vote for a comment','{"value": 1}'],
+ ['POST /api/papers/{id}/vote','Vote for a paper with 1, or take that back with 0','{"value": 1}'],
+ ['POST /api/comments/{id}/vote','Vote for a comment with 1, against it with -1, or take that back with 0','{"value": 1}'],
  ['POST /api/papers/{id}/v{n}/vouch','Vouch for an edition you have checked, or stop','{"value": 1}'],
  ['POST /api/boards/{slug}/follow','Follow a board, or stop','{"following": true}'],
  ['POST /api/people/{handle}/follow','Follow a person, or stop','{"following": true}']

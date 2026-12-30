@@ -231,7 +231,7 @@ export function operations({ origin, request }) {
       'comment',
     ),
     vote: op(
-      'Vote for a paper, or for a comment by its number: 1, -1, or 0 to take a vote back.',
+      'Vote for a paper with 1, or for a comment by its number with 1 or -1. 0 takes a vote back. Papers can only be voted up.',
       ['target', 'value'],
       {
         target: z.union([paper, z.string().regex(/^[1-9][0-9]{0,9}$/), elsewhere], {
