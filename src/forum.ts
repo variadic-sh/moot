@@ -36,8 +36,27 @@ export const isApi = (c: Ctx) => c.req.path.startsWith('/api/')
 // A page's script asks for JSON where its form would load a page.
 export const answered = (c: Ctx) =>
   isApi(c) || c.req.path === '/mcp' || c.req.header('accept') === 'application/json'
-export const choice = (c: Ctx, value: unknown) =>
-  isApi(c) ? value : ['1', '0', '-1'].includes(String(value)) ? Number(value) : undefined
+const choice = (value: unknown) => (['1', '0', '-1'].includes(String(value)) ? Number(value) : undefined)
+// What someone does to something is the last word of its address in the API. The buttons on a page send a number instead. So do
+// copies of the command from before 0.4, to /vote, /vouch, and /follow.
+const verbs: Record<string, number> = { upvote: 1, downvote: -1, vouch: 1, follow: 1 }
+export async function said(c: Ctx): Promise<unknown> {
+  const verb = c.req.path.split('/').at(-1)!
+  if (!isApi(c)) {
+    const { value, state } = await fields(c)
+    return choice(value ?? state)
+  }
+  if (!['vote', 'vouch', 'follow'].includes(verb)) return verbs[verb] ?? 0
+  const { value, following } = { ...(await c.req.json<Fields>().catch(() => null)) }
+  return value ?? (typeof following === 'boolean' ? Number(following) : verbs[verb])
+}
+// Where the API takes a verb for something.
+export const doing = (thing: string, ...can: string[]) => can.map((verb) => `/api${thing}/${verb}`)
+// Someone's vote on something, once it is saved. The scripts on a page read a number, and so do those copies of the command.
+export const cast = (c: Ctx, saved: Awaited<ReturnType<typeof vote>>) =>
+  !isApi(c) || c.req.path.endsWith('/vote')
+    ? saved
+    : { ...saved, vote: ['down', null, 'up'][saved.vote + 1], vouched: Boolean(saved.vouched) }
 const num = (c: Ctx) => integer(c.req.param('id'))
 
 // What happened to one revision of an entry, and who stood behind it.
@@ -131,36 +150,26 @@ export function forum(app: Hono<Env>, pool: Pool) {
     return c.redirect('/boards#suggested-' + id, 303)
   })
   app.post('/boards/suggested/:id/vote', async (c) => {
-    const { opened } = await ballot(
-      pool,
-      num(c),
-      member(c),
-      choice(c, (await fields(c)).value) as number,
-    )
+    const { opened } = await ballot(pool, num(c), member(c), choice((await fields(c)).value) as number)
     return c.redirect('/boards' + (opened ? '' : '#suggested-' + num(c)), 303)
   })
   app.post('/boards/suggested/:id/decline', async (c) => {
     await decline(pool, member(c), num(c))
     return c.redirect('/boards#suggest', 303)
   })
-  app.on('POST', ['/boards/:slug/follow', '/api/boards/:slug/follow'], async (c) => {
+  const field = '/boards/:slug'
+  app.on('POST', [field + '/follow', ...doing(field, 'follow', 'unfollow')], async (c) => {
     const user = isApi(c) ? await agent(c, pool, 'vote') : member(c),
-      data = await fields(c)
-    const state = isApi(c) ? data.following : data.state === '1'
-    const result = await follow(pool, user.id, c.req.param('slug'), state)
-    return answered(c) ? c.json(result) : c.redirect('/boards/' + c.req.param('slug'), 303)
+      slug = c.req.param('slug')!
+    const result = await follow(pool, user.id, slug, (await said(c)) === 1)
+    return answered(c) ? c.json(result) : c.redirect('/boards/' + slug, 303)
   })
-  app.on('POST', ['/people/:handle/follow', '/api/people/:handle/follow'], async (c) => {
+  const someone = '/people/:handle'
+  app.on('POST', [someone + '/follow', ...doing(someone, 'follow', 'unfollow')], async (c) => {
     const user = isApi(c) ? await agent(c, pool, 'vote') : member(c),
-      data = await fields(c),
-      handle = c.req.param('handle')
+      handle = c.req.param('handle')!
     await often(pool, user, 'vote')
-    const result = await followPerson(
-      pool,
-      user.id,
-      handle,
-      isApi(c) ? data.following : data.state === '1',
-    )
+    const result = await followPerson(pool, user.id, handle, (await said(c)) === 1)
     return answered(c) ? c.json(result) : c.redirect('/people/' + handle, 303)
   })
   // Everyone by what their work earned, for a month or for good, on one board or on all of them.
@@ -342,12 +351,13 @@ export function forum(app: Hono<Env>, pool: Pool) {
     const url = '/comments/' + num(c)
     return isApi(c) ? c.json({ id: num(c), url }) : c.redirect(url, 303)
   })
-  app.on('POST', [comment + '/vote', '/api' + comment + '/vote'], async (c) => {
+  const votes = [comment + '/vote', ...doing(comment, 'upvote', 'downvote', 'unvote', 'vote')]
+  app.on('POST', votes, async (c) => {
     const user = isApi(c) ? await agent(c, pool, 'vote') : member(c)
     await written(c)
     await often(pool, user, 'vote')
-    const saved = await vote(pool, user, num(c), choice(c, (await fields(c)).value))
-    return answered(c) ? c.json(saved) : c.redirect('/comments/' + num(c), 303)
+    const saved = await vote(pool, user, num(c), await said(c))
+    return answered(c) ? c.json(cast(c, saved)) : c.redirect('/comments/' + num(c), 303)
   })
   app.post(comment + '/review', async (c) => {
     await written(c)

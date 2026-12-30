@@ -36,14 +36,16 @@ export const prefix = 't' + nonce(4)
 export type Body = FormData | Record<string, unknown>
 // What a page that refused something says, for when a test did not expect it to.
 const refusals = new WeakMap<Response, string>()
-export async function req(path: string, body?: Body, headers: Record<string, string> = {}) {
-  const json = body && !(body instanceof FormData)
+// With null for a body, it posts nothing.
+export async function req(path: string, body?: Body | null, headers: Record<string, string> = {}) {
+  const json = body && !(body instanceof FormData),
+    method = body === undefined ? 'GET' : 'POST'
   const res = await app.request(origin + path, {
-    method: body ? 'POST' : 'GET',
+    method,
     headers: { origin, ...(json ? { 'content-type': 'application/json' } : {}), ...headers },
     body: json ? JSON.stringify(body) : (body as FormData | undefined),
   })
-  await matches(body ? 'POST' : 'GET', origin + path, body, res, 'authorization' in headers)
+  await matches(method, origin + path, body ?? undefined, res, 'authorization' in headers)
   if (res.status >= 400) {
     const text = await res.clone().text()
     refusals.set(res, (/<main[^]*<\/main>/.exec(text)?.[0] ?? text).replace(/<[^>]*>/g, ' ').trim())
@@ -88,7 +90,7 @@ export async function connect(http: Http, ...permissions: string[]) {
   const made = await page(http('/tokens', form({ name: 'Lab', permissions, days: '30' })))
   const token = /moot_[0-9A-Za-z]{42}/.exec(made)![0]
   return Object.assign(
-    (path: string, body?: Body, key?: string) =>
+    (path: string, body?: Body | null, key?: string) =>
       req(path, body, { authorization: 'Bearer ' + token, ...(key ? { 'Idempotency-Key': key } : {}) }),
     { token },
   )

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { Hono } from 'hono'
 import { operations } from '../client/operations.mjs'
 import { app, origin, page, pool, req } from './help.ts'
+import { ours } from './schema.ts'
 
 after(() => pool.end())
 
@@ -75,8 +76,8 @@ test('the CLI page has every address in the API, and none that is gone', async (
     (await new Hono().on(method, r.path, (c) => c.text('')).request(origin + path, { method })).ok
   const some = async <T>(items: T[], is: (item: T) => Promise<boolean>) =>
     (await Promise.all(items.map(is))).includes(true)
-  // The command and apps use these to sign in, and /api is this page.
-  for (const r of routes.filter((r) => /^\/api\/(?!auth\/|oauth\/|login|logout)/.test(r.path)))
+  // /api is this page.
+  for (const r of routes.filter((r) => /^\/api\//.test(r.path) && !ours.test(r.path)))
     assert(await some(said, (s) => answers(r, s)), 'Not on the page: ' + r.method + ' ' + r.path)
   for (const l of listed)
     assert(await some(routes, (r) => answers(r, l)), 'Nothing answers ' + l.method + ' ' + l.path)

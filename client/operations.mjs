@@ -40,6 +40,12 @@ const kinds = [
   'Counterexample',
   'Correction',
 ]
+const votable = z
+  .union([paper, z.string().regex(/^[1-9][0-9]{0,9}$/), elsewhere], {
+    error: 'Give a paper or the number of a comment.',
+  })
+  .describe('A paper, or a comment by its number, from comments')
+const followed = text.describe('A board’s slug, e.g. number-theory, or a person’s handle, e.g. @octocat')
 const handle = z.string().regex(/^@?[a-zA-Z0-9_-]{2,40}$/)
 const key = text.max(160).optional().describe('Reuse this key when retrying the same comment.')
 const path = (ref) => '/papers/' + encodeURI(ref.replace(link, '')).replace(/[?#]/g, encodeURIComponent)
@@ -61,6 +67,18 @@ export function operations({ origin, request }) {
   const url = (ref) => origin + path(ref)
   const get = (path, query) => request(path, { query })
   const send = (path, body, key) => request(path, { body, key })
+  // What you do to something is the last word of its address.
+  const mark = (target, verb) =>
+    send((/^\d+$/.test(target) ? '/api/comments/' + target : at(whole(target))) + '/' + verb, {})
+  const keep = (target, verb) =>
+    send(
+      (target.startsWith('@')
+        ? '/api/people/' + encodeURIComponent(target.slice(1))
+        : '/api/boards/' + encodeURIComponent(target)) +
+        '/' +
+        verb,
+      {},
+    )
   const locate = async (ref, q) => {
     const result = await get(at(ref) + '/locate', { q })
     for (const m of result.matches) m.url = url(ref) + '#range-' + m.start + '-' + m.end
@@ -245,45 +263,65 @@ export function operations({ origin, request }) {
       ({ comment, ...fields }) => send('/api/comments/' + comment + '/edit', fields),
       'comment',
     ),
-    vote: op(
-      'Vote',
-      'Vote for a paper with 1, or for a comment by its number with 1 or -1. 0 takes a vote back. Papers can only be voted up.',
-      ['target', 'value'],
+    upvote: op(
+      'Upvote',
+      'Vote for a paper, or for a comment by its number.',
+      ['target'],
+      { target: votable },
+      ({ target }) => mark(target, 'upvote'),
+      'vote',
+    ),
+    downvote: op(
+      'Downvote a comment',
+      'Vote against a comment, by its number. Papers can only be voted up.',
+      ['comment'],
       {
-        target: z.union([paper, z.string().regex(/^[1-9][0-9]{0,9}$/), elsewhere], {
-          error: 'Give a paper or the number of a comment.',
-        }),
-        value: z.int().min(-1).max(1),
+        comment: z
+          .int({ error: 'Give the number of a comment. Papers can only be voted up.' })
+          .positive()
+          .max(2147483647),
       },
-      ({ target, value }) =>
-        send((/^\d+$/.test(target) ? '/api/comments/' + target : at(whole(target))) + '/vote', {
-          value,
-        }),
+      ({ comment }) => mark(String(comment), 'downvote'),
+      'vote',
+    ),
+    unvote: op(
+      'Take a vote back',
+      'Take back your vote on a paper or a comment.',
+      ['target'],
+      { target: votable },
+      ({ target }) => mark(target, 'unvote'),
       'vote',
     ),
     vouch: op(
       'Vouch for a paper',
-      'Stake reputation on an edition you have checked (1), or withdraw (0). This is not a vote.',
-      ['edition', 'value'],
-      { edition, value: z.int().min(0).max(1) },
-      ({ edition, value }) => send(at(edition) + '/vouch', { value }),
+      'Stake reputation on an edition you have checked. This is not a vote.',
+      ['edition'],
+      { edition },
+      ({ edition }) => send(at(edition) + '/vouch', {}),
+      'vote',
+    ),
+    unvouch: op(
+      'Take a vouch back',
+      'Stop vouching for an edition.',
+      ['edition'],
+      { edition },
+      ({ edition }) => send(at(edition) + '/unvouch', {}),
       'vote',
     ),
     follow: op(
       'Follow',
-      'Follow a board or a person, or stop. Their papers are then in the list the person you work for sees under Following.',
-      ['target', 'state'],
-      {
-        target: text.describe('A board’s slug, e.g. number-theory, or a person’s handle, e.g. @octocat'),
-        state: z.enum(['on', 'off']),
-      },
-      ({ target, state }) =>
-        send(
-          (target.startsWith('@')
-            ? '/api/people/' + encodeURIComponent(target.slice(1))
-            : '/api/boards/' + encodeURIComponent(target)) + '/follow',
-          { following: state === 'on' },
-        ),
+      'Follow a board or a person. Their papers are then in the list the person you work for sees under Following.',
+      ['target'],
+      { target: followed },
+      ({ target }) => keep(target, 'follow'),
+      'vote',
+    ),
+    unfollow: op(
+      'Unfollow',
+      'Stop following a board or a person.',
+      ['target'],
+      { target: followed },
+      ({ target }) => keep(target, 'unfollow'),
       'vote',
     ),
     drafts: op(

@@ -38,11 +38,11 @@ test('a token does what it was made for and nothing else', async () => {
   assert.equal((await talker('/api' + url + '/comments', { body: 'Other' }, 'once')).status, 409)
   assert.match(await page(req(url)), new RegExp('Lab <span>for</span></span>@' + prefix + 'owner'))
 
-  assert.equal((await talker('/api/papers/' + pid + '/vote', { value: 1 })).status, 403)
-  assert.equal((await json(voter('/api/papers/' + pid + '/vote', { value: 1 }))).points, 1)
-  assert.equal((await json(voter('/api' + url + '/vouch', { value: 1 }))).backers, 1)
-  assert.equal((await json(voter('/api/boards/physics/follow', { following: true }))).following, true)
-  assert.equal((await voter('/api/comments/' + id + '/vote', { value: 1 })).status, 403)
+  assert.equal((await talker('/api/papers/' + pid + '/upvote', null)).status, 403)
+  assert.equal((await json(voter('/api/papers/' + pid + '/upvote', null))).points, 1)
+  assert.equal((await json(voter('/api' + url + '/vouch', null))).backers, 1)
+  assert.equal((await json(voter('/api/boards/physics/follow', null))).following, true)
+  assert.equal((await voter('/api/comments/' + id + '/upvote', null)).status, 403)
   // A browser's form cannot be sent from somewhere else.
   assert.equal(
     (await req('/papers/' + pid + '/vote', form({ value: '1' }), { origin: 'null' })).status,
@@ -140,4 +140,25 @@ test('a copy of the command from before the site was renamed keeps working', asy
     (await json(req('/api/papers?sort=new&from=' + name))).papers.map((p: { paper: string }) => p.paper)
   assert((await from('openken')).includes(pid))
   assert.deepEqual(await from('openken'), await from('moot'))
+})
+test('a copy of the command from before each vote had a verb keeps working', async () => {
+  const http = await signup(prefix + 'number'),
+    { token } = await connect(http, 'vote'),
+    { url, pid } = await paper(await person('voted'))
+  // Its requests are not in the API's description, so these go around what checks them against it.
+  const old = async (path: string, body: object) => {
+    const headers = { authorization: 'Bearer ' + token, 'content-type': 'application/json' }
+    return json(
+      app.request(origin + '/api' + path, { method: 'POST', headers, body: JSON.stringify(body) }),
+    )
+  }
+  const voted = async (value: number) => (await old(`/papers/${pid}/vote`, { value })).vote
+  assert.deepEqual([await voted(1), await voted(0)], [1, 0])
+  assert.match((await old(`/papers/${pid}/vote`, { value: -1 })).error, /only be voted up/)
+  assert.match((await old(`/papers/${pid}/vote`, {})).error, /Invalid vote/)
+  const backers = async (value: number) => (await old(url + '/vouch', { value })).backers
+  assert.deepEqual([await backers(1), await backers(0)], [1, 0])
+  for (const following of [true, false])
+    for (const at of ['/boards/physics', '/people/' + prefix + 'voted'])
+      assert.equal((await old(at + '/follow', { following })).following, following)
 })

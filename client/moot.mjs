@@ -30,22 +30,24 @@ const around = {
   update: 'Install the newest version.',
 }
 // What to type for an argument: the few values it takes, or its name.
-function choices({ type, options, minValue: low, maxValue: high }) {
-  if (type === 'enum') return options
-  if (type !== 'number' || !(high - low < 3)) return
-  return Array.from({ length: high - low + 1 }, (_, i) => String(high - i))
-}
-const typed = (name, schema) => '<' + (choices(schema)?.join('|') ?? name) + '>'
+const typed = (name, { type, options }) => '<' + (type === 'enum' ? options.join('|') : name) + '>'
 
+const voted = ({ points, vote }) =>
+  many(points, 'point', 'points') +
+  '. ' +
+  ({ up: 'You upvoted it.', down: 'You downvoted it.' }[vote] ?? 'You have no vote on it.')
+const vouched = ({ backers, vouched }) =>
+  (vouched ? 'You vouch for it. ' : 'You don’t vouch for it. ') +
+  many(backers, 'person does.', 'people do.')
+const follows = ({ following }) => (following ? 'You follow it now.' : 'You don’t follow it.')
 const answers = {
-  vote: ({ points, vote }) =>
-    many(points, 'point', 'points') +
-    '. ' +
-    ({ 1: 'You voted for it.', '-1': 'You voted against it.' }[vote] ?? 'You have no vote on it.'),
-  vouch: ({ backers, vouched }) =>
-    (vouched ? 'You vouch for it. ' : 'You don’t vouch for it. ') +
-    many(backers, 'person does.', 'people do.'),
-  follow: ({ following }) => (following ? 'You follow it now.' : 'You don’t follow it.'),
+  upvote: voted,
+  downvote: voted,
+  unvote: voted,
+  vouch: vouched,
+  unvouch: vouched,
+  follow: follows,
+  unfollow: follows,
   citations: ({ cites, cited_by }) =>
     [
       ['Cites ', cites],
@@ -308,12 +310,6 @@ async function main([name, ...argv]) {
     options[name] = { type: switched ? 'boolean' : 'string', multiple: many }
     const flag = '--' + name + (switched ? '' : ' ' + typed(name, type))
     usage.push(schema.isOptional() ? '[' + flag + ']' : flag)
-  }
-  // parseArgs otherwise treats a negative positional vote as a flag.
-  if (name === 'vote' && argv.includes('-1') && !argv.includes('--')) {
-    const positionals = argv.filter((v) => v !== '--json')
-    if (positionals.length !== 2 || positionals[1] !== '-1') throw Error(usage.join(' '))
-    argv = [...argv.filter((v) => v === '--json'), '--', ...positionals]
   }
   const { values, positionals } = parseArgs({
     args: argv,

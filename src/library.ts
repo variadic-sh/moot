@@ -6,7 +6,7 @@ import { boards, grouped, opened } from './boards.ts'
 import { citations } from './citations.ts'
 import { check, first, integer, required, rows, tx } from './db.ts'
 import { activity, comments, entry, here, list, remarked, vote, type Member } from './entries.ts'
-import { answered, choice, fields, isApi } from './forum.ts'
+import { answered, cast, doing, fields, isApi, said } from './forum.ts'
 import { limit, often } from './limits.ts'
 import { papers, type Listed } from './listing.ts'
 import { at, called, isArxiv, lab, meant, outside } from './names.ts'
@@ -240,14 +240,14 @@ export function library(app: Hono<Env>, pool: Pool) {
     // Someone reading the PDF here goes back to it.
     return c.redirect(data.read ? `${at(record.paper)}?read=1#c${id}` : '/comments/' + id, 303)
   })
-  app.on('POST', [paper + '/vote', api + '/vote'], async (c) => {
+  app.on('POST', [paper + '/vote', ...doing(paper, 'upvote', 'unvote', 'vote')], async (c) => {
     const user = isApi(c) ? await agent(c, pool, 'vote') : member(c)
     await often(pool, user, 'vote')
     const record = await known(c),
-      value = choice(c, (await fields(c)).value)
+      value = await said(c)
     const id = await tx(pool, (db) => taken(db, record.paper))
     const saved = await vote(pool, user, id, value)
-    return answered(c) ? c.json(saved) : c.redirect(at(record.paper), 303)
+    return answered(c) ? c.json(cast(c, saved)) : c.redirect(at(record.paper), 303)
   })
   // A DOI does not say what field its paper is in, so the first person to know puts it on its boards.
   app.post(paper + '/boards', async (c) => {

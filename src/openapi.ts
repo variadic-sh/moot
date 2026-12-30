@@ -252,9 +252,9 @@ const schemas: Record<string, Schema> = {
   Vote: object({
     id: count(),
     points: count('Its votes now'),
-    vote: { type: 'integer', description: 'Yours', enum: [-1, 0, 1] },
+    vote: maybe(text('Yours', { enum: ['up', 'down'] })),
     backers: count('How many people vouch for it now'),
-    vouched: { type: 'integer', description: 'Whether you do', enum: [0, 1] },
+    vouched: flag('Whether you do'),
   }),
   Draft: object(draft),
   Written: object({ id: count(), url: text('Where it is on the site') }),
@@ -373,9 +373,17 @@ const upload = {
   'refs?': text('The references, one on each line', { maxLength: 12000 }),
   'files?': list(file('Data, code, or a figure')),
 }
-const vote = (enumerated: number[], description: string) =>
-  object({ value: { type: 'integer', enum: enumerated, description } })
-const following = object({ following: flag('False to stop') })
+// What takes no body, because its address says it all.
+const vote = (id: string, summary: string, ...on: Parameter[]) => ({
+  post: op('Votes', id, summary, ref('Vote'), { at: on, needs: 'vote' }),
+})
+const follow = (id: string, summary: string, answer: Schema, on: Parameter) => ({
+  post: op('Boards and people', id, summary, answer, { at: [on], needs: 'vote' }),
+})
+const following = object({ following: flag('Whether you do now') })
+const followers = object({ ...following.properties, followers: count('How many follow them now') })
+const board = at('slug', text(), 'The board’s name in its address')
+const handle = at('handle', text(), 'Their handle')
 const found = object({
   papers: list({ anyOf: [ref('Edition'), ref('Record')] }),
   next: next('before'),
@@ -492,27 +500,23 @@ const paths: Record<string, { get?: Operation; post?: Operation }> = {
       json: object({ body: said.body, revision: count('The one you read') }),
     }),
   },
-  '/api/papers/{paper}/vote': {
-    post: op('Votes', 'voteForPaper', 'Vote for a paper', ref('Vote'), {
-      at: [anyPaper],
-      needs: 'vote',
-      json: vote([0, 1], '1 to vote for it, or 0 to take that back'),
-    }),
-  },
-  '/api/comments/{id}/vote': {
-    post: op('Votes', 'voteOnComment', 'Vote on a comment', ref('Vote'), {
-      at: [comment],
-      needs: 'vote',
-      json: vote([-1, 0, 1], '1 to vote for it, -1 to vote against it, or 0 to take that back'),
-    }),
-  },
-  '/api/papers/{paper}/v{version}/vouch': {
-    post: op('Votes', 'vouchForEdition', 'Vouch for an edition you have checked', ref('Vote'), {
-      at: [ownPaper, version],
-      needs: 'vote',
-      json: vote([0, 1], '1 to vouch for it, or 0 to stop'),
-    }),
-  },
+  '/api/papers/{paper}/upvote': vote('upvotePaper', 'Upvote a paper', anyPaper),
+  '/api/papers/{paper}/unvote': vote('unvotePaper', 'Take back your vote on a paper', anyPaper),
+  '/api/comments/{id}/upvote': vote('upvoteComment', 'Upvote a comment', comment),
+  '/api/comments/{id}/downvote': vote('downvoteComment', 'Downvote a comment', comment),
+  '/api/comments/{id}/unvote': vote('unvoteComment', 'Take back your vote on a comment', comment),
+  '/api/papers/{paper}/v{version}/vouch': vote(
+    'vouchForEdition',
+    'Vouch for an edition you have checked',
+    ownPaper,
+    version,
+  ),
+  '/api/papers/{paper}/v{version}/unvouch': vote(
+    'unvouchForEdition',
+    'Stop vouching for an edition',
+    ownPaper,
+    version,
+  ),
   '/api/boards': {
     get: op(
       'Boards and people',
@@ -521,13 +525,8 @@ const paths: Record<string, { get?: Operation; post?: Operation }> = {
       object({ boards: list(ref('Board')) }),
     ),
   },
-  '/api/boards/{slug}/follow': {
-    post: op('Boards and people', 'followBoard', 'Follow a board', following, {
-      at: [at('slug', text(), 'The board’s name in its address')],
-      needs: 'vote',
-      json: following,
-    }),
-  },
+  '/api/boards/{slug}/follow': follow('followBoard', 'Follow a board', following, board),
+  '/api/boards/{slug}/unfollow': follow('unfollowBoard', 'Stop following a board', following, board),
   '/api/people': {
     get: op(
       'Boards and people',
@@ -566,18 +565,16 @@ const paths: Record<string, { get?: Operation; post?: Operation }> = {
         papers: count(),
         comments: count(),
       }),
-      { at: [at('handle', text(), 'Their handle')] },
+      { at: [handle] },
     ),
   },
-  '/api/people/{handle}/follow': {
-    post: op(
-      'Boards and people',
-      'followPerson',
-      'Follow a person',
-      object({ ...following.properties, followers: count('How many follow them now') }),
-      { at: [at('handle', text(), 'Their handle')], needs: 'vote', json: following },
-    ),
-  },
+  '/api/people/{handle}/follow': follow('followPerson', 'Follow a person', followers, handle),
+  '/api/people/{handle}/unfollow': follow(
+    'unfollowPerson',
+    'Stop following a person',
+    followers,
+    handle,
+  ),
   '/api/events': {
     get: op(
       'Boards and people',

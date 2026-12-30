@@ -8,7 +8,7 @@ import { coauthors } from './coauthors.ts'
 import { citations } from './citations.ts'
 import { compare, words } from './compare.ts'
 import { activity, comments, feed, paperEntry, remarked, review, vote, vouch } from './entries.ts'
-import { answered, choice, fields, history, isApi } from './forum.ts'
+import { answered, cast, doing, fields, history, isApi, said } from './forum.ts'
 import { edge } from './blobs.ts'
 import { download, hand, show } from './files.ts'
 import { catalogued } from './library.ts'
@@ -456,20 +456,20 @@ export function archive(app: Hono<Env>, pool: Pool) {
     )
     return isApi(c) ? c.json({ id, url: '/comments/' + id }, 201) : c.redirect('/comments/' + id, 303)
   })
-  const whole = '/papers/:pid{[a-f0-9]{16}}/vote'
-  app.on('POST', [whole, '/api' + whole], async (c) => {
+  const whole = '/papers/:pid{[a-f0-9]{16}}'
+  app.on('POST', [whole + '/vote', ...doing(whole, 'upvote', 'unvote', 'vote')], async (c) => {
     const user = isApi(c) ? await agent(c, pool, 'vote') : member(c)
     await often(pool, user, 'vote')
     const { id } = await paperEntry(pool, c.req.param('pid')!)
-    const saved = await vote(pool, user, id, choice(c, (await fields(c)).value))
-    return answered(c) ? c.json(saved) : c.redirect('/papers/' + c.req.param('pid'), 303)
+    const saved = await vote(pool, user, id, await said(c))
+    return answered(c) ? c.json(cast(c, saved)) : c.redirect('/papers/' + c.req.param('pid'), 303)
   })
-  app.on('POST', [paper + '/vouch', '/api' + paper + '/vouch'], async (c) => {
+  app.on('POST', [paper + '/vouch', ...doing(paper, 'vouch', 'unvouch')], async (c) => {
     const user = isApi(c) ? await agent(c, pool, 'vote') : member(c),
       row = await record(c)
     const { id } = await paperEntry(pool, row.paper!)
-    const saved = await vouch(pool, user, id, row.number!, choice(c, (await fields(c)).value))
-    return answered(c) ? c.json(saved) : c.redirect(link(unpack(row)), 303)
+    const saved = await vouch(pool, user, id, row.number!, await said(c))
+    return answered(c) ? c.json(cast(c, saved)) : c.redirect(link(unpack(row)), 303)
   })
   app.get(paper + '/history', async (c) => {
     const row = await record(c)

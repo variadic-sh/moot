@@ -133,7 +133,18 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   const talker = await start(reader.token)
   const added = ({ names }) => names.filter((n) => !guest.names.includes(n))
   assert.deepEqual(added(writer), ['inbox', 'drafts', 'draft', 'publish'])
-  assert.deepEqual(added(talker), ['inbox', 'comment', 'edit', 'vote', 'vouch', 'follow'])
+  assert.deepEqual(added(talker), [
+    'inbox',
+    'comment',
+    'edit',
+    'upvote',
+    'downvote',
+    'unvote',
+    'vouch',
+    'unvouch',
+    'follow',
+    'unfollow',
+  ])
 
   const manuscript = join(dir, 'paper.md'),
     data = join(dir, 'data.csv')
@@ -239,7 +250,7 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   assert.deepEqual(added(mine), ['inbox', 'comment', 'edit'])
   const run = async (...args) => (await exec(process.execPath, [bin, ...args], { env: home })).stdout
   await assert.rejects(
-    run('vote', paper, '1'),
+    run('upvote', paper),
     /"vote" permission. Run moot login again.*http\S+\/settings#tokens/,
   )
   assert.match(await run('me'), /^@.+\nToken {4}Laptop\nCan {6}comment\nExpires {2}20\d\d-/)
@@ -262,14 +273,16 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   bytes['files/data.csv'][0] ^= 1
   assert.throws(() => verify(zipSync(bytes), digest, edition), /verification failed/)
 
-  await assert.rejects(cli(reader.token, 'vote', paper, '-1'), /only be voted up/)
-  assert.equal((await cli(await author.issue('vote'), 'vote', String(first.id), '-1')).vote, -1)
-  assert.equal((await talker.call('vote', { target: paper, value: 1 })).points, 1)
-  assert.equal((await talker.run('vote', { target: String(first.id), value: 1 })).isError, true)
-  assert.equal((await talker.call('vouch', { edition, value: 1 })).backers, 1)
-  assert.equal((await cli(reader.token, 'follow', 'physics', 'on')).following, true)
+  await assert.rejects(cli(reader.token, 'downvote', paper), /only be voted up/)
+  assert.equal((await cli(await author.issue('vote'), 'downvote', String(first.id))).vote, 'down')
+  const { points, vote } = await talker.call('upvote', { target: paper })
+  assert.deepEqual([points, vote], [1, 'up'])
+  assert.equal((await talker.run('upvote', { target: String(first.id) })).isError, true)
+  assert.equal((await talker.call('vouch', { edition })).backers, 1)
+  assert.equal((await talker.call('unvouch', { edition })).vouched, false)
+  assert.equal((await cli(reader.token, 'follow', 'physics')).following, true)
   const writing = '@' + author.member.handle
-  assert.deepEqual(await talker.call('follow', { target: writing, state: 'on' }), {
+  assert.deepEqual(await talker.call('follow', { target: writing }), {
     following: true,
     followers: 1,
   })
@@ -278,12 +291,12 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   assert.deepEqual(await cli(null, 'people', '--period', 'all'), { people: [], next: null })
   const plain = async (...args) =>
     (await exec(process.execPath, [bin, ...args], { env: env(reader.token) })).stdout.trim()
-  assert.equal(await plain('vote', paper, '1'), '1 point. You voted for it.')
-  assert.equal(await plain('follow', 'physics', 'off'), 'You don’t follow it.')
+  assert.equal(await plain('upvote', paper), '1 point. You upvoted it.')
+  assert.equal(await plain('unvote', paper), '0 points. You have no vote on it.')
+  assert.equal(await plain('unfollow', 'physics'), 'You don’t follow it.')
   assert.equal(await plain('people'), 'Nobody yet.')
   assert.equal(await plain('citations', edition), 'Cites 0\n\nCited by 0')
-  assert.match(await plain('vote', '--help'), /<target> <1\|0\|-1>/)
-  assert.match(await plain('follow', '--help'), /<target> <on\|off>/)
+  assert.match(await plain('comment', '--help'), /\[--kind <Comment\|Question\|/)
   assert.match(await plain('update', '--help'), /^Install the newest version.\nmoot update$/)
   assert((await cli(null, 'boards')).boards.some((b) => b.slug === 'physics' && b.papers > 0))
   assert((await guest.call('events', { board: 'physics' })).after > 0)
@@ -313,7 +326,7 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   await cli(reader.token, 'comment', known, '--body', 'All of them?', '--exact', 'count chords')
   const [asked] = (await guest.call('comments', { paper: 'arXiv:' + known })).comments
   assert.deepEqual([asked.body, asked.passage], ['All of them?', { exact: 'count chords' }])
-  assert.equal((await cli(reader.token, 'vote', known, '1')).points, 1)
+  assert.equal((await cli(reader.token, 'upvote', known)).points, 1)
   assert.match((await guest.run('read', { paper: 'chords' })).content[0].text, /arXiv ID, or a DOI/)
 
   const moderator = { ...(await account('comment')).member, moderator: true },

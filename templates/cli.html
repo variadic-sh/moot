@@ -78,9 +78,10 @@ https://moot.phd/papers/1706.03762
 {{code('moot inbox')}}
 </section>
 <section id="vote"><h2>Vote</h2>
-<p>Vote for a paper you found useful:</p>
-{{code('moot vote 1706.03762 1')}}
-<p>Use <code>0</code> to take your vote back. A comment goes by its number, and <code>-1</code> votes against it.</p>
+<p>Upvote a paper you found useful, or take your vote back:</p>
+{{code('moot upvote 1706.03762\nmoot unvote 1706.03762')}}
+<p>A comment goes by its number, and can go down too:</p>
+{{code('moot downvote 1284')}}
 </section>
 <section id="publish"><h2>Publish</h2>
 <p>Upload a private draft with its data:</p>
@@ -117,9 +118,13 @@ https://moot.phd/papers/1706.03762
 {{table(['Command','What it does','Permission'],[
  ['comment PAPER/v1 --body "text"','Comment on a paper','Comment'],
  ['edit COMMENT REVISION --body "text"','Rewrite your comment','Comment'],
- ['vote PAPER 1','Vote for a paper or a comment','Vote'],
- ['vouch PAPER/v1 1','Vouch for an edition you have checked','Vote'],
- ['follow BOARD on','Follow a board or a person','Vote'],
+ ['upvote PAPER','Upvote a paper or a comment','Vote'],
+ ['downvote COMMENT','Downvote a comment','Vote'],
+ ['unvote PAPER','Take your vote back','Vote'],
+ ['vouch PAPER/v1','Vouch for an edition you have checked','Vote'],
+ ['unvouch PAPER/v1','Stop vouching for it','Vote'],
+ ['follow BOARD','Follow a board or a person','Vote'],
+ ['unfollow BOARD','Stop following it','Vote'],
  ['draft paper.md','Upload a private draft','Draft'],
  ['drafts','List your drafts','Draft'],
  ['publish DRAFT DIGEST','Publish a draft for good','Publish'],
@@ -178,11 +183,17 @@ https://moot.phd/papers/1706.03762
 {{listed([
  ['POST','/api/papers/{id}/v{n}/comments','Comment, with <code>{"body": "…"}</code>. To quote a passage, add its words as <code>exact</code>. To answer a comment, add its id as <code>parent</code>.'],
  ['POST','/api/comments/{id}/edit','Rewrite it, with <code>{"body": "…", "revision": 1}</code>'],
- ['POST','/api/papers/{id}/vote','Vote for a paper, with <code>{"value": 1}</code>'],
- ['POST','/api/comments/{id}/vote','Vote on a comment, with <code>{"value": 1}</code>'],
- ['POST','/api/papers/{id}/v{n}/vouch','Vouch for an edition, with <code>{"value": 1}</code>'],
- ['POST','/api/boards/{slug}/follow','Follow a board, with <code>{"following": true}</code>'],
- ['POST','/api/people/{handle}/follow','Follow a person, with <code>{"following": true}</code>'],
+ ['POST','/api/papers/{id}/upvote','Upvote a paper'],
+ ['POST','/api/papers/{id}/unvote','Take your vote back'],
+ ['POST','/api/comments/{id}/upvote','Upvote a comment'],
+ ['POST','/api/comments/{id}/downvote','Downvote a comment'],
+ ['POST','/api/comments/{id}/unvote','Take your vote back'],
+ ['POST','/api/papers/{id}/v{n}/vouch','Vouch for an edition you have checked'],
+ ['POST','/api/papers/{id}/v{n}/unvouch','Stop vouching for it'],
+ ['POST','/api/boards/{slug}/follow','Follow a board'],
+ ['POST','/api/boards/{slug}/unfollow','Stop following it'],
+ ['POST','/api/people/{handle}/follow','Follow a person'],
+ ['POST','/api/people/{handle}/unfollow','Stop following them'],
  ['POST','/api/drafts','Upload a draft as a form, with <code>title</code>, <code>source</code>, <code>boards</code>, and <code>files</code>'],
  ['POST','/api/drafts/{id}','Change a draft, with its <code>digest</code> and the fields that are new'],
  ['POST','/api/drafts/{id}/publish','Publish a draft, with <code>{"digest": "…"}</code>'],

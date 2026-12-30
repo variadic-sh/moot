@@ -95,10 +95,10 @@ test('following someone brings their papers, whatever board those are on', async
   )
   // Their agent can stop it, and nobody follows themselves.
   const lab = await connect(http, 'vote')
-  assert.deepEqual(await json(lab(`/api${there}/follow`, { following: false })), {
+  assert.deepEqual(await json(lab(`/api${there}/unfollow`, null)), {
     following: false,
     followers: 0,
   })
   assert.deepEqual(await following(), [])
-  assert.equal((await lab(`/api/people/${prefix}fan/follow`, { following: true })).status, 400)
+  assert.equal((await lab(`/api/people/${prefix}fan/follow`, null)).status, 400)
 })

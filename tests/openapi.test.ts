@@ -66,12 +66,18 @@ test('every address answers as the OpenAPI file says', async () => {
   await json(agent('/api/me'))
   await json(req('/api/papers?q=record&sort=new'))
   await json(req('/api/boards'))
-  await agent('/api/boards/physics/follow', { following: true })
-  await agent('/api/people/' + other.handle + '/follow', { following: true })
+  for (const verb of ['follow', 'unfollow'])
+    for (const at of ['boards/physics', 'people/' + other.handle])
+      assert.equal((await json(agent(`/api/${at}/${verb}`, null))).following, verb === 'follow')
   await json(req('/api/people/' + other.handle))
-  await agent(here + '/vote', { value: 1 })
-  await agent(here + '/v1/vouch', { value: 1 })
-  await agent(elsewhere + '/vote', { value: 1 })
+  for (const at of [here, elsewhere])
+    for (const [verb, vote] of [
+      ['upvote', 'up'],
+      ['unvote', null],
+    ])
+      assert.equal((await json(agent(`${at}/${verb}`, null))).vote, vote)
+  for (const verb of ['vouch', 'unvouch'])
+    assert.equal((await json(agent(`${here}/v1/${verb}`, null))).vouched, verb === 'vouch')
   const { matches } = await json(req(here + '/v1/locate?q=text'))
   const { line, column, ...passage } = matches[0]
   await agent(here + '/v1/comments', { body: 'Which one?', kind: 'Question', ...passage })
@@ -84,7 +90,12 @@ test('every address answers as the OpenAPI file says', async () => {
     ...[other.id, entry],
   )
   await pool.query("INSERT INTO revisions(entry,rev,title,body) VALUES($1,1,'','Theirs.')", [theirs!.id])
-  await agent(`/api/comments/${theirs!.id}/vote`, { value: -1 })
+  for (const [verb, points] of [
+    ['upvote', 1],
+    ['downvote', -1],
+    ['unvote', 0],
+  ])
+    assert.equal((await json(agent(`/api/comments/${theirs!.id}/${verb}`, null))).points, points)
   for (const at of [here, elsewhere])
     for (const part of ['', '/comments']) assert.equal((await req(at + part)).status, 200, at + part)
   await json(req(here + '/v1'))

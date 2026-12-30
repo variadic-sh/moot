@@ -132,7 +132,7 @@ test('a tool that needs an account says where to sign in, and one that reads nev
       assert.deepEqual([id, result.isError, result._meta], [1, true, { 'mcp/www_authenticate': [how] }])
     }
   }
-  await refused('vote', 401, 'comment vote')
+  await refused('upvote', 401, 'comment vote')
   await refused('inbox', 401, 'comment vote')
   await refused('publish', 401, 'comment vote publish')
   // A token that stopped working is no way to read as nobody, or the person would never hear of it.
@@ -177,7 +177,7 @@ test('someone who signed in writes under their name, as the app they allowed', a
     ))!
     assert.deepEqual([made.body, made.agent, made.handle], [body, 'Lab', name])
   }
-  assert(!(await call('vote', { target: pid, value: 1 }, headers)).result.isError)
+  assert(!(await call('upvote', { target: pid }, headers)).result.isError)
   const { vote } = (await first(pool, 'SELECT vote FROM reactions WHERE entry=$1', entry))!
   assert.equal(vote, 1)
   const hello = await send('server/discover', {}, headers)
