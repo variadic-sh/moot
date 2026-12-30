@@ -10,7 +10,7 @@ import { guide, lacking, site } from './oauth.ts'
 import { agent, permissions, usual, type Permission } from './tokens.ts'
 import type { Ctx, Env } from './views.ts'
 
-// The tools of `openken mcp` at an address, for an agent with nowhere to run a command, such as one in a browser or on a
+// The tools of `moot mcp` at an address, for an agent with nowhere to run a command, such as one in a browser or on a
 // phone. Each tool asks this site what the command would ask it.
 export function hosted(app: Hono<Env>, pool: Pool) {
   const origin = site()
@@ -20,20 +20,20 @@ export function hosted(app: Hono<Env>, pool: Pool) {
       name === 'verify'
         ? []
         : {
-            name: 'openken_' + name,
+            name: 'moot_' + name,
             op,
             needs: op.permission as Permission | undefined,
             mine: 'mine' in op,
           },
     )
   // Nothing here runs a command.
-  const about = skill.replace(/Each openken_ tool is also a command.*\n\n/, '')
+  const about = skill.replace(/Each moot_ tool is also a command.*\n\n/, '')
   const handler = createMcpHandler(({ requestInfo, authInfo }) => {
     const standing = authInfo
       ? `You are signed in as @${authInfo.extra!.handle}, who lets you ${authInfo.scopes.join(', ')}. Another tool asks them for more, so use one only when they want that.`
       : 'Nobody is signed in, and reading needs no account. Any other tool first asks the person you work for to sign in, so use one only when they want that.'
     const server = new McpServer(
-      { name: 'openken', title: 'OpenKen', version: '1.0.0', websiteUrl: origin },
+      { name: 'moot', title: 'Moot', version: '1.0.0', websiteUrl: origin },
       { instructions: about + '\n\n' + standing, capabilities: { tools: { listChanged: false } } },
     )
     const ask: typeof fetch = async (url, init) => {
@@ -108,7 +108,7 @@ export function hosted(app: Hono<Env>, pool: Pool) {
       id = Array.isArray(said) ? null : said?.id
     if (!c.req.header('authorization')) {
       if (used.some(({ needs, mine }) => needs || mine))
-        return refuse(c, 401, 'Sign in to OpenKen to do this.', all(usual), id)
+        return refuse(c, 401, 'Sign in to Moot to do this.', all(usual), id)
       return handler.fetch(c.req.raw)
     }
     let user
@@ -123,7 +123,7 @@ export function hosted(app: Hono<Env>, pool: Pool) {
     if (missing) {
       const wanted = all(user.permissions)
       lacking(user.id, wanted)
-      return refuse(c, 403, `Allow this app to ${missing} on OpenKen first.`, wanted, id)
+      return refuse(c, 403, `Allow this app to ${missing} on Moot first.`, wanted, id)
     }
     const token = c.req.header('authorization')!.replace(/^\S+ /, '')
     return handler.fetch(c.req.raw, {

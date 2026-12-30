@@ -1,4 +1,4 @@
-// Holds OpenKen's files in R2 and sends its mail. The server signs every request with a key
+// Holds Moot's files in R2 and sends its mail. The server signs every request with a key
 // the two share, so no Cloudflare token leaves Cloudflare. A file is stored under its own fingerprint
 // and never replaced. Deleting one puts it in the trash, which nobody can reach or empty from here, for 30 days.
 // A copy of the database cannot be deleted at all.
@@ -127,7 +127,7 @@ export default {
       const sender = from === 'notifications' ? from : 'sign-in'
       const { messageId } = await env.MAIL.send({
         ...mail,
-        from: { email: `${sender}@${new URL(env.SITE).host}`, name: 'OpenKen' },
+        from: { email: `${sender}@${new URL(env.SITE).host}`, name: 'Moot' },
       })
       return Response.json({ id: messageId })
     }

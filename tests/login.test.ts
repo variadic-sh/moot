@@ -5,7 +5,7 @@ import { dir, form, json, page, pool, prefix, req, signup } from './help.ts'
 after(() => pool.end())
 
 // Every run is a visitor of its own, so that none is refused for what an earlier one did.
-const start = () => json(req('/api/login', { name: 'openken on a laptop' }, { 'x-real-ip': prefix }))
+const start = () => json(req('/api/login', { name: 'moot on a laptop' }, { 'x-real-ip': prefix }))
 const poll = (device: string) => req('/api/login/token', { device })
 
 test('the command gets a token once someone signed in allows its code, and only once', async () => {
@@ -15,7 +15,7 @@ test('the command gets a token once someone signed in allows its code, and only 
   assert.equal((await poll(device)).status, 202)
   assert.equal(dir(await req(url)), '/signin?next=' + encodeURIComponent(url))
   const asked = await page(http(url))
-  assert(asked.includes('>' + code + '<') && asked.includes('value="openken on a laptop"'))
+  assert(asked.includes('>' + code + '<') && asked.includes('value="moot on a laptop"'))
   const answer = { code, name: 'Laptop', permissions: ['comment', 'draft'], days: '90', answer: 'allow' }
   assert.equal((await http('/login', form({ ...answer, permissions: [] }))).status, 400)
   assert.match(await page(http('/login', form(answer))), /You’re signed in/)

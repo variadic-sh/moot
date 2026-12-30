@@ -4,7 +4,7 @@ import type { Member } from './entries.ts'
 import { check, clean, first, hash, nonce, required, tx, type DB } from './db.ts'
 import { chosen, issue } from './tokens.ts'
 
-// How the openken command signs in. It asks for a pair of codes, shows the short one, and waits with the long one while
+// How the moot command signs in. It asks for a pair of codes, shows the short one, and waits with the long one while
 // someone signed in on the site checks the short one and says what the command may do. The token is made when the command
 // collects it, so it is never stored.
 const lasts = 600
@@ -22,7 +22,7 @@ export async function start(db: DB, name: unknown) {
     code = Array.from({ length: 8 }, () => letters[randomInt(letters.length)]).join('')
   await db.query(
     'INSERT INTO logins(device,code,name,expires) VALUES($1,$2,$3,now()+make_interval(secs=>$4))',
-    [hash(device), code, clean(name || 'openken', 70), lasts],
+    [hash(device), code, clean(name || 'moot', 70), lasts],
   )
   return {
     device,
@@ -45,13 +45,13 @@ export async function answer(
 ) {
   const { name, permissions, days } = input.allow
     ? chosen(input)
-    : { name: 'openken', permissions: null, days: null }
+    : { name: 'moot', permissions: null, days: null }
   const { rowCount } = await db.query(
     `UPDATE logins SET account=$2,denied=NOT $3,name=$4,permissions=$5,days=$6
  WHERE code=$1 AND account IS NULL AND NOT denied AND expires>now()`,
     [tidy(input.code), user.id, input.allow, name, permissions, days],
   )
-  check(rowCount, 'That code has expired. Run openken login again.', 404)
+  check(rowCount, 'That code has expired. Run moot login again.', 404)
 }
 export function collect(pool: Pool, device: unknown) {
   return tx(pool, async (db) => {
@@ -60,7 +60,7 @@ export function collect(pool: Pool, device: unknown) {
       'SELECT * FROM logins WHERE device=$1 AND expires>now() FOR UPDATE',
       hash(clean(device, 100)),
     )
-    check(row, 'The code expired before it was approved. Run openken login again.', 404)
+    check(row, 'The code expired before it was approved. Run moot login again.', 404)
     if (!row.account) return null
     await db.query('DELETE FROM logins WHERE device=$1', [row.device])
     if (row.denied) return { denied: true as const }

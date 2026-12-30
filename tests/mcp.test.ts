@@ -43,7 +43,7 @@ async function send(
   return { res, ...(JSON.parse(said || '{}') as Answer) }
 }
 const call = (name: string, args: object = {}, headers: Record<string, string> = {}, now = true) =>
-  send('tools/call', { name: 'openken_' + name, arguments: args }, headers, now)
+  send('tools/call', { name: 'moot_' + name, arguments: args }, headers, now)
 
 test('programs from before and after July 2026 get the same tools, and know which of them only read', async () => {
   const hello = await send(
@@ -52,13 +52,13 @@ test('programs from before and after July 2026 get the same tools, and know whic
     {},
     false,
   )
-  assert.equal(hello.result.serverInfo.name, 'openken')
+  assert.equal(hello.result.serverInfo.name, 'moot')
   assert.equal(hello.res.headers.get('mcp-session-id'), null)
   const found = await send('server/discover')
   assert(found.result.supportedVersions.includes(modern))
   assert.equal(found.result.instructions, hello.result.instructions)
   // Nothing on the other side can run a command, and some programs cut the text off here.
-  assert(!/npx|openken login/.test(hello.result.instructions))
+  assert(!/npx|moot login/.test(hello.result.instructions))
   assert(hello.result.instructions.length < 2048)
 
   const [before, after] = [await send('tools/list', {}, {}, false), await send('tools/list')]
@@ -79,14 +79,14 @@ test('programs from before and after July 2026 get the same tools, and know whic
     listed.map((t) => t.name).sort(),
     Object.keys(shared)
       .filter((k) => k !== 'verify')
-      .map((k) => 'openken_' + k)
+      .map((k) => 'moot_' + k)
       .sort(),
   )
   for (const tool of listed) {
-    const { permission, mine } = shared[tool.name.slice(8)]
+    const { permission, mine } = shared[tool.name.replace('moot_', '')]
     assert.equal(tool.annotations.readOnlyHint, !permission, tool.name)
     assert.equal(tool.inputSchema.type, 'object')
-    assert(tool.title && !/openken/i.test(tool.title), tool.name)
+    assert(tool.title && !/moot/i.test(tool.title), tool.name)
     // ChatGPT asks for what all of these name, so naming drafts or publishing here would ask everyone for them.
     assert.deepEqual(tool._meta.securitySchemes, [
       permission || mine ? { type: 'oauth2', scopes: ['comment', 'vote'] } : { type: 'noauth' },
@@ -136,7 +136,7 @@ test('a tool that needs an account says where to sign in, and one that reads nev
   await refused('inbox', 401, 'comment vote')
   await refused('publish', 401, 'comment vote publish')
   // A token that stopped working is no way to read as nobody, or the person would never hear of it.
-  for (const token of ['openken_' + 'a'.repeat(42), 'nonsense'])
+  for (const token of ['moot_' + 'a'.repeat(42), 'nonsense'])
     await refused('papers', 401, 'comment vote', { authorization: 'Bearer ' + token })
 
   const http = await signup(prefix + 'held'),
@@ -154,7 +154,7 @@ test('a tool that needs an account says where to sign in, and one that reads nev
     body: JSON.stringify(
       ['papers', 'comment'].map((name, id) => ({
         ...{ jsonrpc: '2.0', id, method: 'tools/call' },
-        params: { name: 'openken_' + name, arguments: {} },
+        params: { name: 'moot_' + name, arguments: {} },
       })),
     ),
   })

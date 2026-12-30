@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block title %}{{'Edit draft' if m else 'New paper'}} / OpenKen{% endblock %}
+{% extends "base.html" %}{% block title %}{{'Edit draft' if m else 'New paper'}} / Moot{% endblock %}
 {% block main %}
 <div class="page"><h1>{{('Edition '~m.version if m.version>1 else 'Edit draft') if m else 'New paper'}}</h1>
 <form method="post" class="stack" enctype="multipart/form-data">
@@ -23,7 +23,7 @@
 <label>License<select name="license">{% set mine=m.license if m else 'CC BY 4.0' %}{% for name,what in [['CC BY 4.0','anyone can reuse it with credit'],['CC BY-SA 4.0','the same, if they share alike'],['CC0','no conditions'],['All rights reserved','people can read it here, nothing more']] %}<option value="{{name}}"{% if name==mine %} selected{% endif %}>{{name}}: {{what}}</option>{% endfor %}{% if mine not in ['CC BY 4.0','CC BY-SA 4.0','CC0','All rights reserved'] %}<option selected>{{mine}}</option>{% endif %}</select></label>
 <label>References <small>Optional, one per line</small>
 <textarea name="refs" rows="3">{{refs}}</textarea>
-<small class="caption">Links, DOIs, arXiv IDs, and OpenKen papers become links.</small></label>
+<small class="caption">Links, DOIs, arXiv IDs, and Moot papers become links.</small></label>
 {% if row and row.share %}<p class="caption">Saving turns off the link you shared.</p>{% endif %}
 <div class="row"><button>Save and preview</button><a href="/workspace">Cancel</a></div></form>
 </div>{% endblock %}

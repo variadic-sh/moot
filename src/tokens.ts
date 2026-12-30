@@ -33,7 +33,7 @@ const check6 = (body: string) => {
   return out
 }
 // The prefix and checksum let a scanner tell a leaked token from any other string.
-const written = /^openken_([0-9A-Za-z]{36})([0-9A-Za-z]{6})$/
+const written = /^(?:moot|openken)_([0-9A-Za-z]{36})([0-9A-Za-z]{6})$/
 type Choice = { name: unknown; permissions: unknown[]; days: unknown }
 export function chosen(input: Choice) {
   const permitted = Object.keys(permissions).filter((p) => input.permissions.includes(p))
@@ -54,7 +54,7 @@ export async function issue(db: DB, account: number, input: Choice) {
   const { name, permissions: wanted, days } = chosen(input)
   await spare(db, account)
   const body = Array.from({ length: 36 }, () => letters[randomInt(62)]).join('')
-  const token = 'openken_' + body + check6(body)
+  const token = 'moot_' + body + check6(body)
   await db.query(
     `INSERT INTO tokens(account,name,hash,tail,version,permissions,expires)
  VALUES($1,$2,$3,$4,$5,$6,CASE WHEN $7>0 THEN now()+make_interval(days=>$7) END)`,
@@ -97,7 +97,7 @@ export async function agent(c: Ctx, db: Pool, needs?: Permission) {
   const allowed = current(row.permissions, row.version)
   check(
     !needs || allowed.includes(needs),
-    `This token does not have the "${needs}" permission. Run openken login again, or make a token at ${page()}.`,
+    `This token does not have the "${needs}" permission. Run moot login again, or make a token at ${page()}.`,
     403,
   )
   if (needs) welcome(row.until)

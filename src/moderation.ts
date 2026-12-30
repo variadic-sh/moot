@@ -88,7 +88,7 @@ export async function remove(
         to: to.email,
         subject: `A moderator removed your ${what}`,
         about:
-          `A moderator removed a ${what} of yours from OpenKen. Reason: ${reasons[reason].toLowerCase()}.${note && ' ' + note}` +
+          `A moderator removed a ${what} of yours from Moot. Reason: ${reasons[reason].toLowerCase()}.${note && ' ' + note}` +
           (strike === 'none' ? '' : ' You can appeal within 30 days.'),
         label: 'See the details',
         link: site() + '/settings#strikes',

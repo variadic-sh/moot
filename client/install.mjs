@@ -4,18 +4,18 @@ import { readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import metadata from './package.json' with { type: 'json' }
 
-const releases = 'https://github.com/variadic-sh/openken/releases'
-const cellar = /\/Cellar\/openken\/[^/]+(?=\/bin\/openken$)/
+const releases = 'https://github.com/variadic-sh/moot/releases'
+const cellar = /\/Cellar\/moot\/[^/]+(?=\/bin\/moot$)/
 
 // How this copy was installed decides what an agent's configuration names and how it updates.
-// scripts/client.ts sets OPENKEN_PROGRAM in the standalone programs, which run from wherever nub unpacks them.
+// scripts/client.ts sets MOOT_PROGRAM in the standalone programs, which run from wherever nub unpacks them.
 export function installed(
   script,
   program = process.execPath,
-  compiled = typeof OPENKEN_PROGRAM !== 'undefined',
+  compiled = typeof MOOT_PROGRAM !== 'undefined',
 ) {
   if (compiled) return cellar.test(program) ? 'homebrew' : 'program'
-  return /[\\/]node_modules[\\/]@openken[\\/]cli[\\/][^\\/]+$/.test(script) ? 'npm' : 'checkout'
+  return /[\\/]node_modules[\\/]@mootphd[\\/]cli[\\/][^\\/]+$/.test(script) ? 'npm' : 'checkout'
 }
 
 // Every path here outlives an upgrade: never Homebrew's versioned folder, never one Node's own.
@@ -58,13 +58,13 @@ export async function update({
   version,
   program = process.execPath,
   target = platform(),
-  base = process.env.OPENKEN_DOWNLOAD_URL?.replace(/\/$/, ''),
+  base = process.env.MOOT_DOWNLOAD_URL?.replace(/\/$/, ''),
 }) {
   const latest = (await fetched((base ?? releases + '/latest/download') + '/VERSION')).toString().trim()
   if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(latest)) throw Error('Unexpected release version.')
   if (latest === version) return { version, updated: false }
   const from = base ?? releases + '/download/v' + latest
-  const asset = 'openken-' + target + '.tar.gz'
+  const asset = 'moot-' + target + '.tar.gz'
   const [sums, archive] = await Promise.all(['SHA256SUMS', asset].map((f) => fetched(from + '/' + f)))
   const line = sums
     .toString()
@@ -74,7 +74,7 @@ export async function update({
     throw Error(asset + ' does not match its checksum. Nothing was changed.')
   const windows = target.startsWith('win32')
   const next = program + (windows ? '.new.exe' : '.new')
-  await writeFile(next, member(gunzipSync(archive), windows ? 'openken.exe' : 'openken'), {
+  await writeFile(next, member(gunzipSync(archive), windows ? 'moot.exe' : 'moot'), {
     mode: 0o755,
   })
   try {

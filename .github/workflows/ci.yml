@@ -65,14 +65,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build -t openken .
+      - run: docker build -t moot .
       - name: Start it the way production does
         run: |
           docker network create site
           docker run -d --name db --network site -e POSTGRES_PASSWORD=test postgres:19-alpine
           for i in $(seq 60); do docker exec db pg_isready -h 127.0.0.1 -U postgres > /dev/null && break; sleep 1; done
           site="--network site -e DATABASE_URL=postgresql://postgres:test@db/postgres -e BETTER_AUTH_URL -e BETTER_AUTH_SECRET"
-          docker run --rm $site openken npm run migrate
-          docker run -d --name web $site -e HOST=0.0.0.0 -e PORT=7342 -p 7342:7342 openken
+          docker run --rm $site moot npm run migrate
+          docker run -d --name web $site -e HOST=0.0.0.0 -e PORT=7342 -p 7342:7342 moot
           curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:7342/healthz
           curl -fsS -o /dev/null http://127.0.0.1:7342/papers || { docker logs web; exit 1; }

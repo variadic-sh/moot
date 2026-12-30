@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "ui.html" import icon,invitation with context %}
-{% block title %}Inbox / OpenKen{% endblock %}
+{% block title %}Inbox / Moot{% endblock %}
 {% block main %}<section class="page"><h1>Inbox</h1>
 <div class="letters">
 {% for n in items %}{% set where='/settings#strikes' if n.kind=='removal' and n.data.reason else address({id:n.entry,root:n.root,paper:n.paper}) %}

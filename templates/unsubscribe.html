@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block title %}{{'Emails stopped' if stopped else ('Emails are back on' if again else 'Stop these emails')}} / OpenKen{% endblock %}
+{% extends "base.html" %}{% block title %}{{'Emails stopped' if stopped else ('Emails are back on' if again else 'Stop these emails')}} / Moot{% endblock %}
 {% block main %}<section class="narrow">{% if stopped %}<h1>Emails stopped</h1>
 <p>@{{handle}} gets no more emails about replies, reviews, and invitations. They still show up in the inbox.</p>
 <form class="stack" method="post"><button class="quiet" name="emails" value="1">Turn them back on</button></form>

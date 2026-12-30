@@ -5,8 +5,8 @@
 {% set whence=sources[request.args.from] if not board and not person %}
 {% set beyond=url('/papers',{q:query,everywhere:1}) %}
 {% set title=(person.name or '@'~person.handle) if person else (board.name if board else (whence.name if whence else 'Papers')) %}
-{% block title %}{{'OpenKen / '~copy.tagline if front else title~' / OpenKen'}}{% endblock %}
-{% block meta %}{% if not front %}<meta name="description" content="{{'What '~title~' published and said on OpenKen' if person else (board.name~' papers and what people say about them, on OpenKen' if board else copy.tagline)}}">{% else %}{{super()}}{% endif %}{% if not person %}<link rel="alternate" type="application/atom+xml" title="{{title}}" href="{{home if board else '/papers'}}.atom">{% endif %}{% endblock %}
+{% block title %}{{'Moot / '~copy.tagline if front else title~' / Moot'}}{% endblock %}
+{% block meta %}{% if not front %}<meta name="description" content="{{'What '~title~' published and said on Moot' if person else (board.name~' papers and what people say about them, on Moot' if board else copy.tagline)}}">{% else %}{{super()}}{% endif %}{% if not person %}<link rel="alternate" type="application/atom+xml" title="{{title}}" href="{{home if board else '/papers'}}.atom">{% endif %}{% endblock %}
 {% block head %}{% if front %}<link rel="stylesheet" href="{{asset('front.css')}}">{% endif %}{% endblock %}
 {% block main %}
 {% if front %}<section class="hero-band">

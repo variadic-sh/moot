@@ -78,7 +78,7 @@ test('S3 bucket adapter signs requests, stores blobs outside Postgres, and falls
     const legacyInfo = await store(pool, 'legacy.txt', legacyBytes, 'extra')
 
     // Enable the mock S3 bucket and store a new blob.
-    process.env.BUCKET_NAME = 'openken-blobs-test'
+    process.env.BUCKET_NAME = 'moot-blobs-test'
     process.env.BUCKET_ENDPOINT = `http://127.0.0.1:${port}`
     process.env.BUCKET_REGION = 'auto'
     process.env.BUCKET_URL_STYLE = 'path'
@@ -90,7 +90,7 @@ test('S3 bucket adapter signs requests, stores blobs outside Postgres, and falls
     const s3Info = await store(pool, 'paper.md', s3Bytes, 'source')
 
     // Stored in S3 bucket, NOT in Postgres blobs table.
-    assert.equal(objects.has(`/openken-blobs-test/blobs/${s3Info.sha256}`), true)
+    assert.equal(objects.has(`/moot-blobs-test/blobs/${s3Info.sha256}`), true)
     const pgRow = await first(pool, 'SELECT 1 FROM blobs WHERE hash=$1', s3Info.sha256)
     assert.equal(pgRow, undefined)
 
@@ -129,7 +129,7 @@ test('the edge keeps files, hands them to readers itself, and takes only what th
   let puts = 0
   const env = {
     KEY: 'shared-key',
-    SITE: 'https://openken.org',
+    SITE: 'https://moot.phd',
     MAIL: { send: async (m: Record<string, unknown>) => ({ messageId: String(mail.push(m)) }) },
     FILES: {
       head: async (key: string) => (files.has(key) ? { size: files.get(key)!.length } : null),
@@ -282,7 +282,7 @@ test('the edge keeps files, hands them to readers itself, and takes only what th
     assert.equal((await post(message)).status, 200)
     assert.equal((await post(message.replace('reader', 'other'))).status, 403)
     assert.deepEqual(mail, [
-      { ...JSON.parse(message), from: { email: 'sign-in@openken.org', name: 'OpenKen' } },
+      { ...JSON.parse(message), from: { email: 'sign-in@moot.phd', name: 'Moot' } },
     ])
   } finally {
     delete process.env.EDGE_URL

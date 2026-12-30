@@ -1,4 +1,4 @@
-# Releases the openken command: builds and installs it everywhere, puts it in npm's approval queue,
+# Releases the moot command: builds and installs it everywhere, puts it in npm's approval queue,
 # waits for a maintainer to approve it there, and then publishes the programs on GitHub.
 #
 #   gh workflow run release.yml -f notes="What changed"
@@ -76,12 +76,12 @@ jobs:
       - name: Say how to approve it
         id: out
         run: |
-          if curl -fsS -o /dev/null "https://registry.npmjs.org/@openken/cli/$VERSION" 2> /dev/null; then
+          if curl -fsS -o /dev/null "https://registry.npmjs.org/@mootphd/cli/$VERSION" 2> /dev/null; then
             echo "out=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           {
-            echo "## openken $VERSION is waiting for approval"
+            echo "## moot $VERSION is waiting for approval"
             echo
             echo "Approve it under Staged Packages on npmjs.com, then approve the release-approval deployment of this run."
           } >> "$GITHUB_STEP_SUMMARY"
@@ -112,10 +112,10 @@ jobs:
       - name: Wait for npm to serve it
         run: |
           for i in $(seq 330); do
-            curl -fsS -o /dev/null "https://registry.npmjs.org/@openken/cli/$VERSION" 2> /dev/null && exit 0
+            curl -fsS -o /dev/null "https://registry.npmjs.org/@mootphd/cli/$VERSION" 2> /dev/null && exit 0
             sleep 60
           done
-          echo "::error::npm still does not serve openken $VERSION. Approve it there, then run this job again."
+          echo "::error::npm still does not serve moot $VERSION. Approve it there, then run this job again."
           exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -127,23 +127,23 @@ jobs:
       - name: Check that npm has what was built here
         run: |
           mkdir from-npm && cd from-npm
-          npm pack --silent "@openken/cli@$VERSION" > /dev/null
-          tar -xzf "openken-cli-$VERSION.tgz"
+          npm pack --silent "@mootphd/cli@$VERSION" > /dev/null
+          tar -xzf "mootphd-cli-$VERSION.tgz"
           diff -r package ../built/npm
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             built/release/*.tar.gz
             built/release/SHA256SUMS
-            built/release/openken.rb
+            built/release/moot.rb
       - name: Publish the programs
         env:
           NOTES: ${{ inputs.notes }}
         run: |
           gh release view "v$VERSION" > /dev/null 2>&1 && exit 0
-          gh release create "v$VERSION" built/release/* --target "$GITHUB_SHA" --title "openken $VERSION" --notes "$NOTES"
+          gh release create "v$VERSION" built/release/* --target "$GITHUB_SHA" --title "moot $VERSION" --notes "$NOTES"
       - name: Install it the way a person would
         run: |
-          npx --yes "@openken/cli@$VERSION" --version
-          curl -fsSL https://openken.org/install.sh | sh
-          sh .github/scripts/smoke.sh "$HOME/.local/bin/openken" "$VERSION"
+          npx --yes "@mootphd/cli@$VERSION" --version
+          curl -fsSL https://moot.phd/install.sh | sh
+          sh .github/scripts/smoke.sh "$HOME/.local/bin/moot" "$VERSION"

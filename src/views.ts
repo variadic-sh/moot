@@ -38,7 +38,7 @@ const marks = new Map(
 export const asset = (name: string) => `/static/${name}?v=${marks.get(name)}`
 export const kept = (name: string, mark?: string) => mark !== undefined && mark === marks.get(name)
 const copy = JSON.parse(readFileSync(new URL('copy.json', base), 'utf8'))
-export const skill = readFileSync(new URL('skills/openken/SKILL.md', base), 'utf8')
+export const skill = readFileSync(new URL('skills/moot/SKILL.md', base), 'utf8')
 const engine = new nunjucks.Environment(
   new nunjucks.FileSystemLoader(fileURLToPath(new URL('templates', base))),
   { autoescape: true },

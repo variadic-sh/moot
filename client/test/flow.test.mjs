@@ -19,25 +19,25 @@ import { connect, verify } from '../archive.mjs'
 import skill from '../skill.mjs'
 import { unzipSync, zipSync } from 'fflate'
 
-const bin = fileURLToPath(new URL('../openken.mjs', import.meta.url))
+const bin = fileURLToPath(new URL('../moot.mjs', import.meta.url))
 const exec = promisify(execFile)
 
 test('origins are explicit for account operations, never tool arguments', async () => {
-  assert.throws(() => connect({ OPENKEN_URL: 'http://example.com' }))
-  assert.throws(() => connect({ OPENKEN_URL: 'https://example.com/api' }))
+  assert.throws(() => connect({ MOOT_URL: 'http://example.com' }))
+  assert.throws(() => connect({ MOOT_URL: 'https://example.com/api' }))
   await assert.rejects(
-    connect({ OPENKEN_CONFIG_DIR: tmpdir() + '/openken-none' }).request('/api/me', {
+    connect({ MOOT_CONFIG_DIR: tmpdir() + '/moot-none' }).request('/api/me', {
       privateRead: true,
     }),
-    /Run openken login first/,
+    /Run moot login first/,
   )
 })
 
 test('the skill says what the MCP server tells an agent, and fits where a client cuts it off', async () => {
   const [, front, body] = (
-    await readFile(new URL('../../skills/openken/SKILL.md', import.meta.url), 'utf8')
+    await readFile(new URL('../../skills/moot/SKILL.md', import.meta.url), 'utf8')
   ).split(/^---$/m)
-  assert.match(front, /^\nname: openken\ndescription: .{50,1000}\n$/)
+  assert.match(front, /^\nname: moot\ndescription: .{50,1000}\n$/)
   assert.equal(body.trim(), skill)
   assert(skill.length < 1700)
 })
@@ -59,7 +59,7 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   )
   await once(http, 'listening')
   const origin = 'http://127.0.0.1:' + http.address().port
-  const dir = await mkdtemp(join(tmpdir(), 'openken-'))
+  const dir = await mkdtemp(join(tmpdir(), 'moot-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const ask = (path, body, headers = {}) => {
     const form = new FormData()
@@ -86,7 +86,7 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
     await page('/settings', { name: 'A. Example' })
     const issue = async (...permissions) => {
       const made = await page('/tokens', { name: 'Lab', permissions, days: '30' })
-      return /openken_[0-9A-Za-z]{42}/.exec(await made.text())[0]
+      return /moot_[0-9A-Za-z]{42}/.exec(await made.text())[0]
     }
     const member = await required(pool, 'SELECT * FROM members WHERE handle=$1', handle)
     return { member, page, issue, token: await issue(...permissions) }
@@ -94,16 +94,16 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   const author = await account('draft', 'publish')
   const reader = await account('comment', 'vote')
   const env = (token) => ({
-    OPENKEN_URL: origin,
-    OPENKEN_CONFIG_DIR: join(dir, 'none'),
-    ...(token ? { OPENKEN_TOKEN: token } : {}),
+    MOOT_URL: origin,
+    MOOT_CONFIG_DIR: join(dir, 'none'),
+    ...(token ? { MOOT_TOKEN: token } : {}),
   })
   async function cli(token, ...args) {
     const { stdout } = await exec(process.execPath, [bin, ...args, '--json'], { env: env(token) })
     return JSON.parse(stdout)
   }
   async function start(token, vars = env(token)) {
-    const client = new Client({ name: 'openken-test', version: '1.0.0' })
+    const client = new Client({ name: 'moot-test', version: '1.0.0' })
     await client.connect(
       new StdioClientTransport({
         command: process.execPath,
@@ -113,8 +113,8 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
     )
     t.after(() => client.close())
     const { tools } = await client.listTools()
-    const names = tools.map((t) => t.name.slice('openken_'.length))
-    const run = (name, args) => client.callTool({ name: 'openken_' + name, arguments: args })
+    const names = tools.map((t) => t.name.slice('moot_'.length))
+    const run = (name, args) => client.callTool({ name: 'moot_' + name, arguments: args })
     const call = async (name, args) => {
       const res = await run(name, args)
       if (res.isError) assert.fail(res.content[0].text)
@@ -123,10 +123,10 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
     return { names, run, call, about: client.getInstructions() }
   }
   const { mcpServers } = await cli(author.token, 'config')
-  assert.deepEqual(mcpServers.openken, {
+  assert.deepEqual(mcpServers.moot, {
     command: 'node',
     args: [bin, 'mcp'],
-    env: { OPENKEN_URL: origin },
+    env: { MOOT_URL: origin },
   })
   const guest = await start()
   const writer = await start(author.token)
@@ -214,7 +214,7 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
     /commented|answered you/,
   )
   // Signing in saves a token of its own, which an agent started here uses too.
-  const home = { PATH: process.env.PATH, OPENKEN_URL: origin, OPENKEN_CONFIG_DIR: join(dir, 'config') }
+  const home = { PATH: process.env.PATH, MOOT_URL: origin, MOOT_CONFIG_DIR: join(dir, 'config') }
   const signing = promisify(execFile)(process.execPath, [bin, 'login'], { env: home })
   const { code } = await new Promise((done) =>
     signing.child.stderr.on('data', (text) => {
@@ -233,25 +233,25 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
     (await signing).stdout,
     new RegExp('Signed in as @' + author.member.handle + '. Allowed: comment.'),
   )
-  const kept = join(home.OPENKEN_CONFIG_DIR, 'credentials.json')
+  const kept = join(home.MOOT_CONFIG_DIR, 'credentials.json')
   if (process.platform !== 'win32') assert.equal((await stat(kept)).mode & 0o777, 0o600)
   const mine = await start(null, home)
   assert.deepEqual(added(mine), ['inbox', 'comment', 'edit'])
   const run = async (...args) => (await exec(process.execPath, [bin, ...args], { env: home })).stdout
   await assert.rejects(
     run('vote', paper, '1'),
-    /"vote" permission. Run openken login again.*http\S+\/settings#tokens/,
+    /"vote" permission. Run moot login again.*http\S+\/settings#tokens/,
   )
   assert.match(await run('me'), /^@.+\nToken {4}Laptop\nCan {6}comment\nExpires {2}20\d\d-/)
   // An agent whose sign-in was revoked still starts, reads, and says what to do about it.
   await pool.query(`UPDATE tokens SET revoked=now() WHERE name='Laptop'`)
   const cut = await start(null, home)
   assert.deepEqual(added(cut), [])
-  assert.match(cut.about, /you can only read[^]*was revoked[^]*openken login/)
-  await assert.rejects(run('me'), /was revoked. Run openken login again/)
+  assert.match(cut.about, /you can only read[^]*was revoked[^]*moot login/)
+  await assert.rejects(run('me'), /was revoked. Run moot login again/)
   assert.match(await run('logout'), /Signed out @/)
   await assert.rejects(stat(kept), /ENOENT/)
-  await assert.rejects(run('me'), /Run openken login first/)
+  await assert.rejects(run('me'), /Run moot login first/)
   assert.equal((await mine.run('comment', { edition, body: 'After signing out' })).isError, true)
 
   const zip = join(dir, 'edition.zip')
@@ -284,7 +284,7 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   assert.equal(await plain('citations', edition), 'Cites 0\n\nCited by 0')
   assert.match(await plain('vote', '--help'), /<target> <1\|0\|-1>/)
   assert.match(await plain('follow', '--help'), /<target> <on\|off>/)
-  assert.match(await plain('update', '--help'), /^Install the newest version.\nopenken update$/)
+  assert.match(await plain('update', '--help'), /^Install the newest version.\nmoot update$/)
   assert((await cli(null, 'boards')).boards.some((b) => b.slug === 'physics' && b.papers > 0))
   assert((await guest.call('events', { board: 'physics' })).after > 0)
   assert.deepEqual((await cli(reader.token, 'me')).permissions, ['comment', 'vote'])

@@ -12,7 +12,7 @@ import { promisify } from 'node:util'
 import { gzipSync } from 'node:zlib'
 import { installed, launch, update } from '../install.mjs'
 
-const bin = fileURLToPath(new URL('../openken.mjs', import.meta.url))
+const bin = fileURLToPath(new URL('../moot.mjs', import.meta.url))
 
 test('an agent is pointed at a command that outlives an upgrade', () => {
   const node = '/opt/homebrew/Cellar/node/26.13.1/bin/node'
@@ -20,18 +20,15 @@ test('an agent is pointed at a command that outlives an upgrade', () => {
     const { command, args } = launch(installed(script, program, compiled), script, program, platform)
     return [command, ...args].join(' ')
   }
-  const cache = '/Users/me/.npm/_npx/1f/node_modules/@openken/cli/openken.mjs'
-  assert.equal(setup(cache, node, false), 'npx -y @openken/cli mcp')
+  const cache = '/Users/me/.npm/_npx/1f/node_modules/@mootphd/cli/moot.mjs'
+  assert.equal(setup(cache, node, false), 'npx -y @mootphd/cli mcp')
   assert.equal(
-    setup('C:\\npm\\node_modules\\@openken\\cli\\openken.mjs', 'C:\\node.exe', false, 'win32'),
-    'cmd /c npx -y @openken/cli mcp',
+    setup('C:\\npm\\node_modules\\@mootphd\\cli\\moot.mjs', 'C:\\node.exe', false, 'win32'),
+    'cmd /c npx -y @mootphd/cli mcp',
   )
-  assert.equal(setup('/src/client/openken.mjs', node, false), 'node /src/client/openken.mjs mcp')
-  assert.equal(
-    setup('', '/opt/homebrew/Cellar/openken/0.1.0/bin/openken', true),
-    '/opt/homebrew/bin/openken mcp',
-  )
-  assert.equal(setup('', '/Users/me/.local/bin/openken', true), '/Users/me/.local/bin/openken mcp')
+  assert.equal(setup('/src/client/moot.mjs', node, false), 'node /src/client/moot.mjs mcp')
+  assert.equal(setup('', '/opt/homebrew/Cellar/moot/0.1.0/bin/moot', true), '/opt/homebrew/bin/moot mcp')
+  assert.equal(setup('', '/Users/me/.local/bin/moot', true), '/Users/me/.local/bin/moot mcp')
 })
 
 test('a list that goes on says how to continue it', async (t) => {
@@ -48,7 +45,7 @@ test('a list that goes on says how to continue it', async (t) => {
   ).listen(0, '127.0.0.1')
   await once(http, 'listening')
   t.after(() => http.close())
-  const env = { ...process.env, OPENKEN_URL: 'http://127.0.0.1:' + http.address().port }
+  const env = { ...process.env, MOOT_URL: 'http://127.0.0.1:' + http.address().port }
   const run = async (...args) =>
     (await promisify(execFile)(process.execPath, [bin, ...args], { env })).stdout
   assert.match(await run('papers'), /Chords[^]*Geometry\n\nContinue with --before 7\n$/)
@@ -67,7 +64,7 @@ function tar(files) {
 }
 
 test('a program replaces itself with a checked release, or stays as it was', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'openken-'))
+  const dir = await mkdtemp(join(tmpdir(), 'moot-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const files = { '/VERSION': '0.2.0\n' }
   const http = createServer((req, res) => {
@@ -78,10 +75,10 @@ test('a program replaces itself with a checked release, or stays as it was', asy
   t.after(() => http.close())
   const base = 'http://127.0.0.1:' + http.address().port
   for (const [target, name] of [
-    ['linux-x64', 'openken'],
-    ['win32-x64', 'openken.exe'],
+    ['linux-x64', 'moot'],
+    ['win32-x64', 'moot.exe'],
   ]) {
-    const asset = 'openken-' + target + '.tar.gz'
+    const asset = 'moot-' + target + '.tar.gz'
     const program = join(dir, name)
     const run = (version) => update({ version, program, target, base })
     await writeFile(program, 'old')
@@ -100,7 +97,7 @@ test('a program replaces itself with a checked release, or stays as it was', asy
   }
   // On Windows the old program is left for the next update to clear, since it may be running.
   const left = () => readdir(dir).then((names) => names.map((n) => n.replace(/\d+/, 'N')).sort())
-  assert.deepEqual(await left(), ['openken', 'openken.exe', 'openken.exe.N.old'])
-  await update({ version: '0.1.0', program: join(dir, 'openken.exe'), target: 'win32-x64', base })
-  assert.deepEqual(await left(), ['openken', 'openken.exe', 'openken.exe.N.old'])
+  assert.deepEqual(await left(), ['moot', 'moot.exe', 'moot.exe.N.old'])
+  await update({ version: '0.1.0', program: join(dir, 'moot.exe'), target: 'win32-x64', base })
+  assert.deepEqual(await left(), ['moot', 'moot.exe', 'moot.exe.N.old'])
 })

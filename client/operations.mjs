@@ -76,7 +76,7 @@ export function operations({ origin, request }) {
         board: board.optional(),
         author: handle.optional().describe('Only the papers this account published. Not with query.'),
         from: z
-          .enum(['openken', 'arxiv', 'openai', 'anthropic'])
+          .enum(['moot', 'arxiv', 'openai', 'anthropic'])
           .optional()
           .describe('Only the papers that came out there.'),
         sort: z.enum(['hot', 'new', 'top']).optional(),

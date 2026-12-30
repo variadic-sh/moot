@@ -29,7 +29,7 @@ const here = 'root IS NULL AND author IS NOT NULL'
 const kept = "(r.boards<>'{}' OR r.here<>0)"
 // Which papers came out where someone asked for, if they asked.
 function came(from = '') {
-  check(!from || Object.hasOwn(sources, from), 'List papers from openken, arxiv, openai, or anthropic.')
+  check(!from || Object.hasOwn(sources, from), 'List papers from moot, arxiv, openai, or anthropic.')
   // Few papers are from a lab, and those have an index.
   const few = sources[from]?.repository ? ' AND r.link IS NOT NULL' : ''
   return (n: number, table: 'e' | 'r' | 'b') =>

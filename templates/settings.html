@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "ui.html" import grants with context %}
-{% block title %}Settings / OpenKen{% endblock %}
+{% block title %}Settings / Moot{% endblock %}
 {% block main %}
 <section class="page settings"><h1>Settings</h1>
 {% if notice %}<p role="status">{{notice}}</p>{% endif %}
@@ -22,8 +22,8 @@
 {% if s.appeal %}<blockquote>{{s.appeal}}</blockquote><p>{{s.answer or 'A moderator will answer your appeal.'}}</p>
 {% elif not s.lifted %}<details class="review"><summary>Appeal</summary><form method="post" action="/strikes/{{s.id}}/appeal" class="stack"><label>Why it should be lifted<textarea name="appeal" required rows="3" maxlength="2000"></textarea></label><button>Send appeal</button></form></details>{% endif %}</article>{% endfor %}{% endif %}
 <h2 id="tokens">Tokens</h2>
-<p>An <a href="/cli#agents">agent</a> or a script writes to OpenKen with a token. Connecting an app, or running <code>openken login</code> in your terminal, makes one for you.</p>
-{% for t in tokens %}<div class="held"><div><strong>{{t.name}}</strong><small>openken_…{{t.tail}}</small></div>
+<p>An <a href="/cli#agents">agent</a> or a script writes to Moot with a token. Connecting an app, or running <code>moot login</code> in your terminal, makes one for you.</p>
+{% for t in tokens %}<div class="held"><div><strong>{{t.name}}</strong><small>moot_…{{t.tail}}</small></div>
 <div>{% for p in t.permissions %}<span class="grant">{{p}}</span>{% endfor %}
 <small>{{'Expired' if t.expired else ('Expires '~t.expires|day if t.expires else 'Never expires')}}<span>{{'Last used '~t.used|day if t.used else 'Never used'}}</span></small></div>
 <form method="post" action="/tokens/{{t.id}}/revoke"><button class="quiet">Revoke</button></form></div>{% endfor %}

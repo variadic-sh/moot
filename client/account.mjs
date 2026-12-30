@@ -3,11 +3,11 @@ import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync }
 import { homedir, hostname } from 'node:os'
 import { join } from 'node:path'
 
-// Tokens from `openken login`, one for each site, in a file only this user can read.
+// Tokens from `moot login`, one for each site, in a file only this user can read.
 export function folder(env = process.env, platform = process.platform) {
-  if (env.OPENKEN_CONFIG_DIR) return env.OPENKEN_CONFIG_DIR
-  if (platform === 'win32') return join(env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'openken')
-  return join(env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'openken')
+  if (env.MOOT_CONFIG_DIR) return env.MOOT_CONFIG_DIR
+  if (platform === 'win32') return join(env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'moot')
+  return join(env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'moot')
 }
 const file = (env) => join(folder(env), 'credentials.json')
 function all(env) {
@@ -15,7 +15,7 @@ function all(env) {
     return JSON.parse(readFileSync(file(env), 'utf8'))
   } catch (e) {
     if (e.code === 'ENOENT') return {}
-    throw Error('Cannot read ' + file(env) + '. Fix or delete it, then run openken login.')
+    throw Error('Cannot read ' + file(env) + '. Fix or delete it, then run moot login.')
   }
 }
 export const saved = (origin, env = process.env) => all(env)[origin]
@@ -44,7 +44,7 @@ export async function login(
 ) {
   const { device, code, url, expires, interval } = await client.request('/api/login', {
     open: true,
-    body: { name: 'openken on ' + hostname().split('.')[0] },
+    body: { name: 'moot on ' + hostname().split('.')[0] },
   })
   if (!url.startsWith(client.origin + '/login?') || !/^[A-Z]{4}-[A-Z]{4}$/.test(code))
     throw Error('Unexpected answer from ' + client.origin + '.')
@@ -60,7 +60,7 @@ export async function login(
     if (before) await client.request('/api/logout', { token: before.token, body: {} }).catch(() => {})
     return { handle: made.handle, permissions: made.permissions }
   }
-  throw Error('Nobody allowed it in time. Run openken login again.')
+  throw Error('Nobody allowed it in time. Run moot login again.')
 }
 export async function logout(client) {
   const account = saved(client.origin)

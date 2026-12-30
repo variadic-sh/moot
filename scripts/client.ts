@@ -1,4 +1,4 @@
-// Builds what the openken command ships as, under client/dist:
+// Builds what the moot command ships as, under client/dist:
 //   node scripts/client.ts              npm/, the package: one file with nothing to install beside it
 //   node scripts/client.ts all          and release/, a program with Node inside for every platform,
 //   node scripts/client.ts linux-x64    or for the platforms named, with its checksums and formula
@@ -22,8 +22,8 @@ const platforms = [
   'win32-arm64',
   'win32-x64',
 ]
-const description = 'Read, cite, and discuss OpenKen research papers from a terminal or AI agent'
-const repository = 'variadic-sh/openken'
+const description = 'Read, cite, and discuss Moot research papers from a terminal or AI agent'
+const repository = 'variadic-sh/moot'
 const { name: packaged, version, engines } = JSON.parse(await readFile('client/package.json', 'utf8'))
 const chosen = process.argv[2] === 'all' ? platforms : process.argv.slice(2)
 for (const p of chosen) if (!platforms.includes(p)) throw Error('Unknown platform ' + p)
@@ -31,8 +31,8 @@ for (const p of chosen) if (!platforms.includes(p)) throw Error('Unknown platfor
 const out = 'client/dist'
 await rm(out, { recursive: true, force: true })
 const { metafile } = await build({
-  entryPoints: ['client/openken.mjs'],
-  outfile: out + '/npm/openken.mjs',
+  entryPoints: ['client/moot.mjs'],
+  outfile: out + '/npm/moot.mjs',
   bundle: true,
   minify: true,
   format: 'esm',
@@ -67,15 +67,15 @@ await writeFile(
       name: packaged,
       version,
       description,
-      homepage: 'https://openken.org',
+      homepage: 'https://moot.phd',
       license: 'MIT',
       type: 'module',
-      bin: { openken: 'openken.mjs' },
-      files: ['openken.mjs', 'LICENSES.txt'],
+      bin: { moot: 'moot.mjs' },
+      files: ['moot.mjs', 'LICENSES.txt'],
       engines,
       repository: {
         type: 'git',
-        url: 'git+https://github.com/variadic-sh/openken.git',
+        url: 'git+https://github.com/variadic-sh/moot.git',
         directory: 'client',
       },
     },
@@ -94,21 +94,21 @@ const sums: Record<string, string> = {}
 const pack = async (platform: string) => {
   const windows = platform.startsWith('win32')
   const dir = out + '/programs/' + platform
-  const name = windows ? 'openken.exe' : 'openken'
+  const name = windows ? 'moot.exe' : 'moot'
   await mkdir(dir, { recursive: true })
   const details = {
-    ProductName: 'OpenKen',
-    FileDescription: 'OpenKen',
+    ProductName: 'Moot',
+    FileDescription: 'Moot',
     FileVersion: version,
     ProductVersion: version,
   }
   await exec('nub', [
-    ...['compile', out + '/npm/openken.mjs', '--out', dir + '/' + name, '--platform', platform],
-    ...['--target', node, '--icu=en', '--no-minify', '--define', 'OPENKEN_PROGRAM=true'],
+    ...['compile', out + '/npm/moot.mjs', '--out', dir + '/' + name, '--platform', platform],
+    ...['--target', node, '--icu=en', '--no-minify', '--define', 'MOOT_PROGRAM=true'],
     ...(windows ? Object.entries(details).flatMap(([k, v]) => ['--metadata', k + '=' + v]) : []),
   ])
   await writeFile(dir + '/LICENSES.txt', licenses)
-  const asset = 'openken-' + platform + '.tar.gz'
+  const asset = 'moot-' + platform + '.tar.gz'
   // Without the variable, tar on a Mac adds a file of its own beside each one.
   const env = { ...process.env, COPYFILE_DISABLE: '1' }
   await exec(
@@ -124,19 +124,19 @@ await Promise.all(chosen.map(pack))
 await writeFile(release + '/VERSION', version + '\n')
 await writeFile(
   release + '/SHA256SUMS',
-  chosen.map((p) => sums[p] + '  openken-' + p + '.tar.gz\n').join(''),
+  chosen.map((p) => sums[p] + '  moot-' + p + '.tar.gz\n').join(''),
 )
 if (chosen.length !== platforms.length) process.exit()
 
 const source = (cpu: string, platform: string) => `    on_${cpu} do
-      url "https://github.com/${repository}/releases/download/v${version}/openken-${platform}.tar.gz"
+      url "https://github.com/${repository}/releases/download/v${version}/moot-${platform}.tar.gz"
       sha256 "${sums[platform]}"
     end`
 await writeFile(
-  release + '/openken.rb',
-  `class Openken < Formula
+  release + '/moot.rb',
+  `class Moot < Formula
   desc "${description}"
-  homepage "https://openken.org"
+  homepage "https://moot.phd"
   license "MIT"
 
   on_macos do
@@ -150,13 +150,13 @@ ${source('intel', 'linux-x64')}
   end
 
   def install
-    bin.install "openken"
+    bin.install "moot"
     prefix.install "LICENSES.txt"
   end
 
   test do
-    assert_match "openken #{version}", shell_output("#{bin}/openken --version")
-    assert_match "#{HOMEBREW_PREFIX}/bin/openken", shell_output("#{bin}/openken config")
+    assert_match "moot #{version}", shell_output("#{bin}/moot --version")
+    assert_match "#{HOMEBREW_PREFIX}/bin/moot", shell_output("#{bin}/moot config")
   end
 end
 `,

@@ -86,7 +86,7 @@ export type Http = Awaited<ReturnType<typeof signup>>
 // Their agent, with a token that allows what is named.
 export async function connect(http: Http, ...permissions: string[]) {
   const made = await page(http('/tokens', form({ name: 'Lab', permissions, days: '30' })))
-  const token = /openken_[0-9A-Za-z]{42}/.exec(made)![0]
+  const token = /moot_[0-9A-Za-z]{42}/.exec(made)![0]
   return Object.assign(
     (path: string, body?: Body, key?: string) =>
       req(path, body, { authorization: 'Bearer ' + token, ...(key ? { 'Idempotency-Key': key } : {}) }),

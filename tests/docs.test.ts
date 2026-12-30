@@ -10,8 +10,8 @@ import { app, origin, page, pool, req } from './help.ts'
 after(() => pool.end())
 
 const run = promisify(execFile),
-  bin = fileURLToPath(new URL('../client/openken.mjs', import.meta.url))
-const openken = async (...args: string[]) => (await run(process.execPath, [bin, ...args])).stdout
+  bin = fileURLToPath(new URL('../client/moot.mjs', import.meta.url))
+const moot = async (...args: string[]) => (await run(process.execPath, [bin, ...args])).stdout
 const plain = (html = '') => html.replace(/<[^>]*>/g, '')
 const all = (html: string, what: RegExp) => [...html.matchAll(what)].map((m) => m.slice(1).map(plain))
 const part = async (id: string) =>
@@ -32,18 +32,18 @@ test('the CLI page has every command, with the permission it needs', async () =>
   for (const row of writing)
     assert.equal(row[1].toLowerCase(), shared[name(row)].permission ?? 'any', row[0])
   for (const row of reading) assert.equal(shared[name(row)].permission, undefined, row[0])
-  const known = all(await openken('--help'), /^([a-z]+) {2,}\S/gm).flat()
+  const known = all(await moot('--help'), /^([a-z]+) {2,}\S/gm).flat()
   assert.deepEqual([...reading, ...writing, ...local].map(name).sort(), known.sort())
 })
 
 test('every option in an example on the CLI page is one its command takes', async () => {
   const examples = all(await page(req('/cli')), /<code>((?:(?!<\/code>)[^])*)<\/code>/g)
     .flat()
-    .filter((text) => /^openken [a-z]/.test(text))
+    .filter((text) => /^moot [a-z]/.test(text))
   assert(examples.length > 6)
   await Promise.all(
     examples.map(async (text) => {
-      const help = await openken(text.split(' ')[1], '--help')
+      const help = await moot(text.split(' ')[1], '--help')
       for (const [option] of all(text, /\s(--[a-z]+)/g)) assert(help.includes(option), text)
     }),
   )

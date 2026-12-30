@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "ui.html" import icon with context %}
-{% block title %}What changed in edition {{m.version}} / OpenKen{% endblock %}{% block meta %}<meta name="robots" content="noindex">{% endblock %}
+{% block title %}What changed in edition {{m.version}} / Moot{% endblock %}{% block meta %}<meta name="robots" content="noindex">{% endblock %}
 {% macro marked(pieces) %}{% for p in pieces %}{% if p.sign=='+' %}<ins>{{p.text}}</ins>{% elif p.sign=='-' %}<del>{{p.text}}</del>{% else %}{{p.text}}{% endif %}{% endfor %}{% endmacro %}
 {% block main %}
 <section class="page"><a class="backlink" href="{{link(m)}}">{{icon('return')}}Edition {{m.version}}</a>

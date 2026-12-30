@@ -83,14 +83,14 @@ export const origin = (p: {
   p.authors
     ? (lab(p.paper)?.name ?? (isArxiv(p.paper) ? 'arXiv' : p.venue || 'DOI'))
     : p.number
-      ? 'OpenKen'
+      ? 'Moot'
       : null
 // The places whose papers have a list of their own, and what the names of those look like.
 export const sources: Record<
   string,
   { name: string; pattern: string; about?: string; repository?: string }
 > = {
-  openken: { name: 'OpenKen', pattern: '^[0-9a-f]{16}$' },
+  moot: { name: 'Moot', pattern: '^[0-9a-f]{16}$' },
   arxiv: { name: 'arXiv', pattern: '^([0-9]{4}[.]|[a-z-]+/[0-9]{7}$)' },
   openai: { ...labs.openai, pattern: '^openai/' },
   anthropic: { ...labs.anthropic, pattern: '^anthropic/' },

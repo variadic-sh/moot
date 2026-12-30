@@ -86,9 +86,7 @@ export async function store(db: DB, name: string, data: Buffer, role: string) {
             p && p === p.trim() && !p.startsWith('.') && !p.endsWith('.') && Buffer.byteLength(p) <= 240,
         ) &&
       !/[\x00-\x1f:\x7f\\]/.test(name),
-    data.length
-      ? `Rename the file ${name}. OpenKen cannot keep that name.`
-      : `The file ${name} is empty.`,
+    data.length ? `Rename the file ${name}. Moot cannot keep that name.` : `The file ${name} is empty.`,
   )
   const sha256 = hash(data)
   // So that a file being erased for one record is not one being saved for another.

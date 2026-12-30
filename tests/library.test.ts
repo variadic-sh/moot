@@ -295,7 +295,7 @@ test('papers from elsewhere are listed and found with those published here', asy
   const journal = await outside({ paper: '10.5555/' + word(), venue: 'Nature', boards: ['Law'] })
   const articles = (shown + (await page(req('/boards/law?sort=new')))).split('<article')
   for (const [name, from] of [
-    [own.pid, 'OpenKen'],
+    [own.pid, 'Moot'],
     [old.paper, 'arXiv'],
     [journal.paper, 'Nature'],
   ])

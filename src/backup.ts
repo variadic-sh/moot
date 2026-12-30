@@ -25,7 +25,7 @@ function at(address: string) {
 }
 const named = (day: string) => `dumps/openken-${day}.dump`
 async function inFolder<T>(work: (path: string) => Promise<T>) {
-  const folder = await mkdtemp(join(tmpdir(), 'openken-'))
+  const folder = await mkdtemp(join(tmpdir(), 'moot-'))
   try {
     return await work(join(folder, 'dump'))
   } finally {

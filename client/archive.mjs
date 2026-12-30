@@ -65,8 +65,8 @@ export function asker(origin, token, { ask = fetch, unsigned, expired = () => fa
     if (!res.ok) {
       const detail = await res.json().catch(() => null)
       if (res.status === 401 && expired())
-        throw Error('This sign-in has expired or was revoked. Run openken login again.')
-      throw Error(detail?.error ?? 'OpenKen answered with HTTP ' + res.status + '.')
+        throw Error('This sign-in has expired or was revoked. Run moot login again.')
+      throw Error(detail?.error ?? 'Moot answered with HTTP ' + res.status + '.')
     }
     if (zip) {
       const chunks = []
@@ -85,20 +85,20 @@ export function asker(origin, token, { ask = fetch, unsigned, expired = () => fa
 }
 
 export function connect(env = process.env) {
-  const url = new URL(env.OPENKEN_URL || 'https://openken.org')
+  const url = new URL(env.MOOT_URL || 'https://moot.phd')
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
   if (
     url.href !== url.origin + '/' ||
     !(url.protocol === 'https:' || (local && url.protocol === 'http:'))
   ) {
-    throw Error('OPENKEN_URL must be an HTTPS origin or a local HTTP origin.')
+    throw Error('MOOT_URL must be an HTTPS origin or a local HTTP origin.')
   }
   const origin = url.origin
-  // OPENKEN_TOKEN wins over the one openken login saved.
-  const token = () => env.OPENKEN_TOKEN || saved(origin, env)?.token
+  // MOOT_TOKEN wins over the one moot login saved.
+  const token = () => env.MOOT_TOKEN || saved(origin, env)?.token
   const request = asker(origin, token, {
-    unsigned: 'Run openken login first, or set OPENKEN_TOKEN.',
-    expired: () => !env.OPENKEN_TOKEN && !!token(),
+    unsigned: 'Run moot login first, or set MOOT_TOKEN.',
+    expired: () => !env.MOOT_TOKEN && !!token(),
   })
   return { origin, request, token }
 }

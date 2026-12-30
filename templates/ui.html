@@ -52,7 +52,7 @@
 {% macro place(n) %}<span class="place{{' first' if n==1 else (' near' if n<4 else '')}}">{{n}}</span>{% endmacro %}
 {# Where a paper came out, so that nobody takes one from elsewhere for one published here. #}
 {% macro label(name) %}
-{% if name=='OpenKen' %}<a class="origin ours" href="/papers?from=openken" title="Published on OpenKen">{{mark()}}OpenKen</a>{% elif sources[name|lower] %}<a class="origin" href="/papers?from={{name|lower}}" title="From {{name}}">{{name}}</a>{% elif name %}<span class="origin" title="From {{name}}">{{name}}</span>{% endif %}
+{% if name=='Moot' %}<a class="origin ours" href="/papers?from=moot" title="Published on Moot">{{mark()}}Moot</a>{% elif sources[name|lower] %}<a class="origin" href="/papers?from={{name|lower}}" title="From {{name}}">{{name}}</a>{% elif name %}<span class="origin" title="From {{name}}">{{name}}</span>{% endif %}
 {% endmacro %}
 {# The source and the boards of a paper, joined in one tag. #}
 {% macro tags(p,on='') %}<div class="tags">{{label(origin(p))}}{% for b in p.boards %}{% if b.slug!=on %}<a href="/boards/{{b.slug}}" title="{{b.name}}">{{b.name}}</a>{% endif %}{% endfor %}</div>{% endmacro %}

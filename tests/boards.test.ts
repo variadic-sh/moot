@@ -31,7 +31,7 @@ test('guests see the tagline on the front page, and every page answers', async (
     { tagline } = JSON.parse(await readFile(new URL('../copy.json', import.meta.url), 'utf8'))
   const heading = (html.match(/<h1[^>]*>(.*?)<\/h1>/s)?.[1] ?? '').replace(/<[^>]+>/g, '').trim()
   assert.equal(heading, tagline)
-  assert(html.includes('<title>OpenKen / ' + tagline))
+  assert(html.includes('<title>Moot / ' + tagline))
   // The drawing belongs to the site, so an empty archive has it too.
   assert.equal((await req('/static/chords.svg')).headers.get('Content-Type'), 'image/svg+xml')
   assert.doesNotMatch(html.split('<body>')[1], /localhost|127\.0\.0\.1|\bdemo\b/i)
@@ -41,13 +41,13 @@ test('guests see the tagline on the front page, and every page answers', async (
   assert.doesNotMatch(await page(member('/')), /class="tagline"/)
   const setup = await page(req('/cli'))
   for (const script of ['install.sh', 'install.ps1']) {
-    assert(setup.includes('https://openken.org/' + script), script)
+    assert(setup.includes('https://moot.phd/' + script), script)
     const served = await req('/' + script)
     assert.equal(served.headers.get('Content-Type'), 'text/plain; charset=UTF-8')
-    assert.match(await served.text(), /^#[^]*variadic-sh\/openken\/releases/)
+    assert.match(await served.text(), /^#[^]*variadic-sh\/moot\/releases/)
   }
   assert.equal((await req('/install.txt')).status, 404)
-  assert(setup.includes('OPENKEN_URL=' + new URL(origin).origin))
+  assert(setup.includes('MOOT_URL=' + new URL(origin).origin))
   for (const font of ['archivo', 'geist-mono', 'newsreader-normal', 'newsreader-italic'])
     assert.equal((await req('/static/' + font + '.woff2')).headers.get('Content-Type'), 'font/woff2')
   for (const path of [

@@ -34,7 +34,7 @@ async function later(minutes: number, works = true) {
     if (!works) throw Error('No mail today')
     return { messageId: String(sent.push(m as Mail)) }
   }
-  const env = { KEY: 'shared', SITE: 'https://openken.org', MAIL: { send }, FILES: {} as never }
+  const env = { KEY: 'shared', SITE: 'https://moot.phd', MAIL: { send }, FILES: {} as never }
   Object.assign(process.env, { EDGE_URL: 'https://files.example.com', EDGE_KEY: env.KEY })
   globalThis.fetch = (input, init) =>
     worker.fetch(new Request(input, init), env).catch(() => new Response(null, { status: 500 }))
@@ -59,7 +59,7 @@ test('an email says what happened, once, and opening it marks it read', async ()
   const [mail, ...rest] = await later(10)
   assert.deepEqual(rest, [])
   assert.equal(mail.to, ada.handle + '@example.com')
-  assert.equal(mail.from.email, 'notifications@openken.org')
+  assert.equal(mail.from.email, 'notifications@moot.phd')
   assert.match(mail.subject, new RegExp(`for @${ben.handle} commented on Sorting <fast>$`))
   assert.match(mail.html, /Sorting &lt;fast&gt;[^]*Why is \$n &lt; 2\$\?<br><br>It is not said\./)
   assert.match(mail.text, /^> Why is \$n < 2\$\?\n> \n> It is not said\.$/m)

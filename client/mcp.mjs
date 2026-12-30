@@ -7,16 +7,16 @@ import skill from './skill.mjs'
 // what to ask for.
 export async function serve(client, operations) {
   let permissions = [],
-    missing = 'They are not signed in to OpenKen.'
+    missing = 'They are not signed in to Moot.'
   if (client.token())
     try {
       ;({ permissions } = await client.request('/api/me', { privateRead: true }))
     } catch (e) {
-      missing = 'Their OpenKen token did not work: ' + e.message
+      missing = 'Their Moot token did not work: ' + e.message
       console.error(missing)
     }
   const server = new McpServer(
-    { name: 'openken', version: metadata.version },
+    { name: 'moot', version: metadata.version },
     {
       instructions:
         skill +
@@ -24,13 +24,13 @@ export async function serve(client, operations) {
           ? ''
           : '\n\nFor now you can only read. ' +
             missing +
-            ' If they want you to vote and comment, ask them to run openken login in a terminal and restart you.'),
+            ' If they want you to vote and comment, ask them to run moot login in a terminal and restart you.'),
     },
   )
   for (const [name, op] of Object.entries(operations)) {
     if (op.permission ? !permissions.includes(op.permission) : op.mine && !permissions.length) continue
     server.registerTool(
-      'openken_' + name,
+      'moot_' + name,
       {
         title: op.title,
         description: op.description,

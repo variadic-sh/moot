@@ -226,7 +226,7 @@ for (const form of document.querySelectorAll('form[method=post]:has(textarea,[ty
     form.setAttribute('aria-busy', 'true')
     form.querySelector('.refusal')?.remove()
     const wait = setTimeout(() => show('Sending…'), 700)
-    let problem = 'That did not reach OpenKen. Check your connection and try again.', away = false
+    let problem = 'That did not reach Moot. Check your connection and try again.', away = false
     try {
       const response = await fetch(form.action, {method: 'POST', body: data, headers: {Accept: 'application/json'}})
       const answer = await response.json()

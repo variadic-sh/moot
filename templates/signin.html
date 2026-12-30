@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block title %}Sign in / OpenKen{% endblock %}
+{% extends "base.html" %}{% block title %}Sign in / Moot{% endblock %}
 {% block head %}{% if sitekey %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}{% endblock %}{% block main %}
 <section class="narrow"><h1>Sign in</h1>
 {% if problem %}<p class="problem" role="alert">{{problem}}</p>{% endif %}
@@ -9,5 +9,5 @@
 </form>
 {% if orcid %}<p><a class="button quiet" href="{{url('/orcid',{next:next})}}"><img src="{{asset('orcid.svg')}}" alt="" width="18" height="18">Sign in with ORCID</a></p>{% endif %}
 {% if github %}<p><a class="button quiet" href="{{url('/github',{next:next})}}">Sign in with GitHub</a></p>{% endif %}
-<p class="aside">New to OpenKen? <a href="{{url('/signup',{next:next})}}">Sign up</a></p>
+<p class="aside">New to Moot? <a href="{{url('/signup',{next:next})}}">Sign up</a></p>
 </section>{% endblock %}

@@ -186,8 +186,7 @@ function print(data, command) {
       data.papers + (data.papers === 1 ? ' paper' : ' papers'),
       data.comments + (data.comments === 1 ? ' comment' : ' comments'),
     )
-  if (data.draft)
-    return data.url + '\n\nTo publish it: openken publish ' + data.draft + ' ' + data.digest
+  if (data.draft) return data.url + '\n\nTo publish it: moot publish ' + data.draft + ' ' + data.digest
   if (data.url) return data.url
   return JSON.stringify(data, null, 2)
 }
@@ -206,7 +205,7 @@ async function files(paths) {
 }
 
 async function main([name, ...argv]) {
-  if (['version', '-v', '--version'].includes(name)) return console.log('openken ' + version)
+  if (['version', '-v', '--version'].includes(name)) return console.log('moot ' + version)
   const client = connect()
   const commands = operations(client)
   const ref = commands.locate.schema.shape.edition
@@ -248,10 +247,10 @@ async function main([name, ...argv]) {
   }
   const available = { ...commands, ...local }
   if (!name || ['help', '-h', '--help'].includes(name)) {
-    console.log('OpenKen   ' + client.origin + '\n\nUsage: openken <command> [arguments] [--json]\n')
+    console.log('Moot   ' + client.origin + '\n\nUsage: moot <command> [arguments] [--json]\n')
     for (const [n, op] of Object.entries(available)) console.log(n.padEnd(12) + op.description)
     for (const [n, description] of Object.entries(around)) console.log(n.padEnd(12) + description)
-    return console.log('\nFor one command, run openken <command> --help.')
+    return console.log('\nFor one command, run moot <command> --help.')
   }
   if (Object.hasOwn(around, name)) {
     const options = {
@@ -261,14 +260,14 @@ async function main([name, ...argv]) {
     if (parseArgs({ args: argv, options }).values.help)
       return console.log(
         around[name] +
-          '\nopenken ' +
+          '\nmoot ' +
           name +
-          (name === 'login' ? '\n\nOPENKEN_TOKEN, when it is set, is used instead.' : ''),
+          (name === 'login' ? '\n\nMOOT_TOKEN, when it is set, is used instead.' : ''),
       )
   }
   if (name === 'login' || name === 'logout') {
     const { handle, permissions } = await (name === 'login' ? login : logout)(client)
-    if (process.env.OPENKEN_TOKEN) console.error('OPENKEN_TOKEN is set, so that token is used instead.')
+    if (process.env.MOOT_TOKEN) console.error('MOOT_TOKEN is set, so that token is used instead.')
     return console.log(
       name === 'login'
         ? '\nSigned in as @' + handle + '. Allowed: ' + permissions.join(', ') + '.'
@@ -278,28 +277,28 @@ async function main([name, ...argv]) {
     )
   }
   if (name === 'config') {
-    const openken = { ...launch(installed(script), script), env: { OPENKEN_URL: client.origin } }
-    return console.log(JSON.stringify({ mcpServers: { openken } }, null, 2))
+    const moot = { ...launch(installed(script), script), env: { MOOT_URL: client.origin } }
+    return console.log(JSON.stringify({ mcpServers: { moot } }, null, 2))
   }
   if (name === 'mcp') return (await import('./mcp.mjs')).serve(client, commands)
   if (name === 'update') {
     const how = {
       npm: `Installed with npm. To update: npm install --global ${metadata.name}@latest`,
-      homebrew: 'Installed with Homebrew. To update: brew upgrade openken',
+      homebrew: 'Installed with Homebrew. To update: brew upgrade moot',
       checkout: 'Running from a checkout. To update: git pull',
     }[installed(script)]
     if (how) return console.log(how)
     const result = await update({ version })
     return console.log(
       result.updated
-        ? 'Updated openken ' + version + ' to ' + result.version + '.'
-        : 'openken ' + version + ' is the newest version.',
+        ? 'Updated moot ' + version + ' to ' + result.version + '.'
+        : 'moot ' + version + ' is the newest version.',
     )
   }
-  if (!Object.hasOwn(available, name)) throw Error('Unknown command. See openken --help.')
+  if (!Object.hasOwn(available, name)) throw Error('Unknown command. See moot --help.')
   const op = available[name]
   const options = { json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } }
-  const usage = ['openken', name, ...op.args.map((k) => typed(k, op.schema.shape[k]))]
+  const usage = ['moot', name, ...op.args.map((k) => typed(k, op.schema.shape[k]))]
   for (const [field, schema] of Object.entries(op.schema.shape)) {
     if (op.args.includes(field)) continue
     const type = schema.isOptional() ? schema.unwrap() : schema
@@ -348,6 +347,6 @@ main(process.argv.slice(2)).catch((e) => {
     e instanceof z.ZodError
       ? e.issues.map((i) => i.path.join('.') + ': ' + i.message).join('; ')
       : e.message
-  console.error('openken: ' + message.replace(/[\x00-\x1f\x7f-\x9f]/g, ' '))
+  console.error('moot: ' + message.replace(/[\x00-\x1f\x7f-\x9f]/g, ' '))
   process.exitCode = 1
 })

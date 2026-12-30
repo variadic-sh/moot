@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block title %}Sign up / OpenKen{% endblock %}
+{% extends "base.html" %}{% block title %}Sign up / Moot{% endblock %}
 {% block head %}{% if sitekey %}<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}{% endblock %}{% block main %}
 <section class="narrow"><h1>{{'Add your email' if found else 'Sign up'}}</h1>
 {% if found %}<p>ORCID signed you in as {% if found.name %}{{found.name}}, {% endif %}<b class="id">{{found.orcid}}</b>.</p>{% endif %}

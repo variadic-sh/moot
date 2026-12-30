@@ -101,7 +101,7 @@ test('the page ticks what an app was just refused, though the app asks for the s
     },
     body: JSON.stringify({
       ...{ jsonrpc: '2.0', id: 1, method: 'tools/call' },
-      params: { name: 'openken_draft', arguments: {} },
+      params: { name: 'moot_draft', arguments: {} },
     }),
   })
   assert.equal(refused.status, 403)
@@ -265,12 +265,12 @@ test('an app can only be answered where a browser runs nothing it is sent', asyn
   const http = await signup(prefix + 'local'),
     client_id = await registered({
       client_name: 'Editor <b>',
-      redirect_uris: ['http://127.0.0.1/answer', 'editor://openken/answer'],
+      redirect_uris: ['http://127.0.0.1/answer', 'editor://moot/answer'],
     })
-  for (const redirect_uri of ['http://127.0.0.1:50123/answer', 'editor://openken/answer']) {
+  for (const redirect_uri of ['http://127.0.0.1:50123/answer', 'editor://moot/answer']) {
     const text = await page(http(asking({ client_id, redirect_uri })))
     assert.match(text, /Let an app on this device act as/)
-    assert.match(text, /says it is Editor &lt;b&gt;, which OpenKen cannot check/)
+    assert.match(text, /says it is Editor &lt;b&gt;, which Moot cannot check/)
     const to = dir(await http(asking({ client_id, redirect_uri }), form(yes)))
     assert(to.startsWith(redirect_uri + '?code='), to)
   }

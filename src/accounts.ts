@@ -21,7 +21,7 @@ export function member(c: Ctx) {
   return user
 }
 // Names that would pass for the site's own are taken.
-const handled = /^(?!(?:admin|moderator|openken|support|closed-\d+)$)[a-zA-Z0-9_-]{2,40}$/i
+const handled = /^(?!(?:admin|moderator|moot|openken|support|closed-\d+)$)[a-zA-Z0-9_-]{2,40}$/i
 export const target = (next?: string) => (next && /^\/(?![\/\\])[!-~]*$/.test(next) ? next : '/papers')
 // Where to go after signing in: the page asked for, or the one whose form was sent.
 export function resume(c: Ctx) {
@@ -241,11 +241,7 @@ export function accounts(app: Hono<Env>, pool: Pool) {
   // Sends one message with a link and a code, either of which signs its reader in. Someone new gets an account
   // from it, so a page never says whether an email has one.
   async function send(c: Ctx, email: string, joining: boolean) {
-    check(
-      mailing() || local(),
-      'This copy of OpenKen has no email set up yet, so nobody can sign in.',
-      503,
-    )
+    check(mailing() || local(), 'This copy of Moot has no email set up yet, so nobody can sign in.', 503)
     const from = address(c)
     if (from) await limit(pool, 'mail from ' + from, 20, 3600, busy)
     const often = 'We already sent several emails there. Use the newest one, or wait an hour.'
@@ -262,13 +258,13 @@ export function accounts(app: Hono<Env>, pool: Pool) {
       if (value) link.searchParams.set(key, value)
     await mail({
       to: email,
-      subject: known ? 'Sign in to OpenKen' : 'Sign up for OpenKen',
+      subject: known ? 'Sign in to Moot' : 'Sign up for Moot',
       about:
         (known
-          ? 'Open this link to sign in to OpenKen.'
+          ? 'Open this link to sign in to Moot.'
           : joining
-            ? 'Open this link to finish signing up for OpenKen.'
-            : 'This email has no OpenKen account yet. Open this link to make one.') +
+            ? 'Open this link to finish signing up for Moot.'
+            : 'This email has no Moot account yet. Open this link to make one.') +
         ' It works once, for 15 minutes.',
       link: link.href,
       label: known ? 'Sign in' : 'Sign up',
@@ -444,8 +440,8 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     cookies(c, res.headers)
     await mail({
       to: before.email,
-      subject: 'Your OpenKen email was changed',
-      about: `@${user.handle} on OpenKen now signs in with ${email}, and not with this address.`,
+      subject: 'Your Moot email was changed',
+      about: `@${user.handle} on Moot now signs in with ${email}, and not with this address.`,
       ignore: legal() ? `If this wasn't you, write to ${legal()!.contact} at once.` : '',
     }).catch((e) => console.error('Mail', e.message))
     return settings(c, { notice: 'You sign in with ' + email + ' now.' })
@@ -509,7 +505,7 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     const { data } = await required(pool, exported, user.id)
     return download(
       c,
-      `openken-${user.handle}.json`,
+      `moot-${user.handle}.json`,
       Buffer.from(JSON.stringify(data, null, 2)),
       'application/json',
     )

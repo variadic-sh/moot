@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}{{m.title}} / OpenKen{% endblock %}
+{% block title %}{{m.title}} / Moot{% endblock %}
 {% block meta %}{% if public %}{% set about=(m.summary or discussion.body)|truncate(300) %}
 <link rel="canonical" href="{{site}}/papers/{{m.paper}}/v{{versions[0].number}}">
 <meta name="description" content="{{about}}"><meta property="og:type" content="article"><meta property="og:title" content="{{m.title}}"><meta property="og:description" content="{{about}}"><meta property="og:url" content="{{site}}{{link(m)}}">
 <meta name="citation_title" content="{{m.title}}">{% for name in cite.authors %}<meta name="citation_author" content="{{name}}">{% endfor %}
-<meta name="citation_publication_date" content="{{cite.when|replace('-','/')}}"><meta name="citation_technical_report_institution" content="OpenKen"><meta name="citation_abstract_html_url" content="{{cite.url}}">{% if original>=0 %}<meta name="citation_pdf_url" content="{{cite.url}}/files/{{original}}">{% endif %}
+<meta name="citation_publication_date" content="{{cite.when|replace('-','/')}}"><meta name="citation_technical_report_institution" content="Moot"><meta name="citation_abstract_html_url" content="{{cite.url}}">{% if original>=0 %}<meta name="citation_pdf_url" content="{{cite.url}}/files/{{original}}">{% endif %}
 {% else %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
 {% block head %}<link rel="preload" href="/static/newsreader-normal.woff2" as="font" type="font/woff2" crossorigin>{% endblock %}
 {% from "ui.html" import figure,icon,tags,badge,viewer,upvote,invitation with context %}
@@ -66,7 +66,7 @@
 </section>
 <section><h3>License</h3><p>{{m.license}}</p>{% if m.origin %}<p><a href="{{m.origin}}">Where it came from</a></p>{% endif %}</section>
 {% if public %}{% if versions|length>1 %}<section><h3>Editions</h3>{% for v in versions %}<a class="file" href="/papers/{{m.paper}}/v{{v.number}}"{% if v.number==m.version %} aria-current="page"{% endif %}>Edition {{v.number}}<small>{{v.created|day}}</small></a>{% endfor %}</section>{% endif %}
-<section><h3>Cite</h3><p class="cite">{{cite.authors|join(', ')}} ({{cite.when.slice(0,4)}}). {{m.title}}{{'' if m.title|last in ['.','?','!'] else '.'}} OpenKen, edition {{m.version}}. {{cite.url}}</p><p><a href="{{base}}.bib">BibTeX</a></p></section>
+<section><h3>Cite</h3><p class="cite">{{cite.authors|join(', ')}} ({{cite.when.slice(0,4)}}). {{m.title}}{{'' if m.title|last in ['.','?','!'] else '.'}} Moot, edition {{m.version}}. {{cite.url}}</p><p><a href="{{base}}.bib">BibTeX</a></p></section>
 <section><h3>Fingerprint</h3><code class="digest">{{row.digest}}</code><p><a href="/api{{base}}">This edition as JSON</a></p></section>
 {% if not discussion.mine %}<p class="report-link"><a href="/papers/{{m.paper}}/report">Report this paper</a></p>{% endif %}
 {% if discussion.mine %}<section id="authors"><h3>Co-authors</h3>
@@ -90,7 +90,7 @@
 <form method="post" class="stack" action="{{base}}/publish">
 <input type="hidden" name="digest" value="{{row.digest}}">
 {% if not g.user.name %}<label>Your full name <small>Shown on every paper you publish</small><input name="name" required autocomplete="name" maxlength="120" value="{{m.byline if ',' not in m.byline and ' and ' not in m.byline}}"></label>{% endif %}
-<label class="check"><input required type="checkbox" name="approve" value="yes"> I may publish all of these files, and everyone who did the work is credited.{% if legal %} OpenKen may keep and share them for good, as the <a href="/terms">terms</a> say.{% endif %}</label>
+<label class="check"><input required type="checkbox" name="approve" value="yes"> I may publish all of these files, and everyone who did the work is credited.{% if legal %} Moot may keep and share them for good, as the <a href="/terms">terms</a> say.{% endif %}</label>
 <button>Publish</button></form>{% endif %}</section>
 {% endif %}
 {% if public %}{% set edition=m.version %}{% set quotable=true %}{% include "discussion.html" %}

@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block title %}{{('Sign '~('up' if joining else 'in')) if code or spent else 'Check your email'}} / OpenKen{% endblock %}
+{% extends "base.html" %}{% block title %}{{('Sign '~('up' if joining else 'in')) if code or spent else 'Check your email'}} / Moot{% endblock %}
 {% macro entry(action,label) %}
 <form class="stack" method="post" action="{{action}}">
 <input type="hidden" name="email" value="{{email}}">
@@ -25,5 +25,5 @@
 <details class="review"{% if problem %} open{% endif %}><summary>Reading it on another device?</summary>
 <p>Enter the code from the email here.</p>
 {{entry(url('/code',{next:next}),'Continue')}}</details>{% endif %}
-{% if undelivered %}<p class="caption">This copy of OpenKen can’t send email. {% if undelivered.link %}The message had <a href="{{undelivered.link}}">this link</a> and the code <code>{{undelivered.code}}</code>.{% else %}The code was <code>{{undelivered.code}}</code>.{% endif %}</p>{% endif %}
+{% if undelivered %}<p class="caption">This copy of Moot can’t send email. {% if undelivered.link %}The message had <a href="{{undelivered.link}}">this link</a> and the code <code>{{undelivered.code}}</code>.{% else %}The code was <code>{{undelivered.code}}</code>.{% endif %}</p>{% endif %}
 {% endif %}</section>{% endblock %}

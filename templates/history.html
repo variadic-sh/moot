@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "ui.html" import icon,removal with context %}
-{% block title %}History / OpenKen{% endblock %}
+{% block title %}History / Moot{% endblock %}
 {% block main %}
 {% set where='/comments/'~post.id if post.root else '/papers/'~post.paper~'/v'~version.rev %}
 <section class="page"><a class="backlink" href="{{where}}">{{icon('return')}}{{'Comment' if post.root else 'Paper'}}</a>

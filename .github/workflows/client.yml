@@ -1,4 +1,4 @@
-# Builds the openken command for every system and installs each one the way a person would. release.yml
+# Builds the moot command for every system and installs each one the way a person would. release.yml
 # runs this first, then publishes what it built.
 name: client
 on:
@@ -20,7 +20,7 @@ concurrency:
   group: client-${{ github.ref }}
 
 env:
-  OPENKEN_DOWNLOAD_URL: http://127.0.0.1:7391
+  MOOT_DOWNLOAD_URL: http://127.0.0.1:7391
 
 jobs:
   build:
@@ -82,17 +82,17 @@ jobs:
         run: |
           # Packed first: npm links a folder instead of installing it.
           npm install --global "./$(npm pack --silent ./built/npm)"
-          case "$RUNNER_OS" in Windows) npx=cmd bin="$(npm prefix -g)/openken" ;; *) npx=npx bin="$(npm prefix -g)/bin/openken" ;; esac
+          case "$RUNNER_OS" in Windows) npx=cmd bin="$(npm prefix -g)/moot" ;; *) npx=npx bin="$(npm prefix -g)/bin/moot" ;; esac
           sh .github/scripts/smoke.sh "$bin" "$VERSION" "$npx"
       - name: install.sh
         if: ${{ !cancelled() && runner.os != 'Windows' }}
         run: |
           python3 -m http.server 7391 --bind 127.0.0.1 --directory built/release & sleep 2
           sh static/install.sh
-          sh .github/scripts/smoke.sh "$HOME/.local/bin/openken" "$VERSION"
+          sh .github/scripts/smoke.sh "$HOME/.local/bin/moot" "$VERSION"
           if [ "$RUNNER_OS" = Linux ]; then
-            docker run --rm --network host -v "$PWD:/w" -w /w -e OPENKEN_DOWNLOAD_URL alpine:3 sh -c \
-              "apk add -q libstdc++ && sh static/install.sh && sh .github/scripts/smoke.sh /root/.local/bin/openken $VERSION"
+            docker run --rm --network host -v "$PWD:/w" -w /w -e MOOT_DOWNLOAD_URL alpine:3 sh -c \
+              "apk add -q libstdc++ && sh static/install.sh && sh .github/scripts/smoke.sh /root/.local/bin/moot $VERSION"
           fi
       - name: Homebrew
         if: ${{ !cancelled() && runner.os != 'Windows' }}
@@ -101,18 +101,18 @@ jobs:
         run: |
           python3 -m http.server 7391 --bind 127.0.0.1 --directory built/release & sleep 2
           command -v brew > /dev/null || eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          brew tap-new --no-git openken/check > /dev/null
-          sed "s#https://github.com/.*/download/v$VERSION#$OPENKEN_DOWNLOAD_URL#; s#^  license#  version \"$VERSION\"\n  license#" \
-            built/release/openken.rb > "$(brew --repository)/Library/Taps/openken/homebrew-check/Formula/openken.rb"
-          brew install openken/check/openken
-          brew test openken/check/openken
-          sh .github/scripts/smoke.sh "$(brew --prefix)/bin/openken" "$VERSION"
+          brew tap-new --no-git moot/check > /dev/null
+          sed "s#https://github.com/.*/download/v$VERSION#$MOOT_DOWNLOAD_URL#; s#^  license#  version \"$VERSION\"\n  license#" \
+            built/release/moot.rb > "$(brew --repository)/Library/Taps/moot/homebrew-check/Formula/moot.rb"
+          brew install moot/check/moot
+          brew test moot/check/moot
+          sh .github/scripts/smoke.sh "$(brew --prefix)/bin/moot" "$VERSION"
       - name: install.ps1
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         run: |
           python -m http.server 7391 --bind 127.0.0.1 --directory built/release & sleep 4
           for shell in powershell pwsh; do
             "$shell" -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -Raw static/install.ps1 | Invoke-Expression"
-            exe="$USERPROFILE\\.local\\bin\\openken.exe"
+            exe="$USERPROFILE\\.local\\bin\\moot.exe"
             sh .github/scripts/smoke.sh "$exe" "$VERSION" "${exe//\\/\\\\}"
           done

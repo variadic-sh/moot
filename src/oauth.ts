@@ -36,7 +36,7 @@ export function oauth(app: Hono<Env>, pool: Pool) {
     (c) =>
       c.json({
         resource: origin + '/mcp',
-        resource_name: 'OpenKen',
+        resource_name: 'Moot',
         resource_documentation: origin + '/cli#agents',
         authorization_servers: [origin],
         bearer_methods_supported: ['header'],
@@ -67,19 +67,19 @@ export function oauth(app: Hono<Env>, pool: Pool) {
     const { client_id: id = '', redirect_uri: back = '', ...asked } = c.req.query()
     await limit(pool, 'app ' + user.id, 120, 3600)
     const from = await known(id)
-    check(from, 'OpenKen could not check which app sent you here. Go back to it and try again.')
+    check(from, 'Moot could not check which app sent you here. Go back to it and try again.')
     const to = reaches(back)
     check(to && listed(from, back), 'This app asked to be answered at an address that is not its own.')
     check(
       asked.response_type === 'code' &&
         asked.code_challenge_method === 'S256' &&
         /^[\w-]{43}$/.test(asked.code_challenge ?? ''),
-      'This app asked in a way OpenKen does not support. An update may fix it.',
+      'This app asked in a way Moot does not support. An update may fix it.',
     )
     // A token for this site must not end up at a server that only says it is this one.
     check(
       [origin + '/mcp', origin + '/', origin].includes(asked.resource ?? ''),
-      'This app wants to connect to something other than OpenKen.',
+      'This app wants to connect to something other than Moot.',
     )
     const wanted = (asked.scope ?? '').split(' ').filter((name) => Object.hasOwn(permissions, name)),
       refused = needed.get(user.id)

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "ui.html" import recent with context %}
-{% block title %}Comments / OpenKen{% endblock %}
+{% block title %}Comments / Moot{% endblock %}
 {% block main %}<section class="page">
 <h1>Comments</h1>
 <div class="sort">{% for k in [''].concat(kinds) %}<a href="{{url('/comments',{kind:k})}}"{% if (request.args.kind or '')==k %} aria-current="page"{% endif %}>{{k or 'All'}}</a>{% endfor %}</div>

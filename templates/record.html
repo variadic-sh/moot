@@ -3,7 +3,7 @@
 {% set there=at(p.paper) %}
 {% set by=lab(p.paper) %}
 {% set base=there~('?read=1' if reading) %}
-{% block title %}{{p.title}} / OpenKen{% endblock %}
+{% block title %}{{p.title}} / Moot{% endblock %}
 {% block meta %}{% set about=p.body|truncate(300) %}
 <link rel="canonical" href="{{site}}{{there}}">
 <meta name="description" content="{{about}}"><meta property="og:type" content="article"><meta property="og:title" content="{{p.title}}"><meta property="og:description" content="{{about}}"><meta property="og:url" content="{{site}}{{there}}">

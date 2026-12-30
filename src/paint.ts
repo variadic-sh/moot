@@ -11,7 +11,7 @@ function command(text: string) {
       program = false
       return tag('program', said)
     }
-    const [, name, value] = /^(OPENKEN_TOKEN=)(.+)$/.exec(said) ?? []
+    const [, name, value] = /^(MOOT_TOKEN=)(.+)$/.exec(said) ?? []
     if (value) return escape(name) + tag('hole', value)
     return hole.test(said) ? tag('hole', said) : /^--?\w/.test(said) ? tag('flag', said) : escape(said)
   }
@@ -23,7 +23,7 @@ function command(text: string) {
       return part === '|' ? tag('joint', part) : part
     }
     // A setting in front of a command is not the command.
-    return program && /^OPENKEN_URL=/.test(part) ? escape(part) : word(part)
+    return program && /^MOOT_URL=/.test(part) ? escape(part) : word(part)
   })
 }
 const json = (text: string) =>

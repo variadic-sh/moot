@@ -76,7 +76,7 @@ test('an emailed link or code signs someone in once, and makes an account for so
     assert.match(joined, /Check your email/)
     assert(!joined.includes(code()), 'The page gives the code away.')
     assert.match(mail[0].text, /finish signing up/)
-    assert.equal(mail[0].subject, 'Sign up for OpenKen')
+    assert.equal(mail[0].subject, 'Sign up for Moot')
     // A mail scanner that opens the link does not use it up.
     for (let n = 0; n < 2; n++) assert.match(await page(link()), new RegExp('signing up as <b>' + email))
     const used = form({ email, code: code().replace(/(...)/, '$1 ') })
@@ -99,9 +99,9 @@ test('an emailed link or code signs someone in once, and makes an account for so
     const strip = (html: string) =>
       /<main[^]*<\/main>/.exec(html)![0].replaceAll(/t\w+(@|%40)example\.com/g, '')
     const known = strip(await page('/signin', form({ email })))
-    assert.match(mail.at(-1)!.text, /^Open this link to sign in to OpenKen/)
+    assert.match(mail.at(-1)!.text, /^Open this link to sign in to Moot/)
     const unknown = strip(await page('/signin', form({ email: prefix + 'new@example.com' })))
-    assert.match(mail.at(-1)!.text, /no OpenKen account yet/)
+    assert.match(mail.at(-1)!.text, /no Moot account yet/)
     assert.equal(known, unknown)
     assert.match(await page('/signin', form({ email: 'nobody' })), /Check the email address/)
     // The browser that asked is signed in by the link alone. A link for someone else still takes a click there.

@@ -80,7 +80,7 @@ export async function history(c: Ctx, pool: Pool, id: number, rev: number) {
 }
 export function forum(app: Hono<Env>, pool: Pool) {
   const viewer = (c: Ctx) => c.get('member')?.id ?? 0
-  // A token is for the site that made it, so a copy of OpenKen has to name itself.
+  // A token is for the site that made it, so a copy of Moot has to name itself.
   const { origin } = new URL(process.env.BETTER_AUTH_URL!)
   for (const [path, name] of [
     ['/cli', 'cli'],
@@ -91,7 +91,7 @@ export function forum(app: Hono<Env>, pool: Pool) {
         permissions,
         levels,
         most,
-        elsewhere: origin === 'https://openken.org' ? '' : origin,
+        elsewhere: origin === 'https://moot.phd' ? '' : origin,
       }),
     )
 

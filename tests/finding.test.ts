@@ -29,7 +29,7 @@ test('a copy of the site has terms and a privacy policy once it says who runs it
   Object.assign(process.env, { OPERATOR: 'Example, Inc.', CONTACT: 'hello@example.com' })
   t.after(() => ['OPERATOR', 'CONTACT'].forEach((name) => delete process.env[name]))
   for (const path of ['/terms', '/privacy'])
-    assert.match(await page(req(path)), /Example, Inc\. runs OpenKen[^]*mailto:hello@example\.com/)
+    assert.match(await page(req(path)), /Example, Inc\. runs Moot[^]*mailto:hello@example\.com/)
   assert.match(await page(req('/signup')), /you agree to the <a href="\/terms">/)
 })
 test('every link in the footer opens a page, at the part it names', async (t) => {

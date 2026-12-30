@@ -63,9 +63,9 @@ export function options(database: Pool) {
         sendVerificationOTP: ({ email, otp }) =>
           mail({
             to: email,
-            subject: otp + ' is your OpenKen code',
+            subject: otp + ' is your Moot code',
             about:
-              'Enter this code in your OpenKen settings to use this email there. It works for 15 minutes.',
+              'Enter this code in your Moot settings to use this email there. It works for 15 minutes.',
             code: otp,
           }),
       }),

@@ -1,31 +1,31 @@
 #!/bin/sh
-# Installs the openken command on macOS or Linux and checks the download before it is put in place.
+# Installs the moot command on macOS or Linux and checks the download before it is put in place.
 #
-#   curl -fsSL https://openken.org/install.sh | sh
+#   curl -fsSL https://moot.phd/install.sh | sh
 #
-# OPENKEN_VERSION       The version to install, as 0.1.0. The newest by default.
-# OPENKEN_INSTALL_DIR   Where the command goes. ~/.local/bin by default.
-# OPENKEN_DOWNLOAD_URL  A directory holding a release's files, in place of the release's own.
+# MOOT_VERSION       The version to install, as 0.1.0. The newest by default.
+# MOOT_INSTALL_DIR   Where the command goes. ~/.local/bin by default.
+# MOOT_DOWNLOAD_URL  A directory holding a release's files, in place of the release's own.
 set -eu
 
 # One function, called on the last line, so a download cut short runs nothing.
 main() {
-  releases=https://github.com/variadic-sh/openken/releases
-  dir="${OPENKEN_INSTALL_DIR:-$HOME/.local/bin}"
-  version="${OPENKEN_VERSION:-}"
+  releases=https://github.com/variadic-sh/moot/releases
+  dir="${MOOT_INSTALL_DIR:-$HOME/.local/bin}"
+  version="${MOOT_VERSION:-}"
   version="${version#v}"
-  base="${OPENKEN_DOWNLOAD_URL:-}"
+  base="${MOOT_DOWNLOAD_URL:-}"
   base="${base%/}"
 
   fail() {
-    echo "openken install: $*" >&2
+    echo "moot install: $*" >&2
     exit 1
   }
 
   case "$(uname -s)" in
     Darwin) os=darwin ;;
     Linux) os=linux ;;
-    MINGW* | MSYS* | CYGWIN*) fail "on Windows, run this in PowerShell: irm https://openken.org/install.ps1 | iex" ;;
+    MINGW* | MSYS* | CYGWIN*) fail "on Windows, run this in PowerShell: irm https://moot.phd/install.ps1 | iex" ;;
     *) fail "there is no build for $(uname -s)" ;;
   esac
   case "$(uname -m)" in
@@ -67,31 +67,31 @@ main() {
     version="$(cat "$tmp/VERSION")"
   fi
   base="${base:-$releases/download/v$version}"
-  asset="openken-$platform.tar.gz"
-  fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" || fail "there is no openken $version"
+  asset="moot-$platform.tar.gz"
+  fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" || fail "there is no moot $version"
   expected="$(awk -v f="$asset" '$2 == f { print $1 }' "$tmp/SHA256SUMS")"
-  [ -n "$expected" ] || fail "openken $version has no build for $platform"
-  echo "Downloading openken $version ($platform)"
+  [ -n "$expected" ] || fail "moot $version has no build for $platform"
+  echo "Downloading moot $version ($platform)"
   fetch "$base/$asset" "$tmp/$asset" || fail "cannot download $base/$asset"
   [ "$(sha256 "$tmp/$asset")" = "$expected" ] || fail "$asset does not match its checksum. Nothing was installed."
   tar -xzf "$tmp/$asset" -C "$tmp"
-  "$tmp/openken" --version > "$tmp/ran" 2>&1 || {
+  "$tmp/moot" --version > "$tmp/ran" 2>&1 || {
     sed 's/^/  /' "$tmp/ran" >&2
     case "$platform" in
-      *-musl) fail "openken does not run here. On Alpine, first run: apk add libstdc++" ;;
-      *) fail "openken does not run here. It needs macOS 13.5, or Linux with glibc 2.28." ;;
+      *-musl) fail "moot does not run here. On Alpine, first run: apk add libstdc++" ;;
+      *) fail "moot does not run here. It needs macOS 13.5, or Linux with glibc 2.28." ;;
     esac
   }
 
   # Renamed into place, so a copy that is running keeps its file.
   mkdir -p "$dir"
-  cp "$tmp/openken" "$dir/.openken.$$"
-  chmod 755 "$dir/.openken.$$"
-  mv -f "$dir/.openken.$$" "$dir/openken"
-  doc="$(dirname "$dir")/share/doc/openken"
+  cp "$tmp/moot" "$dir/.moot.$$"
+  chmod 755 "$dir/.moot.$$"
+  mv -f "$dir/.moot.$$" "$dir/moot"
+  doc="$(dirname "$dir")/share/doc/moot"
   mkdir -p "$doc" && cp "$tmp/LICENSES.txt" "$doc/" || echo "Could not write the licenses to $doc." >&2
 
-  echo "Installed $("$dir/openken" --version) at $dir/openken"
+  echo "Installed $("$dir/moot" --version) at $dir/moot"
   case ":$PATH:" in
     *":$dir:"*) ;;
     *) echo "$dir is not on your PATH. Add this line to your shell's profile: export PATH=\"$dir:\$PATH\"" ;;
