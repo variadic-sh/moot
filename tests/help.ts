@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import https from 'node:https'
 import { database, nonce, required } from '../src/db.ts'
 import { migrate } from '../scripts/migrate.ts'
 import { createApp } from '../src/app.ts'
@@ -14,10 +15,14 @@ const ask = globalThis.fetch
 globalThis.fetch = async (input, init) => {
   const { hostname, href } = new URL(input instanceof Request ? input.url : input)
   if (hostname === '127.0.0.1') return ask(input, init)
+  return none(href)
+}
+function none(href: string): never {
   process.exitCode = 1
   console.error('A test asked for ' + href)
   throw Error('A test asked for ' + href)
 }
+https.get = (url: unknown) => none(String(url))
 
 // A migrated database, and a site running on it. Each suite makes its own accounts, so suites can share one database.
 const connection = process.env.TEST_DATABASE_URL

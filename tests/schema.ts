@@ -71,8 +71,8 @@ export const named = (method: string, path: string) =>
 
 // The ones a suite has had an answer from.
 export const answered = new Set<string>()
-// How the openken command signs in, which is nothing for another program to build on.
-export const ours = /^\/api\/(auth\/|login|logout)/
+// How the openken command and apps sign in. The first is nothing for another program to build on, and the second is OAuth.
+export const ours = /^\/api\/(auth\/|oauth\/|login|logout)/
 export async function matches(
   method: string,
   address: string,

@@ -15,6 +15,7 @@ import { limit } from './limits.ts'
 import { hosted } from './mcp.ts'
 import { moderation } from './moderation.ts'
 import { notices } from './notices.ts'
+import { oauth } from './oauth.ts'
 import { verification } from './orcid.ts'
 import { pdfjs } from './paper.ts'
 import { discovery } from './page.ts'
@@ -202,6 +203,7 @@ export function createApp(pool = database()) {
   moderation(app, pool)
   notices(app, pool)
   verification(app, pool, claim, admit)
-  hosted(app)
+  oauth(app, pool)
+  hosted(app, pool)
   return app
 }

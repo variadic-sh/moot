@@ -65,6 +65,7 @@ export async function close(pool: Pool, id: number) {
     await db.query('DELETE FROM subscriptions WHERE account=$1', [id])
     await db.query('DELETE FROM follows WHERE follower=$1 OR followed=$1', [id])
     await db.query('DELETE FROM logins WHERE account=$1', [id])
+    await db.query('DELETE FROM grants WHERE account=$1', [id])
     await db.query('DELETE FROM coauthors WHERE member=$1 AND joined IS NULL', [id])
     await disconnect(db, id)
     await db.query(

@@ -75,8 +75,8 @@ test('the CLI page has every address in the API, and none that is gone', async (
     (await new Hono().on(method, r.path, (c) => c.text('')).request(origin + path, { method })).ok
   const some = async <T>(items: T[], is: (item: T) => Promise<boolean>) =>
     (await Promise.all(items.map(is))).includes(true)
-  // The command uses these to sign in, and /api is this page.
-  for (const r of routes.filter((r) => /^\/api\/(?!auth\/|login|logout)/.test(r.path)))
+  // The command and apps use these to sign in, and /api is this page.
+  for (const r of routes.filter((r) => /^\/api\/(?!auth\/|oauth\/|login|logout)/.test(r.path)))
     assert(await some(said, (s) => answers(r, s)), 'Not on the page: ' + r.method + ' ' + r.path)
   for (const l of listed)
     assert(await some(routes, (r) => answers(r, l)), 'Nothing answers ' + l.method + ' ' + l.path)

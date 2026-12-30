@@ -14,6 +14,8 @@ export const permissions = {
   publish: 'Publish papers under your name',
 }
 export type Permission = keyof typeof permissions
+// What an app gets when it does not say what it wants.
+export const usual: Permission[] = ['comment', 'vote']
 // A token keeps the names it was made with. To rename or split a permission, raise the version and say here what the
 // names of the one before become, so that a token never gains or loses anything by itself.
 const version = 1
@@ -43,10 +45,14 @@ export function chosen(input: Choice) {
   check(['0', '30', '90', '365'].includes(days), 'Choose when the token expires.')
   return { name: clean(input.name, 70), permissions: permitted, days }
 }
-export async function issue(db: DB, account: number, input: Choice) {
-  const { name, permissions: wanted, days } = chosen(input)
+// Whether an account may have one more.
+export async function spare(db: DB, account: number) {
   const held = await rows(db, 'SELECT FROM tokens WHERE account=$1 AND revoked IS NULL', account)
   check(held.length < 50, 'Revoke a token you no longer use first.')
+}
+export async function issue(db: DB, account: number, input: Choice) {
+  const { name, permissions: wanted, days } = chosen(input)
+  await spare(db, account)
   const body = Array.from({ length: 36 }, () => letters[randomInt(62)]).join('')
   const token = 'openken_' + body + check6(body)
   await db.query(

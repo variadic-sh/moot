@@ -159,9 +159,10 @@
 <script type="module" src="{{asset('pdf.js')}}"></script>
 {% endmacro %}
 {# What a token may do, and for how long. #}
-{% macro grants(permissions) %}
+{% macro grants(permissions,asked=['comment','vote']) %}
 <fieldset class="grants-choice"><legend>What it can do</legend>
-{% for key,what in permissions %}<label class="check"><input type="checkbox" name="permissions" value="{{key}}"{% if key in ['comment','vote'] %} checked{% endif %}><span>{{key|capitalize}}<small>{{what}}</small></span></label>{% endfor %}</fieldset>
+{% for key,what in permissions %}<label class="check"><input type="checkbox" name="permissions" value="{{key}}"{% if key in asked %} checked{% endif %}><span>{{key|capitalize}}<small>{{what}}</small></span></label>{% endfor %}
+<p class="caption">It can also read your inbox.</p></fieldset>
 <label>Expires<select name="days"><option value="30">In 30 days</option><option value="90" selected>In 90 days</option><option value="365">In a year</option><option value="0">Never</option></select></label>
 {% endmacro %}
 {# How a moderator takes something down. #}

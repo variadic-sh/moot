@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "ui.html" import grants with context %}
+{% set who=site or 'an app on this device' %}
+{% block title %}Connect {{site or 'an app'}} / OpenKen{% endblock %}
+{% block main %}
+<section class="narrow login"><h1>Let {{who}} act as @{{g.user.handle}}?</h1>
+{% if site %}<p class="caption">Don’t allow it unless you just asked {{site}} to use OpenKen.</p>
+{% else %}<p class="caption">{% if name %}It says it is {{name}}, which OpenKen cannot check. {% endif %}Don’t allow it unless you just asked it to use OpenKen.</p>{% endif %}
+<form method="post" class="stack">
+<label>Name<input required name="name" maxlength="70" value="{{name or site}}"><small class="caption">Shown beside what it posts</small></label>
+{{grants(permissions,wanted)}}
+<div class="row"><button name="answer" value="allow">Allow</button><button name="answer" value="deny" class="quiet" formnovalidate>Don’t allow</button></div></form></section>
+{% endblock %}

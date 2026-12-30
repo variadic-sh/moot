@@ -2,12 +2,12 @@ import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { first } from '../src/db.ts'
 import { operations } from '../client/operations.mjs'
-import { app, origin, paper, person, pool, prefix, signup } from './help.ts'
+import { app, connect, origin, paper, person, pool, prefix, signup } from './help.ts'
 
 after(() => pool.end())
 
 const modern = '2026-07-28'
-type Answer = { result?: any; error?: { code: number; message: string } }
+type Answer = { id?: unknown; result?: any; error?: { code: number; message: string } }
 // One message to the server, the way a program from before July 2026 sends it, or one from after.
 async function send(
   method: string,
@@ -45,7 +45,7 @@ async function send(
 const call = (name: string, args: object = {}, headers: Record<string, string> = {}, now = true) =>
   send('tools/call', { name: 'openken_' + name, arguments: args }, headers, now)
 
-test('programs from before and after July 2026 get the same tools, and all of them only read', async () => {
+test('programs from before and after July 2026 get the same tools, and know which of them only read', async () => {
   const hello = await send(
     'initialize',
     { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } },
@@ -67,17 +67,30 @@ test('programs from before and after July 2026 get the same tools, and all of th
     string,
     { permission?: string; mine?: boolean }
   >
-  const reading = Object.keys(shared).filter((k) => !shared[k].permission && !shared[k].mine)
+  const listed = after.result.tools as {
+    name: string
+    annotations: { readOnlyHint: boolean }
+    inputSchema: { type: string }
+    _meta: { securitySchemes: object[] }
+  }[]
+  // What checks files against their digest proves nothing on the server that keeps both.
   assert.deepEqual(
-    after.result.tools.map((t: { name: string }) => t.name).sort(),
-    reading
+    listed.map((t) => t.name).sort(),
+    Object.keys(shared)
       .filter((k) => k !== 'verify')
       .map((k) => 'openken_' + k)
       .sort(),
   )
-  for (const tool of after.result.tools) {
-    assert.equal(tool.annotations.readOnlyHint, true)
+  for (const tool of listed) {
+    const { permission, mine } = shared[tool.name.slice(8)]
+    assert.equal(tool.annotations.readOnlyHint, !permission, tool.name)
     assert.equal(tool.inputSchema.type, 'object')
+    assert.deepEqual(
+      tool._meta.securitySchemes,
+      permission
+        ? [{ type: 'oauth2', scopes: [permission] }]
+        : [mine ? { type: 'oauth2', scopes: [] } : { type: 'noauth' }],
+    )
   }
 })
 
@@ -101,8 +114,75 @@ test('the tools answer what the site has', async () => {
   assert.doesNotMatch(missing.result.content[0].text, /at |Error:/)
   const wrong = await call('read', { paper: 'nope' })
   assert.equal(wrong.result.isError, true)
-  for (const name of ['comment', 'vote', 'inbox', 'verify', 'nothing'])
-    assert((await call(name)).error, name)
+  for (const name of ['verify', 'nothing']) assert((await call(name)).error, name)
+})
+
+test('a tool that needs an account says where to sign in, and one that reads never does', async () => {
+  const guide = origin + '/.well-known/oauth-protected-resource/mcp'
+  const refused = async (name: string, status: number, scope: string, headers = {}) => {
+    for (const now of [true, false]) {
+      const { res, id, result } = await call(name, {}, headers, now)
+      assert.equal(res.status, status, name)
+      const how = res.headers.get('www-authenticate')!
+      assert(
+        how.startsWith(`Bearer error="${status === 401 ? 'invalid_token' : 'insufficient_scope'}", `),
+      )
+      assert(how.includes(`resource_metadata="${guide}", scope="${scope}"`), how)
+      assert.equal(res.headers.get('access-control-expose-headers'), 'WWW-Authenticate')
+      assert.deepEqual([id, result.isError, result._meta], [1, true, { 'mcp/www_authenticate': [how] }])
+    }
+  }
+  await refused('vote', 401, 'comment vote')
+  await refused('inbox', 401, 'comment vote')
+  await refused('publish', 401, 'comment vote publish')
+  // A token that stopped working is no way to read as nobody, or the person would never hear of it.
+  for (const token of ['openken_' + 'a'.repeat(42), 'nonsense'])
+    await refused('papers', 401, 'comment vote', { authorization: 'Bearer ' + token })
+
+  const http = await signup(prefix + 'held'),
+    { token } = await connect(http, 'vote'),
+    headers = { authorization: 'Bearer ' + token }
+  await refused('comment', 403, 'comment vote', headers)
+  await refused('draft', 403, 'vote draft', headers)
+  assert.equal((await call('papers', {}, headers)).res.status, 200)
+  assert(!(await call('inbox', {}, headers)).result.isError)
+
+  // Programs from before July 2026 may send several messages at once.
+  const several = await app.request(origin + '/mcp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+    body: JSON.stringify(
+      ['papers', 'comment'].map((name, id) => ({
+        ...{ jsonrpc: '2.0', id, method: 'tools/call' },
+        params: { name: 'openken_' + name, arguments: {} },
+      })),
+    ),
+  })
+  assert.equal(several.status, 401)
+})
+
+test('someone who signed in writes under their name, as the app they allowed', async () => {
+  const { pid, entry } = await paper(await person('host')),
+    name = prefix + 'guest',
+    http = await signup(name),
+    { token } = await connect(http, 'comment', 'vote'),
+    headers = { authorization: 'Bearer ' + token }
+  for (const now of [true, false]) {
+    const body = 'Holds in two dimensions, too. ' + now
+    const { result } = await call('comment', { edition: pid + '/v1', body }, headers, now)
+    const made = (await first(
+      pool,
+      'SELECT f.body,f.agent,m.handle FROM feed f JOIN members m ON m.id=f.author WHERE f.id=$1',
+      result.structuredContent.id,
+    ))!
+    assert.deepEqual([made.body, made.agent, made.handle], [body, 'Lab', name])
+  }
+  assert(!(await call('vote', { target: pid, value: 1 }, headers)).result.isError)
+  const { vote } = (await first(pool, 'SELECT vote FROM reactions WHERE entry=$1', entry))!
+  assert.equal(vote, 1)
+  const hello = await send('server/discover', {}, headers)
+  assert(hello.result.instructions.includes(`signed in as @${name}, who lets you comment, vote.`))
+  assert(hello.result.instructions.length < 2048)
 })
 
 test('it belongs to nobody, whoever asks', async () => {

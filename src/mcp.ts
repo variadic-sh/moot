@@ -1,25 +1,40 @@
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server'
 import type { Hono } from 'hono'
 import { cors } from 'hono/cors'
+import { HTTPException } from 'hono/http-exception'
+import type { Pool } from 'pg'
 import { asker } from '../client/archive.mjs'
 import { operations } from '../client/operations.mjs'
 import skill from '../client/skill.mjs'
-import type { Env } from './views.ts'
+import { guide, site } from './oauth.ts'
+import { agent, permissions, usual, type Permission } from './tokens.ts'
+import type { Ctx, Env } from './views.ts'
 
 // The tools of `openken mcp` at an address, for an agent with nowhere to run a command, such as one in a browser or on a
 // phone. Each tool asks this site what the command would ask it.
-export function hosted(app: Hono<Env>) {
-  const { origin } = new URL(process.env.BETTER_AUTH_URL!)
-  // Nothing here runs a command, and for now nothing here writes.
-  const instructions =
-    skill.replace(/Each openken_ tool is also a command.*\n\n/, '') +
-    '\n\nHere you can only read. To vote and comment, the person you work for needs the openken command: ' +
-    origin +
-    '/cli'
-  const handler = createMcpHandler(({ requestInfo }) => {
+export function hosted(app: Hono<Env>, pool: Pool) {
+  const origin = site()
+  // Checking files against their digest proves nothing on the server that keeps both.
+  const offered = (request: ReturnType<typeof asker>) =>
+    Object.entries(operations({ origin, request })).flatMap(([name, op]) =>
+      name === 'verify'
+        ? []
+        : {
+            name: 'openken_' + name,
+            op,
+            needs: op.permission as Permission | undefined,
+            mine: 'mine' in op,
+          },
+    )
+  // Nothing here runs a command.
+  const about = skill.replace(/Each openken_ tool is also a command.*\n\n/, '')
+  const handler = createMcpHandler(({ requestInfo, authInfo }) => {
+    const standing = authInfo
+      ? `You are signed in as @${authInfo.extra!.handle}, who lets you ${authInfo.scopes.join(', ')}. Another tool asks them for more, so use one only when they want that.`
+      : 'Nobody is signed in, and reading needs no account. Any other tool first asks the person you work for to sign in, so use one only when they want that.'
     const server = new McpServer(
       { name: 'openken', title: 'OpenKen', version: '1.0.0', websiteUrl: origin },
-      { instructions, capabilities: { tools: { listChanged: false } } },
+      { instructions: about + '\n\n' + standing, capabilities: { tools: { listChanged: false } } },
     )
     const ask: typeof fetch = async (url, init) => {
       const headers = new Headers(init?.headers)
@@ -30,31 +45,91 @@ export function hosted(app: Hono<Env>) {
       }
       return app.fetch(new Request(url, { ...init, headers }))
     }
-    const all = operations({ origin, request: asker(origin, () => undefined, { ask, unsigned: '' }) })
-    for (const [name, op] of Object.entries(all)) {
-      // Checking files against their digest proves nothing on the server that keeps both.
-      if (op.permission || 'mine' in op || name === 'verify') continue
+    for (const { name, op, needs, mine } of offered(
+      asker(origin, () => authInfo?.token, { ask, unsigned: 'Sign in first.' }),
+    ))
       server.registerTool(
-        'openken_' + name,
+        name,
         {
           description: op.description,
           inputSchema: op.schema,
-          annotations: { readOnlyHint: true, openWorldHint: true },
+          annotations: { readOnlyHint: !needs, openWorldHint: true },
+          // ChatGPT reads here which tools need a sign-in.
+          _meta: {
+            securitySchemes: [
+              needs || mine ? { type: 'oauth2', scopes: needs ? [needs] : [] } : { type: 'noauth' },
+            ],
+          },
         },
         async (input: unknown) => {
           const data = await op.run(input)
           return { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data }
         },
       )
-    }
     return server
   })
-  // It takes no cookie, so any page anywhere may use it.
-  app.use('/mcp', cors({ origin: '*', maxAge: 86400 }))
-  app.all('/mcp', (c) =>
-    // Someone who opens the address in a browser wants to know what it is.
-    c.req.method === 'GET' && c.req.header('accept')?.includes('text/html')
-      ? c.redirect('/cli#agents')
-      : handler.fetch(c.req.raw),
+
+  // A refusal that tells the app where someone can sign in, or allow more. It then asks them, and tries again.
+  function refuse(c: Ctx, status: 401 | 403, why: string, scopes: string[], id: unknown = null) {
+    const error = status === 401 ? 'invalid_token' : 'insufficient_scope'
+    const how = `Bearer error="${error}", error_description="${why}", resource_metadata="${guide()}", scope="${scopes.join(' ')}"`
+    c.header('WWW-Authenticate', how)
+    const result = {
+      isError: true,
+      content: [{ type: 'text', text: why }],
+      // ChatGPT reads it here too.
+      _meta: { 'mcp/www_authenticate': [how] },
+    }
+    return c.json({ jsonrpc: '2.0', id, result }, status)
+  }
+  const tools = new Map(
+    offered(async () => {
+      throw Error('Nothing asks through these.')
+    }).map((tool) => [tool.name, tool]),
   )
+  type Message = { id?: unknown; method?: string; params?: { name?: string } } | null
+  // It takes no cookie, so any page anywhere may use it.
+  app.use('/mcp', cors({ origin: '*', exposeHeaders: ['WWW-Authenticate'], maxAge: 86400 }))
+  app.all('/mcp', async (c) => {
+    // Someone who opens the address in a browser wants to know what it is.
+    if (c.req.method === 'GET' && c.req.header('accept')?.includes('text/html'))
+      return c.redirect('/cli#agents')
+    const said: Message | Message[] = await c.req.raw
+      .clone()
+      .json()
+      .catch(() => null)
+    const calls = [said].flat().filter((message) => message?.method === 'tools/call'),
+      used = calls.flatMap((call) => tools.get(String(call!.params?.name)) ?? []),
+      needed = used.flatMap(({ needs }) => needs ?? []),
+      all = (have: string[]) =>
+        Object.keys(permissions).filter(
+          (name) => have.includes(name) || needed.includes(name as Permission),
+        ),
+      id = Array.isArray(said) ? null : said?.id
+    if (!c.req.header('authorization')) {
+      if (used.some(({ needs, mine }) => needs || mine))
+        return refuse(c, 401, 'Sign in to OpenKen to do this.', all(usual), id)
+      return handler.fetch(c.req.raw)
+    }
+    let user
+    try {
+      user = await agent(c, pool)
+    } catch (error) {
+      if (error instanceof HTTPException && error.status === 401)
+        return refuse(c, 401, error.message, all(usual), id)
+      throw error
+    }
+    const missing = needed.find((name) => !user.permissions.includes(name))
+    if (missing)
+      return refuse(c, 403, `Allow this app to ${missing} on OpenKen first.`, all(user.permissions), id)
+    const token = c.req.header('authorization')!.replace(/^\S+ /, '')
+    return handler.fetch(c.req.raw, {
+      authInfo: {
+        token,
+        clientId: user.agent!,
+        scopes: user.permissions,
+        extra: { handle: user.handle },
+      },
+    })
+  })
 }
