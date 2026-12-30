@@ -7,15 +7,16 @@
 }
 @font-face{font-family:Newsreader;src:url('/static/newsreader-normal.woff2') format('woff2');font-weight:200 800;font-display:swap}
 @font-face{font-family:Newsreader;src:url('/static/newsreader-italic.woff2') format('woff2');font-weight:200 800;font-style:italic;font-display:swap}
+/* Signal is for marks and lines. White words go on fill, which is as light as they can be read on, and orange words are hot. */
 :root{
  color-scheme:light dark;
  --paper:#fff;--ink:#0a0a0a;--fg:#333;--muted:#646464;--tint:#f4f4f4;--rule:#e4e4e4;--edge:#c4c4c4;
- --mark:#ffe14d;--alert:#c0271a;--good:#1d6b45;--signal:#ff4326;--round:6px;
+ --mark:#ffe14d;--alert:#c0271a;--good:#1d6b45;--signal:#ff4326;--fill:#e03400;--hot:var(--fill);--round:6px;
  --ui:Archivo,-apple-system,"Segoe UI",Arial,sans-serif;--text:Newsreader,Georgia,serif;--code:ui-monospace,Menlo,Consolas,monospace;
 }
 @media(prefers-color-scheme:dark){:root{
  --paper:#0a0a0a;--ink:#fff;--fg:#d6d6d6;--muted:#9c9c9c;--tint:#1b1b1b;--rule:#262626;--edge:#444;
- --mark:#6b5a00;--alert:#ff8a73;--good:#8fd6b0;
+ --mark:#6b5a00;--alert:#ff8a73;--good:#8fd6b0;--hot:var(--signal);
 }}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -28,15 +29,16 @@ h2{font-size:24px;line-height:30px;letter-spacing:-.018em}
 h3{font:600 14px/20px var(--ui)}
 a{color:inherit;text-decoration:none;text-underline-offset:4px;text-decoration-thickness:1px}
 a:hover{text-decoration:underline}
+/* Links turn orange under the pointer. Buttons, tabs, menus, votes, and quoted passages have their own way to answer it. */
+@media(hover:hover){a:not(.button,.brand,.skip,.ref,.pdf-link,.sort a,.layouts a,.account a,.voting a,.hero-actions a,[aria-current]):hover{color:var(--hot);text-decoration-color:currentColor}}
 /* A link in running text is underlined. One that is a title, a tab, or a byline is not. */
 :is(p,.aside,.row,.onward,.older,.viewer-bar,.pick)>a:not(.button),.row>a:not(.button),.found a,.proposal small a,a:is(.onward,.older),.headline>a{text-decoration:underline;text-decoration-color:var(--edge)}
-:is(p,.aside,.row,.onward,.older,.viewer-bar,.pick)>a:hover,a:is(.onward,.older):hover,.headline>a:hover{text-decoration-color:var(--ink)}
 p{text-wrap:pretty}
 small,.muted,time,.meta,.score,.at{color:var(--muted)}
 time{white-space:nowrap}
 small{font-size:14px}
 time,.points,.score,small{font-variant-numeric:tabular-nums}
-::selection{background:var(--signal);color:#000}
+::selection{background:var(--fill);color:#fff}
 ::highlight(passage){color:var(--ink);background:var(--mark)}
 :focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:2px}
 .wrap{width:min(1376px,100% - 64px);margin:auto}
@@ -102,10 +104,8 @@ textarea[name=source]{font:15px/1.5 var(--code)}
 .brand svg{width:25px;height:25px;transform:translateY(.15px);color:var(--signal)}
 .navlinks{gap:30px}
 .navlinks a{color:var(--muted)}
-.navlinks a:is(:hover,[aria-current]){color:var(--ink)}
-.navlinks a[aria-current]{position:relative}
+.navlinks a[aria-current]{position:relative;color:var(--ink);font-weight:600}
 .navlinks a[aria-current]::after{content:"";position:absolute;inset:auto 0 -9px;height:2px;border-radius:1px;background:var(--signal)}
-.navlinks a[aria-current]{font-weight:600}
 .actions{gap:22px;margin-left:auto}
 .find{display:flex;align-items:center;gap:8px;width:214px;height:40px;padding-inline:12px 4px;border-radius:var(--round);background:var(--tint);color:var(--muted)}
 .find:focus-within{outline:1px solid var(--edge)}
@@ -117,13 +117,12 @@ textarea[name=source]{font:15px/1.5 var(--code)}
 .account>summary{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--paper);font:650 15px/20px var(--ui);list-style:none;cursor:pointer}
 .account>summary::-webkit-details-marker{display:none}
 .account .news::after{content:"";position:absolute;top:-4px;right:-5px;width:10px;height:10px;border:2px solid var(--paper);border-radius:50%;background:var(--signal);box-sizing:content-box}
-.account a b{float:right;color:var(--signal)}
+.account a b{float:right;color:var(--hot)}
 .account>div{position:absolute;z-index:4;right:0;top:44px;min-width:178px;padding:6px;border:1px solid var(--rule);border-radius:8px;background:var(--paper);box-shadow:0 10px 28px #0002}
 .account :is(a,button.bare){display:block;width:100%;padding:7px 11px;border-radius:4px;text-align:left}
 .account :is(a,button.bare):hover{background:var(--tint);text-decoration:none}
 footer.wrap{display:flex;flex-wrap:wrap;gap:14px 22px;padding:24px 0 40px;border-top:1px solid var(--rule);font-size:14px;color:var(--muted)}
 footer a:first-child{margin-right:auto}
-footer a:hover{color:var(--ink)}
 #notice{position:fixed;z-index:8;bottom:22px;left:50%;transform:translateX(-50%);padding:12px 18px;border-radius:8px;background:var(--ink);color:var(--paper)}
 
 /* A plain page and a sign-in form */
@@ -158,7 +157,7 @@ small span{margin-left:16px}
 .headline>.sort:not(.whose) a:last-child:not([aria-current]){margin-right:-11px}
 .headline>.at,.chips{flex:none;white-space:nowrap}
 .chips{display:flex;gap:6px}
-.kind.first{background:var(--signal);color:#0a0a0a}
+.kind.first{background:var(--fill);color:#fff}
 .order{display:flex;align-items:center;gap:10px;margin:0 -7px 0 auto}
 /* Full papers, or one line for each. */
 .layouts{display:flex;gap:2px}
@@ -202,7 +201,7 @@ small span{margin-left:16px}
 .voting .locked{opacity:.4}
 .voting .ico{stroke-width:2.200}
 .points{font:600 15px/20px var(--ui);color:var(--fg)}
-.voting:has([aria-pressed=true]) .points,.voting [aria-pressed=true]{color:var(--signal)}
+.voting:has([aria-pressed=true]) .points,.voting [aria-pressed=true]{color:var(--hot)}
 /* A paper's vote is one box: beside it in a list, and a button with the others on its own page. */
 .voting.upvote{width:50px;margin:0}
 .upvote :is(.bare,a,.locked){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;width:50px;height:56px;border-radius:var(--round);box-shadow:inset 0 0 0 1px var(--edge);text-decoration:none}
@@ -213,8 +212,8 @@ small span{margin-left:16px}
 .upvote .points:empty{display:none}
 /* Together the arrow and the number sit in the middle of the box. */
 .upvote:not(.named) .points{margin-bottom:2px}
-.upvote [aria-pressed=true],.upvote [aria-pressed=true]:hover{background:var(--signal);box-shadow:none;color:#0a0a0a}
-.voting.upvote:has([aria-pressed=true]) .points{color:#0a0a0a}
+.upvote [aria-pressed=true],.upvote [aria-pressed=true]:hover{background:var(--fill);box-shadow:none;color:#fff}
+.voting.upvote:has([aria-pressed=true]) .points{color:#fff}
 .voting.named{width:auto}
 .named :is(.bare,a,.locked){flex-direction:row;gap:7px;width:auto;height:40px;padding:0 16px 0 12px;color:var(--ink);font:600 15px/20px var(--ui)}
 .named .points{line-height:20px}
@@ -222,7 +221,7 @@ small span{margin-left:16px}
 .tags{display:flex;width:fit-content;max-width:100%;border-radius:4px;box-shadow:inset 0 0 0 1px var(--edge);color:var(--muted);font:13px/22px var(--ui)}
 .tags>*{min-width:0;padding:1px 8px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tags>*+*{border-left:1px solid var(--edge)}
-.tags a:hover{color:var(--ink);text-decoration:none}
+.tags a:hover{text-decoration:none}
 .tags .origin{flex:none;max-width:24ch;color:var(--ink);font-weight:600}
 .tags .ours{display:flex;align-items:center;gap:5px}
 .ours svg{width:12px;height:12px;color:var(--signal)}
@@ -277,7 +276,7 @@ small span{margin-left:16px}
 .ranks :is(.kind,.place){top:-1.5px}
 .place{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:5px;color:var(--muted);font:600 13px/20px var(--ui);font-variant-numeric:tabular-nums}
 .place.near{background:var(--tint);color:var(--ink)}
-.place.first{background:var(--signal);color:#0a0a0a}
+.place.first{background:var(--fill);color:#fff}
 .leaders>a:not(.onward){display:flex;align-items:baseline;gap:10px;padding:6px 0}
 .leaders>a>span:nth-child(2){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .leaders small{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
@@ -445,7 +444,6 @@ del{background:color-mix(in srgb,var(--alert) 16%,transparent);text-decoration:l
 .sheet>h2{margin:48px 0 14px}
 .sheet>ol{padding-left:22px}
 .sheet>ol a{text-decoration:underline;text-decoration-color:var(--edge)}
-.sheet>ol a:hover{text-decoration-color:var(--ink)}
 .sheet>ol li+li{margin-top:6px}
 .prose{font:20px/32px var(--text)}
 .prose>*+*{margin-block-start:20px}
