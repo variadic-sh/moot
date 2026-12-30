@@ -1,7 +1,21 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { hash, required } from '../src/db.ts'
-import { connect, dir, form, json, page, paper, person, pool, prefix, req, signup } from './help.ts'
+import {
+  app,
+  connect,
+  dir,
+  form,
+  json,
+  origin,
+  page,
+  paper,
+  person,
+  pool,
+  prefix,
+  req,
+  signup,
+} from './help.ts'
 
 after(() => pool.end())
 
@@ -108,6 +122,20 @@ test('a copy of the command from before the site was renamed keeps working', asy
   assert.equal((await made('/api/me')).status, 401)
 
   const { pid } = await paper(await person('older'))
+  // Pages moved. The API and the tools did not, because a redirect loses the token.
+  const there = (path: string, init?: RequestInit) => app.request('https://openken.org' + path, init)
+  const moved = await there('/papers/' + pid + '?sort=new')
+  assert.deepEqual(
+    [moved.status, moved.headers.get('location')],
+    [301, origin + '/papers/' + pid + '?sort=new'],
+  )
+  assert.equal((await there('/install.sh')).status, 301)
+  assert.equal((await there('/about', { method: 'HEAD' })).status, 301)
+  assert.equal((await there('/api/papers/' + pid)).status, 200)
+  assert.equal((await there('/healthz')).status, 200)
+  const asked = { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }
+  for (const path of ['/mcp', '/api/logins', '/unsubscribe/none'])
+    assert.notEqual((await there(path, asked)).status, 301, path)
   const from = async (name: string) =>
     (await json(req('/api/papers?sort=new&from=' + name))).papers.map((p: { paper: string }) => p.paper)
   assert((await from('openken')).includes(pid))

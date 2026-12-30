@@ -45,6 +45,18 @@ export function createApp(pool = database()) {
     if (c.res.headers.get('content-type')?.startsWith('text/html'))
       c.header('Cache-Control', c.res.headers.get('cache-control') + ', no-transform')
   })
+  // The site's first address. Every page moved here, and what a program sends is still answered there: a redirect would
+  // lose its token, or a mail app's word that someone wants no more email.
+  app.use('*', async (c, next) => {
+    const { hostname, pathname, search } = new URL(c.req.url)
+    if (
+      hostname !== 'openken.org' ||
+      !/^(?:GET|HEAD)$/.test(c.req.method) ||
+      /^\/(?:api|mcp|healthz)\b/.test(pathname)
+    )
+      return next()
+    return c.redirect(new URL(process.env.BETTER_AUTH_URL!).origin + pathname + search, 301)
+  })
   // Any page anywhere may read the API. It takes a token and never a cookie, so there is nothing to borrow.
   app.use('/api/*', cors({ origin: '*', exposeHeaders: ['Retry-After', 'X-Request-Id'], maxAge: 86400 }))
   // A page's script sends a form and asks where to go next, so that a refusal can leave the form as it was.

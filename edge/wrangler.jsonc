@@ -1,11 +1,11 @@
 {
-  "name": "openken-edge",
+  "name": "moot-edge",
   "main": "worker.ts",
   "compatibility_date": "2026-10-01",
   "workers_dev": false,
-  "routes": [{ "pattern": "files.openken.org", "custom_domain": true }],
+  "routes": [{ "pattern": "files.moot.phd", "custom_domain": true }],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "openken-files" }],
-  "send_email": [{ "name": "MAIL", "allowed_sender_addresses": ["sign-in@openken.org", "notifications@openken.org"] }],
-  "vars": { "SITE": "https://openken.org" },
+  "send_email": [{ "name": "MAIL", "allowed_sender_addresses": ["sign-in@moot.phd", "notifications@moot.phd"] }],
+  "vars": { "SITE": "https://moot.phd" },
   "observability": { "enabled": true, "logs": { "invocation_logs": false } }
 }

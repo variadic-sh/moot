@@ -209,12 +209,14 @@ Paper files and evidence attachments are stored by their SHA-256:
 
 ## Deploying to Railway with Alchemy (`alchemy.run`)
 
-Infrastructure lives in `infra/alchemy.run.ts` (`@alchemy.run/railway`) and provisions one Railway project (`openken`) with:
+Moot was called OpenKen until December 2026. The project, the database, the storage buckets, and a few settings still have that name, because renaming them would make new, empty ones.
+
+Infrastructure lives in `infra/alchemy.run.ts` (`@alchemy.run/railway`) and provisions one Railway project with:
 
 - PostgreSQL 19 (`postgres:19-alpine`, private network only)
 - S3-compatible object storage (`openken-blobs`)
 - Moot Node 24 web service (built from `Dockerfile`, pre-deploy `npm run migrate`, `/healthz` healthcheck)
-- Custom domain (`openken.org`)
+- Two domains: `moot.phd`, and `openken.org`, the site's first address, which sends every page to the same one on `moot.phd`
 
 Run the deployment from `infra/`:
 

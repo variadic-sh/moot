@@ -44,9 +44,8 @@ export default Alchemy.Stack(
       onNone: () => Alchemy.makeRandom('BetterAuthSecret', { bytes: 32 }),
     })
 
-    const customDomain = yield* Config.String('OPENKEN_DOMAIN').pipe(Config.withDefault('openken.org'))
     const publicOrigin = yield* Config.String('BETTER_AUTH_URL').pipe(
-      Config.withDefault(`https://${customDomain}`),
+      Config.withDefault('https://moot.phd'),
     )
 
     // Use Railway's native private-network variable reference so postgres:19-alpine connects
@@ -94,18 +93,22 @@ export default Alchemy.Stack(
       env,
     })
 
-    const apex = yield* Railway.CustomDomain('Apex', {
-      service: web,
-      environment: project,
-      domain: customDomain,
-      targetPort: APP_PORT,
-    })
+    // Alchemy knows each by its first name here, so a new domain is a new line and never an edit of an old one.
+    const domains = yield* Effect.all(
+      Object.entries({ Apex: 'openken.org', Moot: 'moot.phd' }).map(([name, domain]) =>
+        Railway.CustomDomain(name, {
+          service: web,
+          environment: project,
+          domain,
+          targetPort: APP_PORT,
+        }),
+      ),
+    )
 
     return {
       projectUrl: project.url,
       serviceUrl: web.url,
-      customDomainUrl: apex.url,
-      dnsRecords: apex.dnsRecords,
+      domains: domains.map(({ url, dnsRecords }) => ({ url, dnsRecords })),
       bucketName: blobs.s3BucketName,
       bucketEndpoint: blobs.endpoint,
       postgresImage: db.image,

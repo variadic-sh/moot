@@ -1,10 +1,10 @@
-// Sets openken.org up on Cloudflare: DNS in front of Railway, file storage, sign-in mail, the bot check
+// Sets moot.phd up on Cloudflare: DNS in front of Railway, file storage, sign-in mail, the bot check
 // and rate limits. Every step looks before it writes, so running it again changes only what differs.
 //   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID   a short-lived sign-in
 //   EDGE_KEY                                      the key the server and the edge Worker share
 //   ORIGIN                                        the Railway host behind the domain
 //   RAILWAY_VERIFY                                Railway's proof of ownership
-//   CONTACT                                       where mail to contact@openken.org goes (optional)
+//   CONTACT                                       where mail to contact@moot.phd goes (optional)
 //   SAVE_TURNSTILE                                a command that stores the bot check's secret from stdin
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
@@ -18,7 +18,9 @@ const token = need('CLOUDFLARE_API_TOKEN'),
   account = need('CLOUDFLARE_ACCOUNT_ID'),
   key = need('EDGE_KEY'),
   origin = need('ORIGIN'),
-  domain = 'openken.org',
+  domain = 'moot.phd',
+  // The name the site had before. Its zone stays as it is, and so does the bucket.
+  former = 'openken.org',
   bucket = 'openken-files'
 type Reply = { ok: boolean; result: any; errors: { code: number; message: string }[] }
 async function api(method: string, path: string, body?: unknown): Promise<Reply> {
@@ -40,8 +42,10 @@ async function api(method: string, path: string, body?: unknown): Promise<Reply>
   return { ok: !!reply.success, result: reply.result, errors: reply.errors ?? [] }
 }
 let failed = 0
+// Turning mail on adds its records, which Cloudflare then refuses to add again.
+const there = (reply: Reply) => reply.errors.some(({ code }) => code === 81058 || code === 890190)
 const say = (what: string, reply?: Reply) => {
-  const refused = reply && !reply.ok
+  const refused = reply && !reply.ok && !there(reply)
   if (refused) failed++
   console.log((refused ? 'NO  ' : 'ok  ') + what + (refused ? ' ' + JSON.stringify(reply.errors) : ''))
   return reply
@@ -71,14 +75,14 @@ const at = '/zones/' + zone.id
 // DNS: straight to Railway until the certificate is ready, so the site never goes dark
 type Dns = { type: string; name: string; content: string; proxied?: boolean; priority?: number }
 async function record({ type, name, content, proxied, priority }: Dns, replace = true) {
-  const there =
+  const found =
     (await api('GET', `${at}/dns_records?type=${type}&name=${name}&per_page=50`)).result ?? []
   const plain = (text: string) => text.replace(/^"|"$/g, '')
-  const same = there.find((r: Dns) => plain(r.content) === plain(content))
+  const same = found.find((r: Dns) => plain(r.content) === plain(content))
   const want = { type, name, content, ttl: 1, ...(proxied === undefined ? {} : { proxied }), priority }
   if (same && (proxied === undefined || same.proxied === proxied))
     return say(`${type} ${name} was there`)
-  const old = same ?? (replace && type === 'CNAME' ? there[0] : undefined)
+  const old = same ?? (replace && type === 'CNAME' ? found[0] : undefined)
   return old
     ? say(`${type} ${name} updated`, await api('PATCH', `${at}/dns_records/${old.id}`, want))
     : say(`${type} ${name}`, await api('POST', `${at}/dns_records`, want))
@@ -197,17 +201,12 @@ say(
 
 // The bot check on sign-in
 const widgets = (await api('GET', `/accounts/${account}/challenges/widgets?per_page=50`)).result ?? []
-let widget = widgets.find((w: { name: string }) => w.name === 'OpenKen sign-in')
-if (widget) say('bot check was there')
+let widget = widgets.find((w: { name: string }) => /^(Moot|OpenKen) sign-in$/.test(w.name))
+const check = { name: 'Moot sign-in', domains: [domain, former], mode: 'managed' }
+if (widget)
+  say('bot check', await api('PUT', `/accounts/${account}/challenges/widgets/${widget.sitekey}`, check))
 else {
-  const made = say(
-    'bot check',
-    await api('POST', `/accounts/${account}/challenges/widgets`, {
-      name: 'OpenKen sign-in',
-      domains: [domain],
-      mode: 'managed',
-    }),
-  )!
+  const made = say('bot check', await api('POST', `/accounts/${account}/challenges/widgets`, check))!
   widget = made.result
   if (made.ok)
     execFileSync('sh', ['-c', need('SAVE_TURNSTILE')], {
