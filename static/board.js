@@ -121,23 +121,24 @@ document.addEventListener('submit', async e => {
   }
 })
 
-// Hot, New, and Top sort the list where it is. Without this they are ordinary links to the same page.
+// Hot, New, and Top sort the list where it is, and All and Following choose whose papers are in it. Without this they are
+// ordinary links to the same page.
 const feed = document.querySelector('.feed')
 let sorting, shown = location.pathname + location.search
-async function sort(to) {
+async function sort(to, tabs) {
   sorting?.abort()
   const { signal } = sorting = new AbortController()
   shown = to
-  for (const link of feed.querySelectorAll('.sort a'))
+  for (const link of tabs?.children ?? [])
     if (link.pathname + link.search === to) link.setAttribute('aria-current', 'page')
     else link.removeAttribute('aria-current')
   try {
     const response = await fetch(to, {signal})
     if (!response.ok) throw new Error()
     const page = new DOMParser().parseFromString(await response.text(), 'text/html')
-    const chosen = feed.contains(document.activeElement) && document.activeElement.closest('.sort')
+    const held = tabs?.contains(document.activeElement) ? [...feed.querySelectorAll('.sort')].indexOf(tabs) : -1
     feed.replaceChildren(...page.querySelector('.feed').childNodes)
-    if (chosen) feed.querySelector('.sort [aria-current]').focus({preventScroll: true})
+    feed.querySelectorAll('.sort')[held]?.querySelector('[aria-current]').focus({preventScroll: true})
   } catch {
     if (!signal.aborted) location.assign(to)
   }
@@ -150,7 +151,7 @@ if (feed?.querySelector('.sort')) {
     const to = link.pathname + link.search
     if (to === shown) return
     history.pushState(null, '', to)
-    sort(to)
+    sort(to, link.parentElement)
   })
   addEventListener('popstate', () => {
     const to = location.pathname + location.search

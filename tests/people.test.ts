@@ -80,9 +80,14 @@ test('following someone brings their papers, whatever board those are on', async
   const { id } = await required(pool, 'SELECT id FROM members WHERE handle=$1', prefix + 'fan')
   const following = async () => (await listed({ following: '1' }, id)).items.map((p) => p.paper)
   assert.deepEqual(await following(), [])
+  // The Papers page offers it once there is someone to follow, and the header never does.
+  const offer = async () =>
+    (await page(http('/papers'))).match(/href="\/papers\?following=1"/g)?.length ?? 0
+  assert.equal(await offer(), 0)
   const there = '/people/' + author.handle
   assert.equal((await http(there + '/follow', form({ state: '1' }))).status, 303)
   assert.deepEqual(await following(), [pid])
+  assert.equal(await offer(), 1)
   assert.equal((await json(req('/api' + there))).followers, 1)
   assert.match(
     await page(http('/papers?following=1')),

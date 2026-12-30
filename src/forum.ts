@@ -239,6 +239,7 @@ export function forum(app: Hono<Env>, pool: Pool) {
       leaders = month.length ? month : await best('all')
     // Beside the feed: the boards someone follows, or else the ones with the most papers.
     const followed = all.filter((b) => b.following)
+    const people = uid && !board && !person ? await companions(pool, uid) : []
     const size = (b: Board) => b.papers + b.records
     const busiest = all.filter(size).sort((a, b) => size(b) - size(a))
     return view(c, 'index', {
@@ -250,13 +251,15 @@ export function forum(app: Hono<Env>, pool: Pool) {
       rank,
       leaders,
       monthly: !!month.length,
-      companions: args.following === '1' ? await companions(pool, uid) : [],
+      companions: people.slice(0, 8),
       ledger,
       recent,
       origins: person || board ? [] : await fromLabs(pool),
       groups: grouped(all),
       beside: followed.length ? followed : busiest.slice(0, 8),
       following: !!followed.length,
+      follows:
+        !!uid && !board && !person && (args.following === '1' || !!followed.length || !!people.length),
       wide: !!wide,
       more_url: next ? url(c.req.path, { ...args, before: next }) : null,
     })

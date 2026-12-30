@@ -4,7 +4,7 @@
 {% set home='/boards/'~board.slug if board else url('/papers',{from:request.args.from}) %}
 {% set whence=sources[request.args.from] if not board and not person %}
 {% set beyond=url('/papers',{q:query,everywhere:1}) %}
-{% set title=(person.name or '@'~person.handle) if person else (board.name if board else ('Following' if request.args.following else (whence.name if whence else 'Papers'))) %}
+{% set title=(person.name or '@'~person.handle) if person else (board.name if board else (whence.name if whence else 'Papers')) %}
 {% block title %}{{'OpenKen / '~copy.tagline if front else title~' / OpenKen'}}{% endblock %}
 {% block meta %}{% if not front %}<meta name="description" content="{{'What '~title~' published and said on OpenKen' if person else (board.name~' papers and what people say about them, on OpenKen' if board else copy.tagline)}}">{% else %}{{super()}}{% endif %}{% if not person %}<link rel="alternate" type="application/atom+xml" title="{{title}}" href="{{home if board else '/papers'}}.atom">{% endif %}{% endblock %}
 {% block head %}{% if front %}<link rel="stylesheet" href="{{asset('front.css')}}">{% endif %}{% endblock %}
@@ -19,6 +19,7 @@
 {% if board %}<a class="backlink" href="/boards">{{icon('return')}}Boards</a>{% endif %}
 <div class="headline">
 {% if front %}<h2>{{title}}</h2>{% else %}<h1>{{title}}</h1>{% endif %}
+{% if follows and not whence and not query %}<div class="sort whose">{% for name,v in [['All',''],['Following','1']] %}<a href="{{url('/papers',{following:v,sort:request.args.sort})}}"{% if v==(request.args.following or '') %} aria-current="page"{% endif %}>{{name}}</a>{% endfor %}</div>{% endif %}
 {% if board %}{{follow(board)}}{% endif %}
 {% if person %}{% if person.name %}<span class="at">@{{person.handle}}</span>{% endif %}<span class="chips"><span class="kind">{{progress.name}}</span>{% if rank %}<a class="kind{{' first' if rank==1}}" href="/people">No. {{rank}} this month</a>{% endif %}</span>{% if person.orcid %}<a class="orcid" href="https://orcid.org/{{person.orcid}}">ORCID {{person.orcid}}</a>{% endif %}{% if person.id!=uid %}{{follow({at:'/people/'~person.handle,name:'@'~person.handle,following:person.following})}}{% endif %}
 {% elif not wide %}<div class="order"><div class="sort">
@@ -31,6 +32,7 @@
 {% if query %}<p class="found">{{'From arXiv and Crossref, for' if wide else 'Results for'}} “{{query}}” <a href="{{home}}">Clear</a></p>{% endif %}
 {% if not person and not board %}<select class="mobile-filters" data-go aria-label="Boards">
 <option value="/papers">All boards</option>
+{% if follows %}<option value="/papers?following=1"{% if request.args.following %} selected{% endif %}>Following</option>{% endif %}
 {% for g in groups %}<optgroup label="{{g.field}}">{% for b in g.boards %}<option value="/boards/{{b.slug}}">{{b.name}}</option>{% endfor %}</optgroup>{% endfor %}
 </select>{% endif %}
 {% for p in items %}{% if p.root %}{{said(p)}}{% else %}{{preview(p,board.slug if board else '')}}{% endif %}

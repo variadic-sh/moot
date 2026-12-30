@@ -154,8 +154,8 @@ small span{margin-left:16px}
 .feed{min-width:0}
 .headline{display:flex;align-items:center;gap:16px;padding-bottom:16px;border-bottom:1px solid var(--rule)}
 .headline>:is(.score,a){margin-left:auto}
-.headline>.sort{margin:0 0 0 auto}
-.headline>.sort a:last-child:not([aria-current]){margin-right:-11px}
+.headline>.sort:not(.whose){margin:0 0 0 auto}
+.headline>.sort:not(.whose) a:last-child:not([aria-current]){margin-right:-11px}
 .headline>.at,.chips{flex:none;white-space:nowrap}
 .chips{display:flex;gap:6px}
 .kind.first{background:var(--signal);color:#0a0a0a}
@@ -593,6 +593,7 @@ dialog .dismiss{position:absolute;right:14px;top:14px;width:32px;height:32px;fon
  .narrowly,.ranks .person+.at{display:none}
  .ranks th{white-space:nowrap}
  .web{height:240px}
+ .whose{display:none}
  .mobile-filters{display:block;margin-top:14px;background-color:var(--tint);border-color:transparent}
  .reading{display:block}
  .reading aside{margin-top:44px}
