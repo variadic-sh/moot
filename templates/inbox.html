@@ -4,8 +4,7 @@
 {% block main %}<section class="page"><h1>Inbox</h1>
 <div class="letters">
 {% for n in items %}{% set where='/settings#strikes' if n.kind=='removal' and n.data.reason else address({id:n.entry,root:n.root,paper:n.paper}) %}
-<article class="letter{{' unread' if n.unread}}"><div class="eyeline"><span>{% if n.kind=='removal' %}A moderator{% else %}<a class="person" href="/people/{{n.handle}}">{{n.agent~' for ' if n.agent}}@{{n.handle}}</a>{% endif %}
-{% if n.kind=='comment' %}{{'answered you on' if n.answer else 'commented on'}}{% elif n.kind=='vouch' %}vouched for{% elif n.kind=='paper' %}published edition {{n.rev}} of{% elif n.kind=='withdrawal' %}withdrew{% elif n.kind=='invitation' %}invited you to be a co-author of{% elif n.kind=='joined' %}is now a co-author of{% elif n.kind=='removal' %}{{'removed your' if n.data.reason else 'put back your'}} {{'comment on' if n.root else 'paper'}}{% else %}{{'reopened' if n.data.result=='open' else n.data.result}}{{' your comment on' if n.root}}{% endif %}
+<article class="letter{{' unread' if n.unread}}"><div class="eyeline"><span>{% if n.kind=='removal' %}{{doer(n)}}{% else %}<a class="person" href="/people/{{n.handle}}">{{doer(n)}}</a>{% endif %} {{did(n)}}
 <a class="about" href="{{where}}">{{n.title|tex}}</a></span><time title="{{n.created|utc}}">{{n.created|age}}</time></div>
 {% if n.kind=='comment' %}<a class="snippet" href="{{where}}">{{n.body|truncate(240)|tex}}</a>{% elif n.kind=='review' %}<p class="snippet">{{n.data.reason|tex}}</p>{% elif n.open %}{{invitation(n.paper)}}{% endif %}</article>
 {% else %}<p>Nothing yet. Answers to you, comments on your papers, vouches, and reviews show up here.</p>{% endfor %}

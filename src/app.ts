@@ -13,14 +13,15 @@ import { answered, forum } from './forum.ts'
 import { claim, library } from './library.ts'
 import { limit } from './limits.ts'
 import { moderation } from './moderation.ts'
+import { notices } from './notices.ts'
 import { verification } from './orcid.ts'
 import { pdfjs } from './paper.ts'
 import { discovery } from './page.ts'
 import { base, kept, view, type Env } from './views.ts'
 import { database, check, required } from './db.ts'
 
-// A shared draft's address is a secret.
-export const masked = (path: string) => path.replace(/^(\/preview\/)\w+/, '$1…')
+// The address of a shared draft is a secret, and so is the one that stops someone's emails.
+export const masked = (path: string) => path.replace(/^(\/(?:preview|unsubscribe)\/)[\w-]+/, '$1…')
 
 export function createApp(pool = database()) {
   // A DOI has a slash in it, which many programs encode.
@@ -194,6 +195,7 @@ export function createApp(pool = database()) {
   library(app, pool)
   authorship(app, pool)
   moderation(app, pool)
+  notices(app, pool)
   verification(app, pool, claim, admit)
   return app
 }

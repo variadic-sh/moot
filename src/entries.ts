@@ -62,6 +62,24 @@ export async function inbox(db: DB, uid: number, seen = 0, before = 0) {
   const list = await inboxQuery.run(db, { uid, seen, before, size: 51 })
   return { items: list.slice(0, 50), next: list.length > 50 ? list[49].id : null }
 }
+// What the inbox and an email say about one of these, up to the title of the paper it is about.
+type Notice = Awaited<ReturnType<typeof inbox>>['items'][number]
+export const doer = (n: Notice) =>
+  n.kind === 'removal' ? 'A moderator' : (n.agent ? n.agent + ' for ' : '') + '@' + n.handle
+export function did(n: Notice) {
+  const { result, reason } = (n.data ?? {}) as { result?: string; reason?: string }
+  const said: Record<string, string> = {
+    comment: n.answer ? 'answered you on' : 'commented on',
+    vouch: 'vouched for',
+    paper: `published edition ${n.rev} of`,
+    withdrawal: 'withdrew',
+    invitation: 'invited you to be a co-author of',
+    joined: 'is now a co-author of',
+    removal: `${reason ? 'removed' : 'put back'} your ${n.root ? 'comment on' : 'paper'}`,
+    review: (result === 'open' ? 'reopened' : result) + (n.root ? ' your comment on' : ''),
+  }
+  return said[n.kind]
+}
 // A page is a hundred comments made on the paper itself, each followed by every answer under it.
 export async function comments(db: DB, root: number, after = 0, uid = 0) {
   const list = await thread.run(db, { root, after, uid, size: 101 })

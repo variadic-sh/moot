@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import nunjucks from 'nunjucks'
 import type { Context } from 'hono'
 import { getCookie } from 'hono/cookie'
-import { reasons, type Member } from './entries.ts'
+import { did, doer, reasons, type Member } from './entries.ts'
 import { orcid } from './orcid.ts'
 import { nonce } from './db.ts'
 import { at, lab, origin, page, sources } from './names.ts'
@@ -82,7 +82,7 @@ engine.addFilter('signed', (n: number) => (n > 0 ? '+' : '') + n)
 const pdfjsPath =
   '/static/pdfjs/' + JSON.parse(readFileSync(new URL('package.json', pdfjs), 'utf8')).version + '/'
 // Where an entry lives, and under which its votes go.
-const address = (p: { id?: number; root?: number | null; paper: string }) =>
+export const address = (p: { id?: number; root?: number | null; paper: string }) =>
   p.root ? '/comments/' + p.id : at(p.paper)
 // A paper can have thousands of authors.
 export function names(all: string[], most = 3) {
@@ -112,6 +112,8 @@ export function view(c: Ctx, name: string, fields: Record<string, unknown> = {})
       kinds,
       link,
       address,
+      did,
+      doer,
       at,
       page,
       origin,

@@ -1,4 +1,4 @@
-// Holds OpenKen's files in R2 and sends its sign-in mail. The server signs every request with a key
+// Holds OpenKen's files in R2 and sends its mail. The server signs every request with a key
 // the two share, so no Cloudflare token leaves Cloudflare. A file is stored under its own fingerprint
 // and never replaced. Deleting one puts it in the trash, which nobody can reach or empty from here, for 30 days.
 // A copy of the database cannot be deleted at all.
@@ -123,9 +123,12 @@ export default {
       const body = await request.arrayBuffer()
       if (hex(await crypto.subtle.digest('SHA-256', body)) !== url.searchParams.get('sha256'))
         return new Response('Forbidden', { status: 403 })
-      const { to, subject, text, html } = JSON.parse(new TextDecoder().decode(body))
-      const from = { email: 'sign-in@' + new URL(env.SITE).host, name: 'OpenKen' }
-      const { messageId } = await env.MAIL.send({ to, from, subject, text, html })
+      const { from, ...mail } = JSON.parse(new TextDecoder().decode(body))
+      const sender = from === 'notifications' ? from : 'sign-in'
+      const { messageId } = await env.MAIL.send({
+        ...mail,
+        from: { email: `${sender}@${new URL(env.SITE).host}`, name: 'OpenKen' },
+      })
       return Response.json({ id: messageId })
     }
     return new Response('Not found', { status: 404 })

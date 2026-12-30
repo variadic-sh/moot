@@ -31,7 +31,7 @@ export function resume(c: Ctx) {
 }
 // Everything the site keeps about someone, but for the files, which are at the addresses here.
 const exported = `SELECT jsonb_build_object(
- 'account',(SELECT jsonb_build_object('handle',m.handle,'name',m.name,'email',u.email,'joined',u."createdAt",'orcid',m.orcid,
+ 'account',(SELECT jsonb_build_object('handle',m.handle,'name',m.name,'email',u.email,'joined',u."createdAt",'orcid',m.orcid,'emails',m.emails,
   'reputation',m.reputation) FROM members m LEFT JOIN "user" u ON u.id=m.auth_id WHERE m.id=$1),
  'papers',(SELECT coalesce(jsonb_agg(jsonb_build_object('url','/papers/'||paper||'/v'||number,'title',manifest::jsonb->'title',
   'published',created,'digest',digest) ORDER BY id),'[]') FROM editions WHERE owner=$1),
@@ -90,7 +90,8 @@ export function accounts(app: Hono<Env>, pool: Pool) {
   // Forms go through the pages below, where the bot check is. Only GitHub's answer comes straight here.
   app.get('/api/auth/callback/github', (c) => auth.handler(c.req.raw))
   app.use('*', async (c, next) => {
-    if (c.req.method === 'POST' && !c.req.path.startsWith('/api/')) {
+    // A mail app sends an unsubscribe on its own, with proof in the address.
+    if (c.req.method === 'POST' && !/^\/(api|unsubscribe)\//.test(c.req.path)) {
       check(c.req.header('origin') === baseURL, 'Use a same-site form.', 403)
     }
     if (!c.req.path.startsWith('/api/') && c.req.header('cookie')) {
@@ -118,7 +119,7 @@ export function accounts(app: Hono<Env>, pool: Pool) {
         // Someone who may not post can still sign out, change settings, appeal, and delete what is theirs.
         if (
           c.req.method === 'POST' &&
-          !/^\/(logout|settings|tokens|strikes)\b|\/delete$/.test(c.req.path)
+          !/^\/(logout|settings|tokens|strikes|unsubscribe)\b|\/delete$/.test(c.req.path)
         )
           welcome(profile?.until ?? null)
         c.set('newcomer', profile ? undefined : id)
@@ -403,13 +404,14 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     const user = member(c)
     const login = await required(
       pool,
-      `SELECT u.email,EXISTS(SELECT FROM account WHERE "userId"=u.id AND "providerId"='github') AS github
+      `SELECT u.email,m.emails,EXISTS(SELECT FROM account WHERE "userId"=u.id AND "providerId"='github') AS github
  FROM "user" u JOIN members m ON m.auth_id=u.id WHERE m.id=$1`,
       user.id,
     )
     return view(c, 'settings', {
       permissions,
       login,
+      mailing: mailing(),
       tokens: await held(pool, user.id),
       strikes: await standing(pool, user.id),
       ...fields,
@@ -464,6 +466,13 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     return view(c, 'closed', { g: {}, uid: undefined })
   })
   app.get('/inbox', async (c) => {
+    // From a link in an email. Whoever opens one has read what the email said.
+    if (c.req.query('next')) {
+      const reader = c.get('member')
+      if (reader)
+        await pool.query('UPDATE members SET seen=greatest(seen,mailed) WHERE id=$1', [reader.id])
+      return c.redirect(onward(c), 303)
+    }
     const user = member(c) as Member & { seen: number }
     const page = await inbox(pool, user.id, user.seen, integer(c.req.query('before') || 0))
     if (page.items.some((item) => item.unread))

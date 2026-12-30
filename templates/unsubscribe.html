@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}{{'Emails stopped' if stopped else ('Emails are back on' if again else 'Stop these emails')}} / OpenKen{% endblock %}
+{% block main %}<section class="narrow">{% if stopped %}<h1>Emails stopped</h1>
+<p>@{{handle}} gets no more emails about replies, reviews, and invitations. They still show up in the inbox.</p>
+<form class="stack" method="post"><button class="quiet" name="emails" value="1">Turn them back on</button></form>
+{% else %}<h1>{{'Emails are back on' if again else 'Stop these emails?'}}</h1>
+<p>@{{handle}} gets an email when someone replies to them, reviews their work, or invites them to a paper.</p>
+<form class="stack" method="post"><button{% if again %} class="quiet"{% endif %}>Stop these emails</button></form>{% endif %}
+</section>{% endblock %}

@@ -12,6 +12,9 @@
 <form method="post" action="/settings/orcid"><button class="quiet">Disconnect</button></form>
 {% else %}<p>An ORCID iD shows readers which researcher you are, and lets you publish more. <a href="/about#limits">About limits</a></p>
 <p><a class="button quiet" href="/orcid">Connect your ORCID iD</a></p>{% endif %}{% endif %}
+{% if mailing %}<h2 id="emails">Emails</h2>
+<p>We {{'' if login.emails else 'don’t '}}email you when someone replies to you, reviews your work, or invites you to a paper.{{'' if login.emails else ' It all still shows up in your inbox.'}}</p>
+<form method="post" action="/settings/emails"><button class="quiet" name="emails" value="{{'' if login.emails else '1'}}">{{'Stop these emails' if login.emails else 'Turn these emails on'}}</button></form>{% endif %}
 {% if strikes|length %}<h2 id="strikes">Strikes</h2>
 <p>A strike lasts 90 days. The <a href="/about#rules">rules</a> say what each one means.</p>
 {% for s in strikes %}<article class="report"><div class="eyeline"><span>A {{'comment' if s.root else 'paper'}} of yours, removed for {{s.why}}</span><time>{{s.created|day}}</time><span>{{'Lifted' if s.lifted else ('Until it is lifted' if s.severe else 'Ends '~s.ends|day)}}</span></div>

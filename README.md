@@ -204,7 +204,7 @@ The JSON API is documented on the site itself, at `/api`.
 Paper files and evidence attachments are stored by their SHA-256:
 
 - Object storage: when `BUCKET_NAME`, `BUCKET_ENDPOINT`, `BUCKET_ACCESS_KEY_ID`, and `BUCKET_SECRET_ACCESS_KEY` are set (as wired in `infra/alchemy.run.ts`), files are stored at `blobs/<sha256>` in the S3-compatible Railway Bucket ($0 egress) with SHA-256 verification on both write and read.
-- Cloudflare: when `EDGE_URL` and `EDGE_KEY` are set too, the Worker in `edge/worker.ts` keeps a second copy in R2 and sends files to readers. It also sends sign-in mail. A deleted file stays in its trash for 30 days.
+- Cloudflare: when `EDGE_URL` and `EDGE_KEY` are set too, the Worker in `edge/worker.ts` keeps a second copy in R2 and sends files to readers. It also sends the site's mail: sign-in links from `sign-in@`, and what happened to someone's papers and comments from `notifications@`. A deleted file stays in its trash for 30 days.
 - Local fallback: when bucket variables are unset (local dev and tests), blobs fall back to the PostgreSQL `blobs` table.
 
 ## Deploying to Railway with Alchemy (`alchemy.run`)

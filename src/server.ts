@@ -1,6 +1,7 @@
 import { serve } from '@hono/node-server'
 import { createApp, masked } from './app.ts'
 import { database, nonce } from './db.ts'
+import { notify } from './notices.ts'
 import { sweep } from './sweep.ts'
 
 const pool = database()
@@ -33,6 +34,7 @@ const server = serve({ fetch: logged, port, hostname }, () => console.log(`http:
 const sweeping = () => sweep(pool).catch((e) => console.error('Sweep', e.message))
 sweeping()
 setInterval(sweeping, 3600000).unref()
+setInterval(() => notify(pool).catch((e) => console.error('Notify', e.message)), 300000).unref()
 
 const shutdown = () => {
   // A load of papers can take hours, and goes on from where it was the next time.
