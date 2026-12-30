@@ -21,7 +21,10 @@ export const undelivered = (to: string) => (mailing() || !local() ? undefined : 
 export async function mail(message: Message) {
   const { to, subject, about, link, label, code } = message
   const ignore = message.ignore ?? "If this wasn't you, ignore this email."
-  const text = [about, link, code && 'Code: ' + code, ignore].filter(Boolean).join('\n\n') + '\n'
+  // Beside a link, the code is only for someone who reads the message on another device.
+  const other = link && code && 'Reading this on another device? Enter this code there: '
+  const text =
+    [about, link, code && (other || 'Code: ') + code, ignore].filter(Boolean).join('\n\n') + '\n'
   const html =
     '<div style="font:16px/1.5 -apple-system,Segoe UI,Arial,sans-serif;color:#111;max-width:480px">' +
     `<p>${escape(about)}</p>` +
@@ -29,7 +32,8 @@ export async function mail(message: Message) {
       ? `<p><a href="${escape(link)}" style="display:inline-block;background:#111;color:#fff;` +
         `padding:10px 18px;border-radius:6px;text-decoration:none">${escape(label ?? link)}</a></p>`
       : '') +
-    (code
+    (other ? `<p>${other}<b>${code}</b></p>` : '') +
+    (code && !other
       ? `<p style="font:600 28px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:4px">${code}</p>`
       : '') +
     (ignore ? `<p style="color:#666;font-size:14px">${escape(ignore)}</p>` : '') +

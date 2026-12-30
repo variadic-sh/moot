@@ -1,18 +1,30 @@
-{% extends "base.html" %}{% block title %}{{('Sign '~('up' if joining else 'in')) if code else 'Check your email'}} / OpenKen{% endblock %}{% block main %}
+{% extends "base.html" %}{% block title %}{{('Sign '~('up' if joining else 'in')) if code or spent else 'Check your email'}} / OpenKen{% endblock %}
+{% macro entry(action,label) %}
+<form class="stack" method="post" action="{{action}}">
+<input type="hidden" name="email" value="{{email}}">
+<label>Code<input class="digits" name="code" inputmode="numeric" autocomplete="one-time-code"{% if changing or problem %} autofocus{% endif %} required maxlength="12"></label>
+<div class="row"><button>{{label}}</button>{% if changing %}<a href="/settings#account">Send another</a>{% endif %}</div>
+</form>
+{% endmacro %}
+{% block main %}
+{% set again=url('/'~(back or 'signin'),{next:next,email:email}) %}
 <section class="narrow">{% if code %}<h1>Sign {{'up' if joining else 'in'}}</h1>
 <p>You are signing {{'up' if joining else 'in'}} as <b>{{email}}</b>.</p>
 <form class="stack" method="post" action="{{url('/code',{next:next})}}">
-<input type="hidden" name="email" value="{{email}}"><input type="hidden" name="code" value="{{code}}">
+<input type="hidden" name="email" value="{{email}}"><input type="hidden" name="code" value="{{code}}"><input type="hidden" name="link" value="1">
 <button autofocus>Continue</button>
 </form>
+{% elif spent %}<h1>Sign in</h1>
+<p class="problem" role="alert">{{problem}}</p>
+<p><a class="button" href="{{again}}">Get a new link</a></p>
 {% else %}<h1>Check your email</h1>
 {% if problem %}<p class="problem" role="alert">{{problem}}</p>{% endif %}
 {% if changing %}<p>We sent a code to <b>{{email}}</b>, unless another account uses it. It works for 15 minutes.</p>
-{% else %}<p>We sent a link and a code to <b>{{email}}</b>. Open the link, or enter the code here.</p>{% endif %}
-<form class="stack" method="post" action="{{'/settings/email/code' if changing else url('/code',{next:next})}}">
-<input type="hidden" name="email" value="{{email}}">
-<label>Code<input class="digits" name="code" inputmode="numeric" autocomplete="one-time-code" autofocus required maxlength="12"></label>
-<div class="row"><button>{{'Change email' if changing else 'Continue'}}</button><a href="{{'/settings#account' if changing else url('/'~(back or 'signin'),{next:next,email:email})}}">Send another</a></div>
-</form>
+{{entry('/settings/email/code','Change email')}}
+{% else %}<p>We sent a link to <b>{{email}}</b>. Open it within 15 minutes to continue.</p>
+<p><a href="{{again}}">Send another</a></p>
+<details class="other"{% if problem %} open{% endif %}><summary>Reading it on another device?</summary>
+<p>Enter the code from the email here.</p>
+{{entry(url('/code',{next:next}),'Continue')}}</details>{% endif %}
 {% if undelivered %}<p class="caption">This copy of OpenKen can’t send email. {% if undelivered.link %}The message had <a href="{{undelivered.link}}">this link</a> and the code <code>{{undelivered.code}}</code>.{% else %}The code was <code>{{undelivered.code}}</code>.{% endif %}</p>{% endif %}
 {% endif %}</section>{% endblock %}

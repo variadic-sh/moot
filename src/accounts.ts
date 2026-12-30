@@ -1,9 +1,10 @@
 import type { Hono } from 'hono'
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { HTTPException } from 'hono/http-exception'
 import type { Pool } from 'pg'
 import { address, authentication } from './auth.ts'
 import { local, mail, mailing, undelivered } from './mail.ts'
-import { check, clean, first, integer, required, rows, tx } from './db.ts'
+import { check, clean, first, hash, integer, required, rows, tx } from './db.ts'
 import { legal, url, view, type Ctx, type Env } from './views.ts'
 import { dropDraft, unpack } from './paper.ts'
 import { download } from './files.ts'
@@ -11,7 +12,7 @@ import { agent, held, issue, permissions, revoke } from './tokens.ts'
 import { answer, collect, spelled, start, waiting } from './logins.ts'
 import { allowance, limit, often, welcome } from './limits.ts'
 import { standing } from './moderation.ts'
-import { disconnect, prove, proven } from './orcid.ts'
+import { disconnect, hidden, prove, proven } from './orcid.ts'
 import { inbox, type Member } from './entries.ts'
 
 export function member(c: Ctx) {
@@ -181,6 +182,10 @@ export function accounts(app: Hono<Env>, pool: Pool) {
     TOO_MANY_ATTEMPTS: 'That was too many wrong codes. Send a new one.',
     429: 'Too many attempts. Wait a minute and try again.',
   }
+  const dead: Record<string, string> = {
+    INVALID_OTP: 'That link was used already, or we sent a newer one.',
+    OTP_EXPIRED: 'That link has expired.',
+  }
   const sitekey = process.env.TURNSTILE_SITE_KEY
   function form(c: Ctx, name: string, fields: Record<string, unknown> = {}) {
     // Cloudflare's bot check runs from its own address.
@@ -222,10 +227,14 @@ export function accounts(app: Hono<Env>, pool: Pool) {
         body: body && JSON.stringify(body),
       }),
     )
-    if (res.ok) return { res, problem: undefined }
+    if (res.ok) return { res, problem: undefined, code: undefined }
     const { code } = await res.json().catch(() => ({ code: '' }))
     c.status(res.status === 429 ? 429 : 400)
-    return { res, problem: failed[code] ?? failed[res.status] ?? 'Check your details and try again.' }
+    return {
+      res,
+      code,
+      problem: failed[code] ?? failed[res.status] ?? 'Check your details and try again.',
+    }
   }
   // Sends one message with a link and a code, either of which signs its reader in. Someone new gets an account
   // from it, so a page never says whether an email has one.
@@ -249,15 +258,16 @@ export function accounts(app: Hono<Env>, pool: Pool) {
       next: c.req.query('next'),
     }))
       if (value) link.searchParams.set(key, value)
-    const how = 'open the link or enter the code. They work once, for 15 minutes.'
     await mail({
       to: email,
-      subject: code + ' is your OpenKen code',
-      about: known
-        ? 'To sign in to OpenKen, ' + how
-        : joining
-          ? 'To finish signing up for OpenKen, ' + how
-          : 'This email has no OpenKen account yet. To make one, ' + how,
+      subject: known ? 'Sign in to OpenKen' : 'Sign up for OpenKen',
+      about:
+        (known
+          ? 'Open this link to sign in to OpenKen.'
+          : joining
+            ? 'Open this link to finish signing up for OpenKen.'
+            : 'This email has no OpenKen account yet. Open this link to make one.') +
+        ' It works once, for 15 minutes.',
       link: link.href,
       label: known ? 'Sign in' : 'Sign up',
       code,
@@ -283,6 +293,7 @@ export function accounts(app: Hono<Env>, pool: Pool) {
       if (!(await human(c, data))) return refuse(failed.robot)
       try {
         await send(c, email, name === 'signup')
+        setCookie(c, 'asked', hash(email), { ...hidden(), maxAge: 900 })
         if (found) await prove(c, { ...found, email })
       } catch (error) {
         if (error instanceof HTTPException && error.status === 429) return refuse(error.message, 429)
@@ -297,24 +308,31 @@ export function accounts(app: Hono<Env>, pool: Pool) {
   )
   entrance('signin')
   entrance('signup')
-  // The link in the message. Mail scanners open links too, so it takes a click on the page to use the code up.
-  app.get('/code', (c) => {
+  // Signs in with the code from a message, which its link holds too, and goes on to the page asked for.
+  async function admit(c: Ctx, email: string, otp: string, link: boolean) {
+    const { res, problem, code } = await ask(c, '/sign-in/email-otp', { email, otp })
+    if (problem)
+      return form(c, 'enter', { problem: (link && dead[code]) || problem, spent: link, email })
+    cookies(c, res.headers)
+    deleteCookie(c, 'asked', { path: '/' })
+    const found = await proven(c)
+    return c.redirect(found?.email === email ? url('/orcid/done', { next: onward(c) }) : onward(c), 303)
+  }
+  // The link in the message signs in at once in the browser that asked for it. Anywhere else it takes a click, because
+  // mail scanners open links too, and a link from a stranger signs in to the stranger's account.
+  app.get('/code', async (c) => {
     if (c.get('member')) return c.redirect(onward(c), 303)
     const email = c.req.query('email'),
       code = c.req.query('code')
-    return email
-      ? form(c, 'enter', { email, code, joining: c.req.query('new') })
-      : c.redirect('/signin', 303)
+    if (!email) return c.redirect('/signin', 303)
+    if (code && getCookie(c, 'asked') === hash(email)) return admit(c, email, code, true)
+    return form(c, 'enter', { email, code, joining: c.req.query('new') })
   })
   app.post('/code', async (c) => {
     const data = await c.req.formData(),
       email = clean(data.get('email'), 254).toLowerCase(),
       otp = clean(data.get('code'), 40).replace(/\s/g, '')
-    const { res, problem } = await ask(c, '/sign-in/email-otp', { email, otp })
-    if (problem) return form(c, 'enter', { problem, email })
-    cookies(c, res.headers)
-    const found = await proven(c)
-    return c.redirect(found?.email === email ? url('/orcid/done', { next: onward(c) }) : onward(c), 303)
+    return admit(c, email, otp, data.has('link'))
   })
   app.get('/handle', (c) => (c.get('newcomer') ? form(c, 'handle') : c.redirect(onward(c), 303)))
   app.post('/handle', async (c) => {

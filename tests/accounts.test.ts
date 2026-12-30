@@ -69,14 +69,14 @@ test('an emailed link or code signs someone in once, and makes an account for so
     const email = prefix + 'mail@example.com',
       next = '?next=' + encodeURIComponent('/papers?q=a%20b')
     const link = () => /^http\S+$/m.exec(mail.at(-1)!.text)![0].slice(origin.length)
-    const code = () => /^Code: (\d{6})$/m.exec(mail.at(-1)!.text)![1]
+    const code = () => /code(?: there)?: (\d{6})$/im.exec(mail.at(-1)!.text)![1]
     const page = async (path: string, body?: FormData) => (await send(path, body)).text()
 
     const joined = await page('/signup' + next, form({ email: email.toUpperCase() }))
     assert.match(joined, /Check your email/)
     assert(!joined.includes(code()), 'The page gives the code away.')
     assert.match(mail[0].text, /finish signing up/)
-    assert.equal(mail[0].subject, code() + ' is your OpenKen code')
+    assert.equal(mail[0].subject, 'Sign up for OpenKen')
     // A mail scanner that opens the link does not use it up.
     for (let n = 0; n < 2; n++) assert.match(await page(link()), new RegExp('signing up as <b>' + email))
     const used = form({ email, code: code().replace(/(...)/, '$1 ') })
@@ -99,11 +99,20 @@ test('an emailed link or code signs someone in once, and makes an account for so
     const strip = (html: string) =>
       /<main[^]*<\/main>/.exec(html)![0].replaceAll(/t\w+(@|%40)example\.com/g, '')
     const known = strip(await page('/signin', form({ email })))
-    assert.match(mail.at(-1)!.text, /^To sign in to OpenKen/)
+    assert.match(mail.at(-1)!.text, /^Open this link to sign in to OpenKen/)
     const unknown = strip(await page('/signin', form({ email: prefix + 'new@example.com' })))
     assert.match(mail.at(-1)!.text, /no OpenKen account yet/)
     assert.equal(known, unknown)
     assert.match(await page('/signin', form({ email: 'nobody' })), /Check the email address/)
+    // The browser that asked is signed in by the link alone. A link for someone else still takes a click there.
+    const asked = jar(await send('/signin', form({ email })))
+    const other = link().replace(encodeURIComponent(email), 'else%40example.com')
+    assert.match(await (await send(other, undefined, asked)).text(), /signing in as <b>else@/)
+    assert.equal(dir(await send(link(), undefined, asked)), '/papers')
+    assert.match(
+      await (await send(link(), undefined, asked)).text(),
+      /link was used already[^]*Get a new link/,
+    )
     assert.deepEqual([...new Set(mail.map((m) => m.to))], [email, prefix + 'new@example.com'])
   }))
 
@@ -116,7 +125,7 @@ test('codes run out, and nobody can guess one or flood an inbox', () =>
         body: form(fields),
       })
     const email = prefix + 'guess@example.com'
-    const code = () => /^Code: (\d{6})$/m.exec(mail.at(-1)!.text)![1]
+    const code = () => /code(?: there)?: (\d{6})$/im.exec(mail.at(-1)!.text)![1]
     const wrong = () => String((Number(code()) + 1) % 1e6).padStart(6, '0')
     const says = async (res: Response | Promise<Response>) =>
       /role="alert">([^<]*)/.exec(await (await res).text())?.[1]
@@ -159,7 +168,7 @@ test('someone can move their account to another email, and the old one hears abo
         headers: { origin, cookie, 'x-real-ip': net + '8' },
         body: form(fields),
       })
-    const code = () => /^Code: (\d{6})$/m.exec(mail.at(-1)!.text)![1]
+    const code = () => /code(?: there)?: (\d{6})$/im.exec(mail.at(-1)!.text)![1]
     for (const email of [taken, old]) {
       cookie = ''
       await send('/signup', { email })

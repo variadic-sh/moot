@@ -33,7 +33,7 @@ export async function proven(c: Ctx) {
   const found = said ? (JSON.parse(said) as Proven) : null
   return found && found.until > Date.now() ? found : null
 }
-const hidden = () => ({
+export const hidden = () => ({
   path: '/',
   httpOnly: true,
   sameSite: 'Lax' as const,
