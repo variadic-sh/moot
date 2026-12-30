@@ -12,6 +12,7 @@ import { address } from './auth.ts'
 import { answered, forum } from './forum.ts'
 import { claim, library } from './library.ts'
 import { limit } from './limits.ts'
+import { hosted } from './mcp.ts'
 import { moderation } from './moderation.ts'
 import { notices } from './notices.ts'
 import { verification } from './orcid.ts'
@@ -201,5 +202,6 @@ export function createApp(pool = database()) {
   moderation(app, pool)
   notices(app, pool)
   verification(app, pool, claim, admit)
+  hosted(app)
   return app
 }

@@ -91,10 +91,10 @@ export function accounts(app: Hono<Env>, pool: Pool) {
   app.get('/api/auth/callback/github', (c) => auth.handler(c.req.raw))
   app.use('*', async (c, next) => {
     // A mail app sends an unsubscribe on its own, with proof in the address.
-    if (c.req.method === 'POST' && !/^\/(api|unsubscribe)\//.test(c.req.path)) {
+    if (c.req.method === 'POST' && !/^\/(?:(?:api|unsubscribe)\/|mcp$)/.test(c.req.path)) {
       check(c.req.header('origin') === baseURL, 'Use a same-site form.', 403)
     }
-    if (!c.req.path.startsWith('/api/') && c.req.header('cookie')) {
+    if (!/^\/(?:api\/|mcp$)/.test(c.req.path) && c.req.header('cookie')) {
       const { response: session, headers } = await auth.api.getSession({
         headers: c.req.raw.headers,
         returnHeaders: true,

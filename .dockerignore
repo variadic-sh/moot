@@ -13,3 +13,5 @@ reylo
 client/*
 !client/archive.mjs
 !client/account.mjs
+!client/operations.mjs
+!client/skill.mjs

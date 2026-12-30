@@ -34,7 +34,8 @@ export async function fields(c: Ctx): Promise<Fields> {
 }
 export const isApi = (c: Ctx) => c.req.path.startsWith('/api/')
 // A page's script asks for JSON where its form would load a page.
-export const answered = (c: Ctx) => isApi(c) || c.req.header('accept') === 'application/json'
+export const answered = (c: Ctx) =>
+  isApi(c) || c.req.path === '/mcp' || c.req.header('accept') === 'application/json'
 export const choice = (c: Ctx, value: unknown) =>
   isApi(c) ? value : ['1', '0', '-1'].includes(String(value)) ? Number(value) : undefined
 const num = (c: Ctx) => integer(c.req.param('id'))

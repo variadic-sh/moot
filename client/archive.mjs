@@ -36,19 +36,9 @@ export function verify(bytes, digest, edition = undefined) {
   return { edition: ref, files: files.length, digest }
 }
 
-export function connect(env = process.env) {
-  const url = new URL(env.OPENKEN_URL || 'https://openken.org')
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-  if (
-    url.href !== url.origin + '/' ||
-    !(url.protocol === 'https:' || (local && url.protocol === 'http:'))
-  ) {
-    throw Error('OPENKEN_URL must be an HTTPS origin or a local HTTP origin.')
-  }
-  const origin = url.origin
-  // OPENKEN_TOKEN wins over the one openken login saved.
-  const token = () => env.OPENKEN_TOKEN || saved(origin, env)?.token
-  async function request(path, { query, body, key, privateRead, zip, open, token: given } = {}) {
+// Asks a site for one thing, as whoever a token belongs to. The site itself answers its own tools this way, without fetch.
+export function asker(origin, token, { ask = fetch, unsigned, expired = () => false }) {
+  return async function request(path, { query, body, key, privateRead, zip, open, token: given } = {}) {
     const target = new URL(path, origin)
     if (target.origin !== origin) throw Error('Unexpected origin.')
     for (const [k, v] of Object.entries(query ?? {}))
@@ -56,7 +46,7 @@ export function connect(env = process.env) {
     const headers = new Headers()
     const sent = given ?? token()
     if ((body && !open) || privateRead) {
-      if (!sent) throw Error('Run openken login first, or set OPENKEN_TOKEN.')
+      if (!sent) throw Error(unsigned)
       headers.set('Authorization', 'Bearer ' + sent)
     }
     if (key) headers.set('Idempotency-Key', key)
@@ -64,7 +54,7 @@ export function connect(env = process.env) {
       headers.set('Content-Type', 'application/json')
       body = JSON.stringify(body)
     }
-    const res = await fetch(target, {
+    const res = await ask(target, {
       method: body ? 'POST' : 'GET',
       headers,
       body,
@@ -74,7 +64,7 @@ export function connect(env = process.env) {
     })
     if (!res.ok) {
       const detail = await res.json().catch(() => null)
-      if (res.status === 401 && !env.OPENKEN_TOKEN && token())
+      if (res.status === 401 && expired())
         throw Error('This sign-in has expired or was revoked. Run openken login again.')
       throw Error(detail?.error ?? 'OpenKen answered with HTTP ' + res.status + '.')
     }
@@ -92,5 +82,23 @@ export function connect(env = process.env) {
     if (typeof data.url === 'string' && /^\/(?!\/)/.test(data.url)) data.url = origin + data.url
     return data
   }
+}
+
+export function connect(env = process.env) {
+  const url = new URL(env.OPENKEN_URL || 'https://openken.org')
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  if (
+    url.href !== url.origin + '/' ||
+    !(url.protocol === 'https:' || (local && url.protocol === 'http:'))
+  ) {
+    throw Error('OPENKEN_URL must be an HTTPS origin or a local HTTP origin.')
+  }
+  const origin = url.origin
+  // OPENKEN_TOKEN wins over the one openken login saved.
+  const token = () => env.OPENKEN_TOKEN || saved(origin, env)?.token
+  const request = asker(origin, token, {
+    unsigned: 'Run openken login first, or set OPENKEN_TOKEN.',
+    expired: () => !env.OPENKEN_TOKEN && !!token(),
+  })
   return { origin, request, token }
 }
