@@ -1,6 +1,7 @@
 import { slug, undated } from './names.ts'
 import type { Found } from './records.ts'
 import { fromOpenAI } from './subjects.ts'
+import { outside } from './tex.ts'
 import { answer, decoded, each, flowed, there } from './web.ts'
 
 // Papers that AI labs publish straight from their models. No archive or journal has these. Each lab keeps its own in a
@@ -8,30 +9,27 @@ import { answer, decoded, each, flowed, there } from './web.ts'
 const raw = 'https://raw.githubusercontent.com/',
   site = 'https://github.com/'
 
-// GitHub's Markdown as the text of a paper: formulas in dollars, and nothing else marked up.
+// GitHub's Markdown as the text of a paper: keep formulas and strip the rest of the markup.
 function plain(text: string) {
   return flowed(
-    text
-      .replace(/<!--[^]*?-->/g, '')
-      .replace(/\$`([^`]*)`\$/g, (_, formula: string) => `$${formula.trim()}$`)
-      .split(/(\$[^$]*\$)/)
-      .map((part, i) =>
-        i % 2
-          ? part
-          : decoded(
-              part
-                .replace(/<su([bp])>([^]*?)<\/su\1>/g, (_, which, inner: string) => {
-                  const small = inner.replace(/<[^<>]*>|\*/g, '').trim()
-                  return small && `$${which === 'b' ? '_' : '^'}{${small}}$`
-                })
-                .replace(/<\/?[a-z][^<>]*>/gi, '')
-                .replace(/!?\[([^\]]*)\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*\)/g, '$1')
-                .replace(/(?<!\*)\*(?=\S)([^*]*[^*\s])\*(?!\*)/g, '$1')
-                .replace(/\*{2,3}(?=\S)([^*]*[^*\s])\*{2,3}/g, '$1')
-                .replace(/`([^`]*)`/g, '$1'),
-            ),
-      )
-      .join(''),
+    outside(
+      text
+        .replace(/<!--[^]*?-->/g, '')
+        .replace(/\$`([^`]*)`\$/g, (_, formula: string) => `$${formula.trim()}$`),
+      (part) =>
+        decoded(
+          part
+            .replace(/<su([bp])>([^]*?)<\/su\1>/g, (_, which, inner: string) => {
+              const small = inner.replace(/<[^<>]*>|\*/g, '').trim()
+              return small && `$${which === 'b' ? '_' : '^'}{${small}}$`
+            })
+            .replace(/<\/?[a-z][^<>]*>/gi, '')
+            .replace(/!?\[([^\]]*)\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*\)/g, '$1')
+            .replace(/(?<!\*)\*(?=\S)([^*]*[^*\s])\*(?!\*)/g, '$1')
+            .replace(/\*{2,3}(?=\S)([^*]*[^*\s])\*{2,3}/g, '$1')
+            .replace(/`([^`]*)`/g, '$1'),
+        ),
+    ),
   )
 }
 

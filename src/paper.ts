@@ -12,7 +12,7 @@ import { meant } from './names.ts'
 import { taken } from './records.ts'
 import type { Account } from './reputation.ts'
 import { picture, render, type Picture } from './reading.ts'
-import { escape } from './tex.ts'
+import { escape, excerpt, prose } from './tex.ts'
 import { HTTPException } from 'hono/http-exception'
 import { check, clean, first, hash, integer, nonce, required, rows, tx, type DB } from './db.ts'
 import getEdition from './queries/edition.sql'
@@ -583,13 +583,13 @@ export async function draft(
       '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' +
       escape(title) +
       '</title><style>body{max-width:38em;margin:5% auto;padding:0 6%;font:20px/1.55 Georgia,serif;overflow-wrap:anywhere}pre,table,.wide{display:block;overflow:auto}figure{margin:1.5em 0}img{max-width:100%;height:auto}mtable{display:inline-table}</style><body><header><h1>' +
-      escape(title) +
+      prose(title) +
       '</h1><p>' +
       escape(byline) +
       ' / v' +
       m.version +
       '</p><p>' +
-      escape(summary) +
+      prose(summary) +
       '</p></header><main>' +
       // A title that is also the text's first heading is not shown twice.
       (entry.trim().split('\n')[0] === title ? html.replace(/^\s*<h1/, '<h1 hidden') : html) +
@@ -623,10 +623,7 @@ export function opening(source: string, title: string) {
   const words = source.replace(/^(#{1,6}\s|!\[).*$/gm, '')
   let line = words.trim() && render(words).entry.replace(/\s+/g, ' ').trim()
   if (line.startsWith(title)) line = line.slice(title.length).trim()
-  if (line.length <= 280) return line
-  let end = line.lastIndexOf(' ', 280)
-  while (end > 0 && line.slice(0, end).split('$').length % 2 === 0) end = line.lastIndexOf(' ', end - 1)
-  return end > 0 ? line.slice(0, end) + '…' : ''
+  return excerpt(line, 280)
 }
 export async function publish(pool: Pool, user: Member, id: string, digest: unknown) {
   return tx(pool, async (db) => {

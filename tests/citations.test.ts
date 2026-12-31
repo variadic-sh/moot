@@ -49,7 +49,7 @@ test('a paper from elsewhere shows what it cites and what cites it, asked for on
       results: filter.startsWith('cited_by:')
         ? [
             work('W2', '10.1000/journal', '<i>Known</i> elsewhere as', '2016-05-01', 90, known),
-            work('W3', '10.1000/Old', 'An older one', '1990-01-01', 5),
+            work('W3', '10.1000/Old', 'An older $x$', '1990-01-01', 5),
           ]
         : [work('W4', null, 'With no name of its own', '2026-06-01', 1)],
     })
@@ -68,7 +68,7 @@ test('a paper from elsewhere shows what it cites and what cites it, asked for on
     ]),
     [
       [known, 'Known here', '2015-01'],
-      ['10.1000/old', 'An older one', '1990-01'],
+      ['10.1000/old', 'An older $x$', '1990-01'],
     ],
   )
   assert.equal(found.cited_by.count, 1201)
@@ -81,6 +81,7 @@ test('a paper from elsewhere shows what it cites and what cites it, asked for on
     whole = await req(there)
   assert.equal(asked.length, 3)
   assert.match(brief, /^\s*<h2>Citations<\/h2>/)
+  assert.match(brief, /<figcaption><b>An older <span class="tex"[^>]*><math>/)
   assert.match(brief, new RegExp(`href="/papers/${known}"[^]*1,201`))
   assert.equal(whole.headers.get('x-robots-tag'), 'noindex')
   assert.match(await page(whole), /OpenAlex/)

@@ -97,7 +97,7 @@
 {{vote(n)}}<div class="column">
 <div class="by">{{identity(n)}}{% if n.kind!='Comment' %}<span class="kind">{{n.kind}}</span>{% endif %}{% if n.parent!=n.root and n.parent!=n.top %}<a href="#c{{n.parent}}">to @{{n.replying_to}}</a>{% endif %}
 <a href="/comments/{{n.id}}"><time title="{{n.created|utc}}">{{n.created|age}}</time></a>{% if n.number!=edition %}<a href="{{there}}">on edition {{n.number}}</a>{% endif %}{{badge(n)}}</div>
-{% if n.quote %}<a class="ref" {% if n.number %}href="{{there if n.number!=edition}}#range-{{n.start}}-{{n.stop}}"{% else %}href="{{there}}?read=1#quote-{{n.id}}" data-exact="{{n.quote}}"{% endif %}><blockquote>{{n.quote|truncate(240)|tex}}</blockquote></a>{% endif %}
+{% if n.quote %}<a class="ref" {% if n.number %}href="{{there if n.number!=edition}}#range-{{n.start}}-{{n.stop}}"{% else %}href="{{there}}?read=1#quote-{{n.id}}" data-exact="{{n.quote}}"{% endif %}><blockquote>{{n.quote|tex(240)}}</blockquote></a>{% endif %}
 <p class="message">{{n.body|tex}}</p>
 {% if n.evidence %}{% if imageType(n.evidence) %}<a href="/comments/{{n.id}}/evidence" class="evidence"><img src="/comments/{{n.id}}/evidence/image" alt="{{n.evidence.name|replace('files/','')}}" loading="lazy"></a>{% endif %}<a href="/comments/{{n.id}}/evidence" class="attached">{{icon('paper')}}{{n.evidence.name|replace('files/','')}}</a>{% endif %}
 {% if n.reason %}<blockquote class="decision">{{n.reason|tex}}</blockquote>{% endif %}
@@ -152,7 +152,7 @@
 {% endmacro %}
 {% macro recent(p,whole=false) %}
 <article class="latest-note"><div class="by">{{identity(p)}}{% if whole and p.kind!='Comment' %}<span class="kind">{{p.kind}}</span>{% endif %}{{badge(p)}}<time>{{p.created|age}}</time></div>
-<a href="/comments/{{p.id}}" class="snippet">{{p.body|truncate(480 if whole else 108)|tex}}</a><a href="{{page(p)}}" class="on-paper">{{p.thread_title|tex}}</a></article>
+<a href="/comments/{{p.id}}" class="snippet">{{p.body|tex(480 if whole else 108)}}</a><a href="{{page(p)}}" class="on-paper">{{p.thread_title|tex}}</a></article>
 {% endmacro %}
 {% macro viewer(src,text=false,away='') %}
 <div class="viewer-bar">

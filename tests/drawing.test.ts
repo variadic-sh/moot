@@ -1,8 +1,9 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { unzipSync } from 'fflate'
 import { nonce, required } from '../src/db.ts'
 import { content, curve, draft, locate, unpack } from '../src/paper.ts'
-import { dir, form, page as read, person, pool, prefix, req, signup } from './help.ts'
+import { dir, form, page as read, paper, person, pool, prefix, req, signup } from './help.ts'
 
 after(() => pool.end())
 
@@ -138,6 +139,31 @@ The [counts](data/counts.csv), [proof](proof.pdf), [others](https://example.com/
     thread,
     /&lt;b&gt;<span class="tex" data-text="\$\\pi\^2\$"><math>.*?<\/math><\/span>&lt;\/b&gt; \$5 or \$6\?/,
   )
+})
+
+test('the page and the downloaded paper draw the same formulas without changing the source', async () => {
+  const title = 'Area of $x$$y$',
+    summary = 'For \\(x < y\\) & $y > 0$,',
+    source = 'See \\eqref{area}.\n\n\\begin{equation}A=xy\\label{area}\\end{equation}'
+  const { url } = await paper(await person('area'), {
+    title,
+    summary,
+    source,
+    refs: 'A bound on $x^2$\nhttps://example.com/area On $y$',
+  })
+  const html = await read(req(url))
+  const zip = unzipSync(new Uint8Array(await (await req(url + '/archive.zip')).arrayBuffer()))
+  const offline = Buffer.from(zip['reader.html']).toString()
+  assert.equal(Buffer.from(zip['source.md']).toString(), source)
+  for (const copy of [html, offline]) {
+    assert.match(copy, /<h1>Area of <span [^>]+><math>.*?<\/math><\/span><span [^>]+><math>.*?<\/h1>/)
+    assert.match(copy, /For <span [^>]+><math>.*?<\/span> &amp; <span [^>]+><math>/)
+    assert.match(copy, /<a href="#eq-area">\(1\)<\/a>/)
+  }
+  assert(html.includes('name="citation_title" content="' + title + '"'))
+  assert.match(html, /class="cite">.*?Area of <span [^>]+><math>/)
+  assert.match(html, /<li>A bound on <span [^>]+><math>/)
+  assert.match(html, /<li><a href="https:\/\/example.com\/area">On <span [^>]+><math>/)
 })
 
 test('a passage is found where a reader would see it, and a plot needs numbers', () => {
