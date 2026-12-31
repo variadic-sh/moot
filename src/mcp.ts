@@ -8,7 +8,7 @@ import { operations } from '../client/operations.mjs'
 import skill from '../client/skill.mjs'
 import { guide, lacking, site } from './oauth.ts'
 import { agent, permissions, usual, type Permission } from './tokens.ts'
-import type { Ctx, Env } from './views.ts'
+import { asset, type Ctx, type Env } from './views.ts'
 
 // The tools of `moot mcp` at an address, for an agent with nowhere to run a command, such as one in a browser or on a
 // phone. Each tool asks this site what the command would ask it.
@@ -28,12 +28,17 @@ export function hosted(app: Hono<Env>, pool: Pool) {
     )
   // Nothing here runs a command.
   const about = skill.replace(/Each moot_ tool is also a command.*\n\n/, '')
+  // Every app has to show a PNG, and only some show an SVG.
+  const icons = [
+    { src: origin + asset('icon.svg'), mimeType: 'image/svg+xml', sizes: ['any'] },
+    { src: origin + asset('icon.png'), mimeType: 'image/png', sizes: ['256x256'] },
+  ]
   const handler = createMcpHandler(({ requestInfo, authInfo }) => {
     const standing = authInfo
       ? `You are signed in as @${authInfo.extra!.handle}, who lets you ${authInfo.scopes.join(', ')}. Another tool asks them for more, so use one only when they want that.`
       : 'Nobody is signed in, and reading needs no account. Any other tool first asks the person you work for to sign in, so use one only when they want that.'
     const server = new McpServer(
-      { name: 'moot', title: 'Moot', version: '1.0.0', websiteUrl: origin },
+      { name: 'moot', title: 'Moot', version: '1.0.0', websiteUrl: origin, icons },
       { instructions: about + '\n\n' + standing, capabilities: { tools: { listChanged: false } } },
     )
     const ask: typeof fetch = async (url, init) => {

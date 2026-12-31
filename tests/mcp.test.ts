@@ -54,6 +54,16 @@ test('programs from before and after July 2026 get the same tools, and know whic
   )
   assert.equal(hello.result.serverInfo.name, 'moot')
   assert.equal(hello.res.headers.get('mcp-session-id'), null)
+  const icons = hello.result.serverInfo.icons as { src: string; mimeType: string }[]
+  assert.deepEqual(
+    icons.map((icon) => icon.mimeType),
+    ['image/svg+xml', 'image/png'],
+  )
+  for (const { src, mimeType } of icons) {
+    const res = await app.request(src)
+    assert.deepEqual([res.status, res.headers.get('content-type')], [200, mimeType])
+    assert.match(res.headers.get('cache-control')!, /immutable/)
+  }
   const found = await send('server/discover')
   assert(found.result.supportedVersions.includes(modern))
   assert.equal(found.result.instructions, hello.result.instructions)

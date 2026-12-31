@@ -5,7 +5,7 @@
 <link rel="preload" href="/static/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/temml.css"><link rel="stylesheet" href="{{asset('site.css')}}"><script defer src="{{asset('reader.js')}}"></script><script defer src="{{asset('board.js')}}"></script>
 <link rel="icon" href="{{asset('icon.svg')}}" type="image/svg+xml">
-<meta property="og:site_name" content="Moot"><meta property="og:image" content="{{site}}/static/card.png">
+<meta property="og:site_name" content="Moot"><meta property="og:image" content="{{site}}{{asset('card.png')}}">
 {% block meta %}<meta name="description" content="{{copy.tagline}}"><meta property="og:title" content="Moot"><meta property="og:description" content="{{copy.tagline}}">{% endblock %}
 {% block head %}{% endblock %}
 </head>
