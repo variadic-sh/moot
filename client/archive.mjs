@@ -64,9 +64,15 @@ export function asker(origin, token, { ask = fetch, unsigned, expired = () => fa
     })
     if (!res.ok) {
       const detail = await res.json().catch(() => null)
-      if (res.status === 401 && expired())
-        throw Error('This sign-in has expired or was revoked. Run moot login again.')
-      throw Error(detail?.error ?? 'Moot answered with HTTP ' + res.status + '.')
+      const error = Error(
+        res.status === 401 && expired()
+          ? 'This sign-in has expired or was revoked. Run moot login again.'
+          : (detail?.error ?? 'Moot answered with HTTP ' + res.status + '.'),
+      )
+      error.status = res.status
+      const wait = Number(res.headers.get('retry-after'))
+      if (wait) error.retry_after = wait
+      throw error
     }
     if (zip) {
       const chunks = []

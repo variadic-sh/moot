@@ -6,7 +6,9 @@ import { displayed, escape, formula, sheet } from './tex.ts'
 export type Picture = { type: string; width?: number; height?: number }
 type Env = {
   page: ReturnType<typeof sheet>
-  figure: (src: string) => ({ name: string } & Picture) | undefined
+  // The paper's own file that a path in it means.
+  file: (src: string) => string | undefined
+  files: Map<string, Picture | undefined>
   // What is quoted as one piece: a formula or a figure, with the text it stands for.
   atoms: { text: string; html: string; kind: string; caption?: string }[]
   linked?: boolean
@@ -40,6 +42,7 @@ markdown.block.ruler.before('fence', 'tex', (state, line, last, silent) => {
   state.push('paragraph_close', 'p', -1)
   return true
 })
+const address = (name: string) => name.split('/').map(encodeURIComponent).join('/')
 const place = (env: Env, atom: Env['atoms'][number]) => `\0${env.atoms.push(atom) - 1}\0`
 type Rule = (
   tokens: Token[],
@@ -68,14 +71,14 @@ const rules: Record<string, Rule> = {
       return env.linked
         ? escape(alt || src)
         : `<a href="${escape(src)}" rel="noopener noreferrer">${escape(alt || src)}</a>`
-    const file = env.figure(src)
-    check(file, `Add the image ${src} to the files, or take it out of the text.`)
+    const name = env.file(src),
+      file = env.files.get(name ?? '')
+    check(name && file, `Add the image ${src} to the files, or take it out of the text.`)
     const size = file.width && file.height ? ` width="${file.width}" height="${file.height}"` : ''
-    const path = file.name.split('/').map(encodeURIComponent).join('/')
     const alone = tokens.every((other, at) => at === i || !other.content.trim())
     return place(env, {
-      text: `![${alt}](${file.name})`,
-      html: `<img src="${path}" alt="${escape(alt)}"${size}>`,
+      text: `![${alt}](${name})`,
+      html: `<img src="${address(name)}" alt="${escape(alt)}"${size}>`,
       kind: alone ? 'figure' : 'image',
       caption: parts
         .map(([text, type]) => (type === 'tex' && env.page.draw(text)) || escape(text))
@@ -83,7 +86,10 @@ const rules: Record<string, Rule> = {
     })
   },
   link_open: (tokens, i, options, env: Env, self) => {
-    env.linked = /^https?:\/\//i.test(String(tokens[i].attrGet('href')))
+    const href = String(tokens[i].attrGet('href')),
+      name = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(href) ? undefined : env.file(href)
+    if (name) tokens[i].attrSet('href', address(name))
+    env.linked = !!name || /^https?:\/\//i.test(href)
     tokens[i].attrSet('rel', 'noopener noreferrer')
     return env.linked ? self.renderToken(tokens, i, options) : ''
   },
@@ -98,12 +104,13 @@ Object.assign(markdown.renderer.rules, rules)
 const entities: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"' }
 // The page people read, and the same words as plain text. Every piece of the page says where its
 // text starts there, and that is how a passage is cited.
-export function render(source: string, files = new Map<string, Picture>(), folder = '') {
+export function render(source: string, files = new Map<string, Picture | undefined>(), folder = '') {
   const names = [...files.keys()]
   const env: Env = {
     page: sheet(),
     atoms: [],
-    figure(src) {
+    files,
+    file(src) {
       let path
       try {
         path = decodeURIComponent(src.split(/[?#]/)[0])
@@ -113,10 +120,9 @@ export function render(source: string, files = new Map<string, Picture>(), folde
       const near = posix.join('files', folder, path),
         root = posix.join('files', path),
         same = names.filter((name) => posix.basename(name) === posix.basename(path))
-      const name = [near, root, posix.normalize(path), ...(same.length === 1 ? same : [])].find((n) =>
+      return [near, root, posix.normalize(path), ...(same.length === 1 ? same : [])].find((n) =>
         files.has(n),
       )
-      return name === undefined ? undefined : { name, ...files.get(name)! }
     },
   }
   const drawn = markdown

@@ -127,7 +127,7 @@ test('a page of papers continues where the last one stopped, by date, by votes, 
     ],
   )
   assert.deepEqual(await walk('hot'), [4, 2, 5, 3, 1])
-  await assert.rejects(listed({ before: 'x' }), /Unknown page/)
+  await assert.rejects(listed({ before: 'x' }), /no page of this list/)
 })
 test('a board opens on three more for than against, once, or on a moderator’s word alone', async () => {
   const proposer = await person('proposer'),

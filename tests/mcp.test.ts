@@ -65,7 +65,7 @@ test('programs from before and after July 2026 get the same tools, and know whic
   assert.deepEqual(before.result.tools, after.result.tools)
   const shared = operations({ origin, request: async () => ({}) }) as Record<
     string,
-    { permission?: string; mine?: boolean }
+    { permission?: string; mine?: boolean; reads?: boolean }
   >
   const listed = after.result.tools as {
     name: string
@@ -83,8 +83,8 @@ test('programs from before and after July 2026 get the same tools, and know whic
       .sort(),
   )
   for (const tool of listed) {
-    const { permission, mine } = shared[tool.name.replace('moot_', '')]
-    assert.equal(tool.annotations.readOnlyHint, !permission, tool.name)
+    const { permission, mine, reads } = shared[tool.name.replace('moot_', '')]
+    assert.equal(tool.annotations.readOnlyHint, reads ?? !permission, tool.name)
     assert.equal(tool.inputSchema.type, 'object')
     assert(tool.title && !/moot/i.test(tool.title), tool.name)
     // ChatGPT asks for what all of these name, so naming drafts or publishing here would ask everyone for them.
@@ -99,14 +99,14 @@ test('the tools answer what the site has', async () => {
     title = prefix + ' lattices',
     { pid, url } = await paper(author, { title, source: '# Lattices\n\nA lattice has a basis.' })
   for (const now of [true, false]) {
-    const { result } = await call('papers', { query: title }, {}, now)
+    const { result } = await call('search', { query: title }, {}, now)
     assert.equal(result.structuredContent.papers[0].title, title)
     assert.equal(result.structuredContent.papers[0].url, origin + url)
     assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent)
   }
   const read = await call('read', { paper: pid, length: 9 })
   assert.equal([...read.result.structuredContent.text].length, 9)
-  const spot = await call('locate', { edition: pid + '/v1', exact: 'has a basis' })
+  const spot = await call('locate', { paper: pid, exact: 'has a basis' })
   assert.match(spot.result.structuredContent.matches[0].url, /#range-\d+-\d+$/)
 
   const missing = await call('read', { paper: '0000000000000000' })
@@ -169,7 +169,7 @@ test('someone who signed in writes under their name, as the app they allowed', a
     headers = { authorization: 'Bearer ' + token }
   for (const now of [true, false]) {
     const body = 'Holds in two dimensions, too. ' + now
-    const { result } = await call('comment', { edition: pid + '/v1', body }, headers, now)
+    const { result } = await call('comment', { paper: pid, body }, headers, now)
     const made = (await first(
       pool,
       'SELECT f.body,f.agent,m.handle FROM feed f JOIN members m ON m.id=f.author WHERE f.id=$1',
@@ -197,14 +197,14 @@ test('it belongs to nobody, whoever asks', async () => {
   const seen = (accept: string) => app.request(origin + '/mcp', { headers: { accept } })
   assert.equal((await seen('text/html,*/*')).headers.get('location'), '/cli#agents')
   assert.equal((await seen('text/event-stream')).status, 405)
-  const long = await call('papers', { query: 'x'.repeat(1100000) })
+  const long = await call('search', { query: 'x'.repeat(1100000) })
   assert.equal(long.res.status, 413)
 })
 
 test('searches count against whoever sent them', async () => {
   const from = '203.0.113.' + (1 + (Date.now() % 250))
-  await call('papers', { query: prefix }, { 'x-real-ip': from })
-  await call('papers', { query: prefix }, { 'x-real-ip': from })
+  await call('search', { query: prefix }, { 'x-real-ip': from })
+  await call('search', { query: prefix }, { 'x-real-ip': from })
   const { used } = (await first(pool, 'SELECT used FROM rates WHERE key=$1', 'search ' + from))!
   assert.equal(used, 2)
 })

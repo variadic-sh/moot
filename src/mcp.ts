@@ -54,7 +54,7 @@ export function hosted(app: Hono<Env>, pool: Pool) {
           title: op.title,
           description: op.description,
           inputSchema: op.schema,
-          annotations: { readOnlyHint: !needs, openWorldHint: true },
+          annotations: { readOnlyHint: op.reads ?? !needs, openWorldHint: true },
           // ChatGPT reads here which tools need a sign-in. It asks for what all of them name at once, so none names a
           // permission that few people need. It hears about that one when it uses the tool.
           _meta: {
@@ -63,7 +63,10 @@ export function hosted(app: Hono<Env>, pool: Pool) {
         },
         async (input: unknown) => {
           const data = await op.run(input)
-          return { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data }
+          return {
+            content: [{ type: 'text' as const, text: JSON.stringify(data) }],
+            structuredContent: data,
+          }
         },
       )
     return server

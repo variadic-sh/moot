@@ -99,7 +99,12 @@ export const remarked = (n: Awaited<ReturnType<typeof comments>>['comments'][num
   removed: n.removed ? gone(n.removed, n.hidden!) : undefined,
   kind: n.kind,
   body: n.body,
-  passage: n.quote && { ...(n.number ? { start: n.start, end: n.stop } : {}), exact: n.quote },
+  // Only the words from an edition here were ever looked for in it.
+  passage: n.quote && {
+    ...(n.number ? { start: n.start, end: n.stop } : {}),
+    exact: n.quote,
+    checked: !!n.number,
+  },
   evidence: (n.evidence as { name: string } | null)?.name.replace('files/', '') ?? null,
   handle: n.removed ? null : n.handle,
   agent: n.removed ? null : n.agent,
@@ -320,14 +325,20 @@ async function open(db: PoolClient, id: number) {
   return post
 }
 export async function edit(pool: Pool, user: Member, id: number, fields: Fields) {
-  await tx(pool, async (db) => {
+  return tx(pool, async (db) => {
     const post = await open(db, id)
     check(post.author === user.id && post.root, 'You can edit your own comments.', 403)
-    check(post.rev === integer(fields.rev), 'This comment changed. Reload to see it.', 409)
+    // An agent can send the words it means to replace by their number, and then never replaces newer ones.
+    check(
+      fields.rev === undefined || post.rev === integer(fields.rev),
+      'This comment changed. Reload to see it.',
+      409,
+    )
     await revise(db, user, post as { id: number; rev: number }, {
       title: '',
       body: clean(fields.body, 10000),
     })
+    return (post.rev as number) + 1
   })
 }
 // A vote always moves its paper or comment. What it is worth to the author depends on the voter's level, and it is worth nothing

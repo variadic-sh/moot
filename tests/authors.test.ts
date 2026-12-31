@@ -124,12 +124,12 @@ test('an author withdraws an edition, and the next one has no notice', async () 
 
   // An agent starts the next edition, sends only what changed, and reads the draft back.
   const pid = url.split('/')[2]
-  const started = await json(agent(`/api/papers/${pid}/revise`, {}))
+  const started = await json(
+    agent('/api/drafts', form({ revises: pid, change: 'Fixed the claim.', refs: '10.1000/xyz123' })),
+  )
   const change = form({
     digest: started.digest,
     source: '# Claim\n\nIt holds for all even n.',
-    change: 'Fixed the claim.',
-    refs: '10.1000/xyz123',
   })
   const saved = await json(agent('/api/drafts/' + started.id, change))
   assert.equal((await agent('/api/drafts/' + started.id, change)).status, 409)
@@ -162,11 +162,12 @@ test('an agent corrects its comment, and finds a person and only their papers', 
     http = await signup(prefix + 'corrector'),
     agent = await connect(http, 'comment')
   const { id } = await json(agent('/api' + url + '/comments', { body: 'Frist' }))
-  const better = { body: 'First', revision: 1 }
-  assert.equal((await agent(`/api/comments/${id}/edit`, better)).status, 200)
+  const better = { body: 'Fist', revision: 1 }
+  assert.equal((await json(agent(`/api/comments/${id}/edit`, better))).revision, 2)
   assert.equal((await agent(`/api/comments/${id}/edit`, better)).status, 409)
+  assert.equal((await json(agent(`/api/comments/${id}/edit`, { body: 'First' }))).revision, 3)
   const { comments } = await json(req(`/api/papers/${pid}/comments`))
-  assert.deepEqual([comments[0].body, comments[0].revision], ['First', 2])
+  assert.deepEqual([comments[0].body, comments[0].revision], ['First', 3])
   const who = await json(req('/api/people/' + author.handle.toUpperCase()))
   assert.deepEqual([who.handle, who.papers, who.comments], [author.handle, 1, 0])
   assert.deepEqual(

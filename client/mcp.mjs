@@ -35,7 +35,7 @@ export async function serve(client, operations) {
         title: op.title,
         description: op.description,
         inputSchema: op.schema,
-        annotations: { readOnlyHint: !op.permission, openWorldHint: true },
+        annotations: { readOnlyHint: op.reads ?? !op.permission, openWorldHint: true },
       },
       async (input) => {
         const data = await op.run(op.schema.parse(input))

@@ -72,8 +72,8 @@ export const named = (method: string, path: string) =>
 // The ones a suite has had an answer from.
 export const answered = new Set<string>()
 // How the moot command and apps sign in. The first is nothing for another program to build on, and the second is OAuth. Then the
-// address that copies of the command from before 0.4 vote at.
-export const ours = /^\/api\/(auth\/|oauth\/|login|logout)|\/vote$/
+// addresses where copies of the command from before 0.4 vote, and start an edition.
+export const ours = /^\/api\/(auth\/|oauth\/|login|logout)|\/vote$|\/revise$/
 export async function matches(
   method: string,
   address: string,

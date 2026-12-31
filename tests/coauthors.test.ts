@@ -59,7 +59,9 @@ test('a co-author is named once they accept, and can then publish the next editi
 
   // The next edition is Ben's to publish, from a draft only he can open.
   const agent = await connect(ben, 'draft')
-  const { url: draft } = await json(agent('/api' + at + '/revise', {}))
+  const { url: draft } = await json(
+    agent('/api/drafts', form({ revises: at.split('/')[2], change: 'Fixed a sine' })),
+  )
   assert.equal((await ada(draft)).status, 404)
   dir(await ben(draft + '/edit', await edited(draft, { change: 'Fixed a sign' })))
   const second = dir(await ben(draft + '/publish', await approved(draft)))

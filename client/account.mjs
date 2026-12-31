@@ -66,6 +66,10 @@ export async function logout(client) {
   const account = saved(client.origin)
   if (!account) return { handle: null }
   keep(client.origin, undefined)
-  await client.request('/api/logout', { token: account.token, body: {} }).catch(() => {})
-  return { handle: account.handle }
+  // Without an answer the token may still work, for whoever else has it.
+  const revoked = await client.request('/api/logout', { token: account.token, body: {} }).then(
+    () => true,
+    (e) => e.status === 401,
+  )
+  return { handle: account.handle, revoked }
 }

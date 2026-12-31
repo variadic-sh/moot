@@ -29,7 +29,7 @@ The `moot` command is both a CLI and a stdio MCP server. [Its own README](client
 
 ```sh
 npm install --global @mootphd/cli
-moot papers --query chords
+moot search chords
 ```
 
 To run it from a checkout:
@@ -47,8 +47,9 @@ node client/moot.mjs read 1706.03762
 node client/moot.mjs locate PAPER/v1 "an exact phrase"
 node client/moot.mjs download PAPER/v1 paper.zip
 node client/moot.mjs comments PAPER
-node client/moot.mjs draft paper.md --file data.csv --board "Number theory"
-node client/moot.mjs draft paper.md --revises PAPER --change "Fixed a sign"
+node client/moot.mjs draft lattice --board "Number theory"
+node client/moot.mjs publish DRAFT
+node client/moot.mjs draft lattice --revises PAPER --change "Fixed a sign"
 ```
 
 To print an MCP configuration with the checkout's absolute path, `MOOT_URL`, and no token:

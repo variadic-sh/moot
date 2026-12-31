@@ -7,7 +7,7 @@ import { boards, chosen, grouped } from './boards.ts'
 import { coauthors } from './coauthors.ts'
 import { citations } from './citations.ts'
 import { compare, words } from './compare.ts'
-import { activity, comments, feed, paperEntry, remarked, review, vote, vouch } from './entries.ts'
+import { activity, comments, paperEntry, remarked, review, vote, vouch, type Member } from './entries.ts'
 import { answered, cast, doing, fields, history, isApi, said } from './forum.ts'
 import { edge } from './blobs.ts'
 import { download, hand, show } from './files.ts'
@@ -18,6 +18,7 @@ import { recorded } from './records.ts'
 import { citing } from './page.ts'
 import { view, type Env, type Ctx } from './views.ts'
 import {
+  begun,
   comment,
   content,
   curve,
@@ -119,6 +120,12 @@ export function archive(app: Hono<Env>, pool: Pool) {
     digest: row.digest,
     url: '/drafts/' + row.id,
   })
+  // What starts the next edition: a copy of the last one, which only an author may change.
+  const upcoming = async (user: Member, row: Awaited<ReturnType<typeof edition>>) => {
+    check((await paperEntry(pool, row.paper!, user.id)).mine, 'Not the author.', 403)
+    const m = unpack(row)
+    return { ...m, previous: row.digest!, version: m.version + 1, change: '' }
+  }
   app.get('/api/drafts', async (c) => {
     const user = await agent(c, pool, 'draft')
     const list = await rows(pool, 'SELECT * FROM drafts WHERE owner=$1 ORDER BY updated DESC', user.id)
@@ -152,13 +159,26 @@ export function archive(app: Hono<Env>, pool: Pool) {
       'Send the draft as a multipart form.',
     )
     await often(pool, user, 'draft')
-    const id = await draft(pool, user, await c.req.formData(), c.req.param('id'), {}, true)
+    const data = await c.req.formData(),
+      named = data.get('revises')
+    let before
+    if (named && !c.req.param('id')) {
+      const [, pid, version] = /^([a-f0-9]{16})(?:\/v(\d+))?$/.exec(String(named)) ?? []
+      check(pid, 'Name a paper of yours to start its next edition.')
+      const last = await latest(pool, pid)
+      check(!version || +version === last, `The newest edition is ${last}. Read that one first.`, 409)
+      before = await upcoming(user, await edition(pool, pid, last))
+    }
+    const id = await draft(pool, user, data, c.req.param('id'), {}, { before })
     const row = await required(pool, 'SELECT id,digest FROM drafts WHERE id=$1', id)
     return c.json(drafted(row as never), 201)
   })
   app.post('/api/drafts/:id/publish', async (c) => {
     const user = await agent(c, pool, 'publish')
-    return c.json({ url: await publish(pool, user, c.req.param('id'), (await fields(c)).digest) }, 201)
+    const { digest } = await fields(c),
+      url = await publish(pool, user, c.req.param('id'), digest),
+      [, , paper, edition] = url.split('/')
+    return c.json({ paper, version: Number(edition.slice(1)), digest, url }, 201)
   })
   app.on('POST', ['/new', '/drafts/:id/edit'], async (c) => {
     const user = member(c)
@@ -368,22 +388,15 @@ export function archive(app: Hono<Env>, pool: Pool) {
       row = isApi(c)
         ? await edition(pool, c.req.param('pid')!, await latest(pool, c.req.param('pid')!))
         : await record(c),
-      m = unpack(row)
-    check((await paperEntry(pool, row.paper!, user.id)).mine, 'Not the author.', 403)
+      next = await upcoming(user, row)
     check(
       await first(pool, 'SELECT FROM entries WHERE edition=$1 AND root IS NULL', row.id),
       'Choose the latest edition.',
       409,
     )
-    const next = { ...m, previous: row.digest, version: m.version + 1, change: '' }
     const id = await tx(pool, async (db) => {
-      await db.query('SELECT id FROM editions WHERE id=$1 FOR UPDATE', [row.id])
-      const started = await first(
-        db,
-        "SELECT id FROM drafts WHERE owner=$1 AND manifest::jsonb->>'previous'=$2",
-        user.id,
-        row.digest,
-      )
+      // The page opens the draft that was started. An agent would write over it.
+      const started = await begun(db, user.id, next, isApi(c))
       return started?.id ?? save(db, user.id, next)
     })
     if (isApi(c))
@@ -484,25 +497,37 @@ export function archive(app: Hono<Env>, pool: Pool) {
   app.get('/api/papers', async (c) => {
     const args = c.req.query(),
       uid = args.following === '1' ? (await agent(c, pool)).id : 0
-    check(!args.author || !args.q, 'Search, or name an author, but not both.')
     const author = args.author
       ? (await required(pool, 'SELECT id FROM members WHERE lower(handle)=lower($1)', args.author)).id
-      : 0
-    check(!args.everywhere || !args.board, 'Search everywhere, or one board, but not both.')
+      : undefined
+    const narrowed = ['board', 'author', 'from', 'following'].filter((name) => args[name]),
+      far = args.everywhere === '1'
+    // What one of these cannot do, it says, so that nobody takes a list for a narrower one than it is.
+    const refused = far ? [...narrowed, ...['sort', 'before'].filter((name) => args[name])] : narrowed
+    check(!far || args.q, 'Say what to search for.')
+    check(
+      !far || !refused.length,
+      'A search everywhere cannot be narrowed by ' + refused.join(' or ') + '.',
+    )
     const named = asked(args.q),
       one = named && (await recorded(pool, named))
-    const { items, next } = author
-      ? await feed(pool, author, integer(args.before || 0), uid, true)
-      : named
-        ? { items: await papers(pool, one ? [one.paper] : [], uid), next: null }
-        : args.everywhere === '1' && args.q
-          ? await everywhere(c, pool, args.q, uid)
-          : await listing(
-              pool,
-              args,
-              await chosen(pool, args.board, args.following === '1' ? uid : 0),
-              uid,
-            )
+    check(
+      !named || !refused.length,
+      args.q + ' names one paper, so leave out ' + refused.join(' and ') + '.',
+    )
+    const { items, next } = named
+      ? { items: await papers(pool, one ? [one.paper] : [], uid), next: null }
+      : far
+        ? await everywhere(c, pool, args.q!, uid)
+        : await listing(
+            pool,
+            // What someone wrote is in the order they wrote it.
+            args.author && !args.q ? { sort: 'new', ...args } : args,
+            await chosen(pool, args.board, args.following === '1' ? uid : 0),
+            uid,
+            25,
+            author,
+          )
     const found = await rows(
       pool,
       'SELECT id,manifest,digest,created FROM editions WHERE id=ANY($1)',
@@ -514,7 +539,9 @@ export function archive(app: Hono<Env>, pool: Pool) {
         .filter((post) => !post.hidden)
         .map((post) => {
           const row = editions.get(post.edition)
-          return row ? described(unpack(row), row, post as Thread) : catalogued(post as Listed)
+          return row
+            ? described(unpack(row), row, post as unknown as Thread)
+            : catalogued(post as Listed)
         }),
       next,
     })

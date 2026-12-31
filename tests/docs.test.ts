@@ -33,15 +33,18 @@ test('the CLI page has every command, with the permission it needs', async () =>
   for (const row of writing)
     assert.equal(row[1].toLowerCase(), shared[name(row)].permission ?? 'any', row[0])
   for (const row of reading) assert.equal(shared[name(row)].permission, undefined, row[0])
-  const known = all(await moot('--help'), /^([a-z]+) {2,}\S/gm).flat()
+  const known = all(await moot('--help'), /^ {2}([a-z]+) {2,}\S/gm).flat()
   assert.deepEqual([...reading, ...writing, ...local].map(name).sort(), known.sort())
 })
 
-test('every option in an example on the CLI page is one its command takes', async () => {
+test('every option in an example, on the CLI page or in the help, is one its command takes', async () => {
+  const shared = Object.values(operations({ origin, request: async () => ({}) }))
   const examples = all(await page(req('/cli')), /<code>((?:(?!<\/code>)[^])*)<\/code>/g)
     .flat()
+    .flatMap((text) => text.replace(/\\\n/g, '').split('\n'))
+    .concat(shared.flatMap((op) => ('example' in op && (op.example as string[])) || []))
     .filter((text) => /^moot [a-z]/.test(text))
-  assert(examples.length > 6)
+  assert(examples.length > 20)
   await Promise.all(
     examples.map(async (text) => {
       const help = await moot(text.split(' ')[1], '--help')

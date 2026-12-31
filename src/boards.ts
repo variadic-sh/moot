@@ -25,7 +25,8 @@ export function grouped(all: Board[]) {
     .map((field) => ({ field, boards: all.filter((b) => b.opened && b.field === field) }))
     .filter((g) => g.boards.length)
 }
-const slug = (name: string) =>
+// What a board is called in an address. People give its name, or this.
+export const slug = (name: string) =>
   name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
@@ -45,23 +46,24 @@ export async function opened(db: DB, values: unknown) {
 }
 // What a list is for: one board, or the boards and the people someone follows. Without either it is for everything.
 export type Scope = { boards: number[]; papers: string[] } | null
-export async function chosen(db: DB, slug?: string, follower = 0): Promise<Scope> {
-  if (!slug && !follower) return null
+export async function chosen(db: DB, board?: string, follower = 0): Promise<Scope> {
+  if (!board && !follower) return null
+  const at = slug(board ?? '')
   const found = await rows<{ id: number }>(
     db,
     `SELECT id FROM boards b WHERE opened IS NOT NULL AND ($1='' OR slug=$1)
  AND ($2=0 OR EXISTS(SELECT FROM subscriptions WHERE board=b.id AND account=$2))`,
-    slug ?? '',
+    at,
     follower,
   )
   check(
-    found.length || !slug || follower,
-    'There is no board called ' + slug + '. See /boards for the list.',
+    found.length || !board || follower,
+    'There is no board called ' + board + '. See /boards for the list.',
     404,
   )
   // Someone who asks for one board that they follow gets that board, and not the people too.
   const papers =
-    follower && !slug
+    follower && !board
       ? await rows<{ paper: string }>(
           db,
           `SELECT DISTINCT e.paper FROM follows f CROSS JOIN works(f.followed) AS w(id) JOIN entries e USING(id)

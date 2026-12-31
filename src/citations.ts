@@ -361,8 +361,11 @@ export async function citations(
       }))
     return c.json({
       paper: subject.paper,
-      cites: { count: web.total.cites, papers: plain(web.cites) },
-      cited_by: { count: web.total.cited, papers: plain(web.cited) },
+      cites: {
+        count: web.unknown && !subject.references ? null : web.total.cites,
+        papers: plain(web.cites),
+      },
+      cited_by: { count: web.unknown ? null : web.total.cited, papers: plain(web.cited) },
     })
   }
   c.header('X-Robots-Tag', 'noindex')

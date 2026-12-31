@@ -1,5 +1,6 @@
 import type { Hono } from 'hono'
 import type { Pool } from 'pg'
+import { local, operations } from '../client/operations.mjs'
 import { member } from './accounts.ts'
 import { agent, permissions } from './tokens.ts'
 import {
@@ -10,6 +11,7 @@ import {
   disciplines,
   follow,
   grouped,
+  slug,
   suggest,
   type Board,
 } from './boards.ts'
@@ -97,6 +99,21 @@ export async function history(c: Ctx, pool: Pool, id: number, rev: number) {
     reviewing: user?.moderator && !post.mine && !took,
   })
 }
+// The commands as the page about them lists them: what to type, what it does, and the permission it needs. The command's own
+// help says the same.
+const typed = Object.entries(operations({ origin: 'https://moot.phd', request: async () => ({}) })).map(
+  ([name, { usage, title, permission, mine }]) => ({
+    row: [(name + ' ' + usage).trim(), title],
+    needs: permission ?? (mine && 'any'),
+  }),
+)
+const commands = {
+  reading: typed.filter((t) => !t.needs).map((t) => t.row),
+  writing: typed
+    .filter((t) => t.needs)
+    .map(({ row, needs }) => [...row, needs[0].toUpperCase() + needs.slice(1)]),
+  local: Object.entries(local).map(([name, { usage, title }]) => [(name + ' ' + usage).trim(), title]),
+}
 export function forum(app: Hono<Env>, pool: Pool) {
   const viewer = (c: Ctx) => c.get('member')?.id ?? 0
   // A token is for the site that made it, so a copy of Moot has to name itself.
@@ -107,6 +124,7 @@ export function forum(app: Hono<Env>, pool: Pool) {
   ])
     app.get(path, (c) =>
       view(c, name, {
+        commands,
         permissions,
         levels,
         most,
@@ -160,9 +178,9 @@ export function forum(app: Hono<Env>, pool: Pool) {
   const field = '/boards/:slug'
   app.on('POST', [field + '/follow', ...doing(field, 'follow', 'unfollow')], async (c) => {
     const user = isApi(c) ? await agent(c, pool, 'vote') : member(c),
-      slug = c.req.param('slug')!
-    const result = await follow(pool, user.id, slug, (await said(c)) === 1)
-    return answered(c) ? c.json(result) : c.redirect('/boards/' + slug, 303)
+      name = slug(c.req.param('slug')!)
+    const result = await follow(pool, user.id, name, (await said(c)) === 1)
+    return answered(c) ? c.json(result) : c.redirect('/boards/' + name, 303)
   })
   const someone = '/people/:handle'
   app.on('POST', [someone + '/follow', ...doing(someone, 'follow', 'unfollow')], async (c) => {
@@ -176,7 +194,7 @@ export function forum(app: Hono<Env>, pool: Pool) {
   app.on('GET', ['/people', '/api/people'], async (c) => {
     const args = c.req.query(),
       all = await boards(pool),
-      board = all.find((b) => b.opened && b.slug === args.board)
+      board = all.find((b) => b.opened && b.slug === slug(args.board ?? ''))
     check(
       board || !args.board,
       'There is no board called ' + args.board + '. See /boards for the list.',
@@ -295,7 +313,10 @@ export function forum(app: Hono<Env>, pool: Pool) {
     app.get(path, (c) => c.redirect(url('/papers', c.req.query()), 301))
 
   app.get('/api/events', async (c) => {
-    const after = integer(c.req.query('after') || 0)
+    const after = integer(c.req.query('after') || 0),
+      board = c.req.query('board')
+    // A board that is not there has no news, which would look like a quiet one.
+    await chosen(pool, board)
     const events = await rows(
       pool,
       `SELECT a.id,a.kind,a.created,m.handle,a.agent,a.data,coalesce(e.paper,p.paper) AS paper,
@@ -304,7 +325,7 @@ export function forum(app: Hono<Env>, pool: Pool) {
   LEFT JOIN entries p ON p.id=e.root WHERE a.id>$1 AND a.kind NOT IN ('vote','invitation') AND ($2='' OR EXISTS(SELECT FROM listings l JOIN boards b ON b.id=l.board
    WHERE l.entry=coalesce(e.root,e.id) AND b.slug=$2)) ORDER BY a.id LIMIT 100`,
       after,
-      c.req.query('board') || '',
+      slug(board ?? ''),
     )
     return c.json({ events, after: events.at(-1)?.id ?? after })
   })
@@ -347,9 +368,14 @@ export function forum(app: Hono<Env>, pool: Pool) {
   app.on('POST', [comment + '/edit', '/api' + comment + '/edit'], async (c) => {
     const user = isApi(c) ? await agent(c, pool, 'comment') : member(c),
       data = await fields(c)
-    await edit(pool, user, num(c), isApi(c) ? { body: data.body, rev: data.revision } : data)
-    const url = '/comments/' + num(c)
-    return isApi(c) ? c.json({ id: num(c), url }) : c.redirect(url, 303)
+    const revision = await edit(
+        pool,
+        user,
+        num(c),
+        isApi(c) ? { body: data.body, rev: data.revision } : { ...data, rev: data.rev ?? '' },
+      ),
+      url = '/comments/' + num(c)
+    return isApi(c) ? c.json({ id: num(c), revision, url }) : c.redirect(url, 303)
   })
   const votes = [comment + '/vote', ...doing(comment, 'upvote', 'downvote', 'unvote', 'vote')]
   app.on('POST', votes, async (c) => {

@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { mkdtemp, rm, stat, writeFile, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, stat, symlink, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { serve } from '@hono/node-server'
@@ -16,6 +16,7 @@ import { migrate } from '../../scripts/migrate.ts'
 import { review } from '../../src/entries.ts'
 import { keep } from '../../src/records.ts'
 import { connect, verify } from '../archive.mjs'
+import { gather } from '../files.mjs'
 import skill from '../skill.mjs'
 import { unzipSync, zipSync } from 'fflate'
 
@@ -40,6 +41,47 @@ test('the skill says what the MCP server tells an agent, and fits where a client
   assert.match(front, /^\nname: moot\ndescription: .{50,1000}\n$/)
   assert.equal(body.trim(), skill)
   assert(skill.length < 1700)
+})
+
+test('files, folders, and zips go up as they are on disk, without what should stay private', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'moot-files-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const at = (...parts) => join(dir, ...parts)
+  await mkdir(at('lattice', 'data'), { recursive: true })
+  await mkdir(at('lattice', '.git'))
+  await mkdir(at('other'))
+  for (const [path, text] of Object.entries({
+    'lattice/paper.md': '# A',
+    'lattice/data/a.csv': 'x',
+    'lattice/empty.csv': '',
+    'lattice/.env': 'SECRET=1',
+    'lattice/.git/config': 'x',
+    'other/b.csv': 'x',
+    'c.zip': 'x',
+  }))
+    await writeFile(at(...path.split('/')), text)
+  await symlink(at('other', 'b.csv'), at('lattice', 'link.csv'))
+  const names = async (...paths) => {
+    const { files, whole, left } = await gather(paths.map((path) => at(path)))
+    return [files.map((f) => f.name), whole, left]
+  }
+  const left = ['.env', '.git', 'empty.csv', 'link.csv']
+  assert.deepEqual(await names('lattice'), [['data/a.csv', 'paper.md'], true, left])
+  assert.deepEqual(await names('lattice/data/a.csv', 'lattice/paper.md'), [
+    ['data/a.csv', 'paper.md'],
+    false,
+    [],
+  ])
+  assert.deepEqual((await names('lattice', 'lattice/paper.md', 'other/b.csv'))[0], [
+    'lattice/data/a.csv',
+    'lattice/paper.md',
+    'other/b.csv',
+  ])
+  assert.deepEqual(await names('c.zip'), [['c.zip'], true, []])
+  await assert.rejects(names('lattice/none.md'), /no file or folder called/)
+  await assert.rejects(names('lattice/.git/..', 'lattice/empty.csv', 'x'), /no file or folder/)
+  await writeFile(at('big'), Buffer.alloc(49 * 1024 * 1024))
+  await assert.rejects(names('big'), /48 MB/)
 })
 
 test('terminal and MCP clients use the same papers, permissions, passages, and comments', async (t) => {
@@ -99,7 +141,14 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
     ...(token ? { MOOT_TOKEN: token } : {}),
   })
   async function cli(token, ...args) {
-    const { stdout } = await exec(process.execPath, [bin, ...args, '--json'], { env: env(token) })
+    const { stdout } = await exec(process.execPath, [bin, ...args, '--json'], { env: env(token) }).catch(
+      (e) => {
+        // What went wrong is JSON too.
+        throw Object.assign(Error(), { code: e.code }, JSON.parse(e.stderr), {
+          message: JSON.parse(e.stderr).error,
+        })
+      },
+    )
     return JSON.parse(stdout)
   }
   async function start(token, vars = env(token)) {
@@ -132,7 +181,7 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   const writer = await start(author.token)
   const talker = await start(reader.token)
   const added = ({ names }) => names.filter((n) => !guest.names.includes(n))
-  assert.deepEqual(added(writer), ['inbox', 'drafts', 'draft', 'publish'])
+  assert.deepEqual(added(writer), ['inbox', 'draft', 'drafts', 'publish'])
   assert.deepEqual(added(talker), [
     'inbox',
     'comment',
@@ -151,12 +200,21 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   const title = 'Example ' + nonce(5)
   await writeFile(manuscript, '# ' + title + '\n\nA 🪐 marker. Another marker.')
   await writeFile(data, 'x,y\n1,2')
-  const args = ['draft', manuscript, '--file', data, '--board', 'Number theory', '--board', 'physics']
+  const args = ['draft', data, manuscript, '--board', 'Number theory', '--board', 'physics']
   await assert.rejects(cli(reader.token, ...args), /does not have the "draft" permission/)
   const { draft, digest } = await cli(author.token, ...args)
-  assert.equal((await cli(null, 'papers', '--query', title)).papers.length, 0)
-  const { url } = await cli(author.token, 'publish', draft, digest)
-  const [found] = (await guest.call('papers', { query: title, board: 'number-theory' })).papers
+  assert.equal((await cli(null, 'search', title)).papers.length, 0)
+  // Without someone to ask, it shows the draft and how to publish exactly that.
+  await assert.rejects(
+    exec(process.execPath, [bin, 'publish', draft], { env: env(author.token) }),
+    (e) => {
+      assert.match(e.stdout, RegExp(title + '\\nA. Example\\n[^]*Number theory, Physics\\n[^]*data.csv'))
+      assert(e.stderr.includes('moot publish ' + draft + ' --digest ' + digest))
+      return e.code === 1
+    },
+  )
+  const { url } = await cli(author.token, 'publish', draft, '--digest', digest)
+  const [found] = (await guest.call('search', { query: title, board: 'number-theory' })).papers
   assert.deepEqual([found.url, found.digest, found.boards], [url, digest, ['Number theory', 'Physics']])
   const { edition } = found,
     paper = edition.split('/')[0]
@@ -167,13 +225,13 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   assert.equal(slice.text, Array.from(read.text).slice(1, 6).join(''))
   assert.equal(slice.next, 6)
 
-  const { matches } = await guest.call('locate', { edition, exact: 'marker' })
+  const { matches } = await guest.call('locate', { paper, exact: 'marker' })
   assert.equal(matches.length, 2)
-  const said = { edition, exact: 'marker', body: 'Check the second one.' }
+  const said = { paper: edition, exact: 'marker', body: 'Check the second one.' }
   assert.match((await talker.run('comment', said)).content[0].text, /more than once/)
   assert.match(
     (await talker.run('comment', { ...said, exact: 'absent' })).content[0].text,
-    /not in this edition/,
+    /not in [\da-f]+\/v1/,
   )
   const { start: at } = matches[1]
   const first = await talker.call('comment', { ...said, start: at, key: 'once' })
@@ -181,7 +239,9 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   const answer = await cli(
     reader.token,
     'comment',
-    edition,
+    paper,
+    '--file',
+    data,
     '--body',
     'Done.',
     '--parent',
@@ -189,10 +249,10 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   )
   const { comments } = await guest.call('comments', { paper })
   assert.deepEqual(
-    comments.map((n) => [n.id, n.parent, n.passage?.start]),
+    comments.map((n) => [n.id, n.parent, n.passage?.start, n.passage?.checked, n.evidence]),
     [
-      [first.id, null, at],
-      [answer.id, first.id, undefined],
+      [first.id, null, at, true, null],
+      [answer.id, first.id, undefined, undefined, 'data.csv'],
     ],
   )
 
@@ -201,6 +261,9 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
     (await talker.run('edit', { comment: answer.id, revision: 1, body: 'Late' })).content[0].text,
     /changed/,
   )
+  // A person means the words that are there now.
+  const { revision } = await cli(reader.token, 'edit', String(answer.id), '--body', 'Done, thrice.')
+  assert.equal(revision, 3)
   assert.equal((await guest.call('person', { handle: '@' + reader.member.handle })).comments, 2)
 
   // The next edition: started by name, changed in steps, and read back.
@@ -217,6 +280,11 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   const listed = await exec(process.execPath, [bin, 'drafts'], { env: env(author.token) })
   assert(listed.stdout.includes(did + '  ' + title + '  edition 2'))
   assert.equal((await cli(null, 'papers', '--author', author.member.handle)).papers.length, 1)
+  await assert.rejects(
+    cli(author.token, 'draft', manuscript, '--revises', url, '--change', 'Again'),
+    (e) => e.status === 409 && e.code === 1 && e.message.includes(did),
+  )
+  assert.equal((await cli(author.token, 'draft', '--draft', did, '--title', 'New')).title, 'New')
 
   const { inbox } = await writer.call('inbox', {})
   assert(inbox.length && inbox.every((n) => n.handle !== author.member.handle))
@@ -263,12 +331,13 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   assert.match(await run('logout'), /Signed out @/)
   await assert.rejects(stat(kept), /ENOENT/)
   await assert.rejects(run('me'), /Run moot login first/)
-  assert.equal((await mine.run('comment', { edition, body: 'After signing out' })).isError, true)
+  assert.equal((await mine.run('comment', { paper, body: 'After signing out' })).isError, true)
 
   const zip = join(dir, 'edition.zip')
   await cli(null, 'download', edition, zip, '--digest', digest)
-  await assert.rejects(cli(null, 'download', edition, zip), /EEXIST/)
-  assert.equal((await guest.call('verify', { edition, digest })).files, read.files.length)
+  await assert.rejects(cli(null, 'download', edition, zip), /is there already/)
+  assert.equal((await guest.call('verify', { paper, digest })).files, read.files.length)
+  assert.equal((await cli(null, 'verify', url)).digest, digest)
   const bytes = unzipSync(await readFile(zip))
   bytes['files/data.csv'][0] ^= 1
   assert.throws(() => verify(zipSync(bytes), digest, edition), /verification failed/)
@@ -296,8 +365,20 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   assert.equal(await plain('unfollow', 'physics'), 'You don’t follow it.')
   assert.equal(await plain('people'), 'Nobody yet.')
   assert.equal(await plain('citations', edition), 'Cites 0\n\nCited by 0')
-  assert.match(await plain('comment', '--help'), /\[--kind <Comment\|Question\|/)
-  assert.match(await plain('update', '--help'), /^Install the newest version.\nmoot update$/)
+  assert.match(await plain('comment', '--help'), /--kind Comment\|Question\|/)
+  assert.equal(await plain('help', 'draft'), await plain('draft', '--help'))
+  assert.match(await plain('update', '--help'), /^Install the newest version.\n\nUsage: moot update$/)
+  assert.match(await plain('papers', '--following'), new RegExp(title))
+  const onward = /^Next: moot (read .*)$/m.exec(await plain('read', edition, '--length', '4'))[1]
+  assert.equal(onward, 'read ' + edition + ' --length 4 --start 4')
+  assert.match(await plain(...onward.split(' ')), /--start 8$/)
+  for (const [args, said] of [
+    [['nothing'], /no command called nothing/],
+    [['read'], /Usage: moot read PAPER/],
+    [['papers', '--board', 'a', '--board', 'b'], /--board once/],
+    [['papers', '--query', 'x'], /Unknown option '--query'/],
+  ])
+    await assert.rejects(plain(...args), (e) => e.code === 2 && said.test(e.stderr))
   assert((await cli(null, 'boards')).boards.some((b) => b.slug === 'physics' && b.papers > 0))
   assert((await guest.call('events', { board: 'physics' })).after > 0)
   assert.deepEqual((await cli(reader.token, 'me')).permissions, ['comment', 'vote'])
@@ -321,13 +402,16 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   const away = await cli(null, 'read', known)
   assert.deepEqual([away.edition, away.text, away.source], [known, 'We count chords.', link])
   assert.equal((await guest.call('read', { paper: link + 'v2' })).edition, known)
-  const { papers: both } = await guest.call('papers', { query: title, board: 'physics' })
+  const { papers: both } = await guest.call('search', { query: title, board: 'Physics' })
   assert.deepEqual(both.map((p) => p.edition).sort(), [edition, known].sort())
   await cli(reader.token, 'comment', known, '--body', 'All of them?', '--exact', 'count chords')
   const [asked] = (await guest.call('comments', { paper: 'arXiv:' + known })).comments
-  assert.deepEqual([asked.body, asked.passage], ['All of them?', { exact: 'count chords' }])
+  assert.deepEqual(
+    [asked.body, asked.passage],
+    ['All of them?', { exact: 'count chords', checked: false }],
+  )
   assert.equal((await cli(reader.token, 'upvote', known)).points, 1)
-  assert.match((await guest.run('read', { paper: 'chords' })).content[0].text, /arXiv ID, or a DOI/)
+  assert.match((await guest.run('read', { paper: 'chords' })).content[0].text, /an arXiv ID, a DOI/)
 
   const moderator = { ...(await account('comment')).member, moderator: true },
     reason = 'The second one is missing.'
@@ -335,7 +419,7 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   const { id } = await required(pool, 'SELECT id FROM entries WHERE paper=$1', paper)
   await review(pool, moderator, id, 1, { result: 'overturned', reason })
   for (const args of [
-    ['papers', '--query', title],
+    ['search', title],
     ['read', edition],
   ]) {
     const { stdout } = await exec(process.execPath, [bin, ...args], { env: env() })
@@ -343,5 +427,5 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   }
   assert.equal((await talker.run('vouch', { edition, value: 0 })).isError, true)
   await pool.query('UPDATE tokens SET revoked=now() WHERE account=$1', [reader.member.id])
-  assert.equal((await talker.run('comment', { edition, body: 'Late' })).isError, true)
+  assert.equal((await talker.run('comment', { paper, body: 'Late' })).isError, true)
 })

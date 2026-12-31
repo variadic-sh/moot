@@ -147,13 +147,15 @@ export async function content(db: DB, m: Manifest, role: string) {
   ).toString()
   return role === 'reader' ? text.split('<main>')[1].split('</main>')[0] : text
 }
-// The reading copy names its figures by file, so that a downloaded edition shows them too. Here
-// they come from the page's own address.
+// The reading copy names its figures and links by file, so that they work in a downloaded edition
+// too. Here they come from the page's own address.
 export async function reading(db: DB, m: Manifest, base: string) {
   const places = new Map(m.files.map((f, i) => [f.name.split('/').map(encodeURIComponent).join('/'), i]))
-  return (await content(db, m, 'reader')).replace(/<img src="([^"]*)"/g, (all, name) =>
-    places.has(name) ? `<img src="${base}/files/${places.get(name)}/image"` : all,
-  )
+  return (await content(db, m, 'reader')).replace(/<(img src|a href)="([^"]*)"/g, (all, tag, name) => {
+    const i = places.get(name)
+    if (i === undefined) return all
+    return `<${tag}="${base}/files/${i}${tag === 'img src' ? '/image' : isPdf(m.files[i]) ? '/read' : ''}"`
+  })
 }
 // A zip is made when it is first asked for, and kept a while where files are kept.
 export async function zipped(db: DB, row: RecordRow & { created: Date | string }) {
@@ -276,6 +278,22 @@ export async function save(db: DB, owner: number, m: Manifest, id = nonce(8), ex
     ])
   return id
 }
+// The draft of an edition that its author started already. There is one at a time, so that nobody writes over the first with a
+// second.
+export async function begun(db: PoolClient, owner: number, m: Manifest, refuse = true) {
+  await db.query('SELECT FROM editions WHERE digest=$1 FOR UPDATE', [m.previous])
+  const draft = await first(
+    db,
+    "SELECT id FROM drafts WHERE owner=$1 AND manifest::jsonb->>'previous'=$2",
+    ...[owner, m.previous],
+  )
+  check(
+    !draft || !refuse,
+    `You already started edition ${m.version}, as draft ${draft?.id}. Change that one instead.`,
+    409,
+  )
+  return draft
+}
 // What a line of the references points to, wherever in the line that is, and how to name it when the line says nothing
 // else. An address on this site is kept as a path, so that the paper it names knows it is cited.
 const local = /^\/papers\/[a-f0-9]{16}\/v[1-9]\d*$/
@@ -303,6 +321,15 @@ const identifiers: [RegExp, (found: string) => { target: string; label: string }
       const id = text.replace(/^arxiv:\s*/i, '')
       return { target: 'https://arxiv.org/abs/' + id, label: 'arXiv:' + id }
     },
+  ],
+  // The names that every other part of the site takes. A line has to start with one, or a number in a title could be it.
+  [
+    /^(?:\d\d(?:0[1-9]|1[0-2])\.\d{4,5}|[a-z-]+(?:\.[A-Z]{2})?\/\d{7})(?:v\d+)?(?=[\s.,;:]|$)/,
+    (id) => ({ target: 'https://arxiv.org/abs/' + id, label: 'arXiv:' + id }),
+  ],
+  [
+    /^[a-f0-9]{16}\/v[1-9]\d*(?=[\s.,;:]|$)/,
+    (id) => ({ target: '/papers/' + id, label: '/papers/' + id }),
   ],
 ]
 // The paper here that a reference is to, by its own ID or by the name it has elsewhere.
@@ -342,7 +369,7 @@ export function references(input: string) {
             .replace(found, '')
             .replace(/\(\s*\)|\[\s*\]/, '')
             .replace(/\s+/g, ' ')
-            .replace(/ [.,;:]+$/, '')
+            .replace(/^\s*[.,;:]\s|\s[.,;:]+$/g, '')
             .trim()
           return { target, label: /[\p{L}\d]/u.test(rest) ? rest : label }
         }
@@ -377,30 +404,49 @@ async function unpacked(file: File) {
   const cut = names.every((name) => name.startsWith(top)) ? top.length : 0
   return names.map((name) => new File([Buffer.from(found[name])], name.slice(cut)))
 }
+const headline = (source: string) =>
+  source
+    .split('\n')[0]
+    .replace(/^[# ]+/, '')
+    .slice(0, 180)
+// The file in a folder that is the paper: the one someone named, or README.md, or the only one that could be. What is deeper in
+// the folder counts only when nothing at its top does. Files that go with a paper need not have one.
+function principal(folder: File[], named: unknown, page: boolean, some: boolean) {
+  if (named) {
+    const found = folder.find((f) => f.name === String(named).replace(/^\.\//, ''))
+    check(found && readable.test(found.name), `${named} is not a PDF, Markdown, or text file in there.`)
+    return found
+  }
+  const all = folder.filter((f) => readable.test(f.name)),
+    top = all.filter((f) => !f.name.includes('/')),
+    readme = top.find((f) => /^readme\.md$/i.test(f.name)),
+    could = readme ? [readme] : top.length ? top : all
+  check(could.length || some, 'There is no PDF, Markdown, or text file in there to read as the paper.')
+  check(
+    could.length < 2,
+    page
+      ? 'Several files there could be the paper. Name the one that is README.md.'
+      : `Several files there could be the paper: ${could.map((f) => f.name).join(', ')}. Say which one with the paper option.`,
+  )
+  return could.at(0)
+}
+const readable = /\.(pdf|md|txt)$/i
 export async function draft(
   pool: Pool,
   user: Member,
   data: FormData,
   id?: string,
   extra: { origin?: string } = {},
-  // An agent sends only what it changes, where the page sends everything.
-  partly = false,
+  // An agent sends only what it changes, where the page sends everything. It starts an edition from the one before.
+  agent?: { before?: Manifest },
 ) {
   const row = id
     ? await required(pool, 'SELECT manifest,digest FROM drafts WHERE owner=$1 AND id=$2', user.id, id)
     : null
   if (row) check(data.get('digest') === row.digest, 'Draft changed.', 409)
-  const prior = row ? unpack(row) : null
+  const prior = row ? unpack(row) : (agent?.before ?? null)
   let folder = uploads(data, 'folder'),
     originals = uploads(data, 'original')
-  if (prior && partly) {
-    const { title, byline, summary, license, change } = prior
-    const was = { title, byline, summary, license, change, refs: listed(prior.references) }
-    for (const [key, value] of Object.entries(was)) if (!data.has(key)) data.set(key, value)
-    if (!data.has('boards')) for (const name of labels(prior)) data.append('boards', name)
-    if (!data.has('source') && !folder.length && !originals.length)
-      data.set('source', await content(pool, prior, 'source'))
-  }
   const paths = data.getAll('folder-path')
   if (paths.length) {
     check(paths.length === folder.length, 'Check folder paths.')
@@ -420,26 +466,27 @@ export async function draft(
     originals = []
   }
   folder = folder.filter((f) => f.size && !litter.test(f.name))
+  // Whether these files are the whole paper, and not only what is new in it.
+  const whole = data.has('whole')
   if (folder.length) {
     check(!originals.length, 'Choose a folder or an entry file.')
-    const readmes = folder.filter((f) => /(^|\/)readme\.md$/i.test(f.name))
-    const entries = readmes.length ? readmes : folder.filter((f) => /\.(pdf|md|txt)$/i.test(f.name))
-    check(
-      entries.length === 1,
-      entries.length
-        ? 'Several files there could be the paper. Name the one that is README.md.'
-        : 'There is no PDF, Markdown, or text file in there to read as the paper.',
-    )
-    originals.push(entries[0])
-    attached.push(...folder.filter((f) => f !== entries[0]))
+    const entry = principal(folder, data.get('paper'), !agent, !!prior && !whole)
+    if (entry) originals.push(entry)
+    attached.push(...folder.filter((f) => f !== entry))
   }
   check(originals.length <= 1, 'Choose one entry document.')
   const original = originals.at(0)
+  // A new file takes the place of the one that had its name.
+  const gone = new Set(
+    [...data.getAll('remove').map(String), ...attached.map((f) => 'files/' + f.name)].map((name) =>
+      name.toLowerCase(),
+    ),
+  )
   const keep =
     prior?.files.filter(
       (f) =>
-        (f.role === 'attachment' || (f.role === 'original' && !original)) &&
-        !data.getAll('remove').includes(f.name),
+        (f.role === 'attachment' ? !whole : f.role === 'original' && !original) &&
+        !gone.has(f.name.toLowerCase()),
     ) ?? []
   check(
     keep.filter((f) => f.role === 'attachment').length + attached.length <= most,
@@ -453,38 +500,39 @@ export async function draft(
     413,
   )
   const bytes = original ? Buffer.from(await original.arrayBuffer()) : undefined
-  const raw = data.get('source') || ''
-  const source = clean(bytes && (!raw || data.has('extract')) ? await extract(bytes) : raw, 500000)
-  const pictures = new Map<string, Picture>()
+  const raw = data.get('source') || '',
+    was = agent && prior ? await content(pool, prior, 'source') : ''
+  const source = clean(
+    bytes && (!raw || data.has('extract')) ? await extract(bytes) : raw || was,
+    500000,
+  )
+  // An agent sends only what is new, and what it leaves out stays as the draft had it.
+  const field = (key: 'title' | 'byline' | 'summary' | 'license' | 'change') =>
+    data.get(key) || (agent && !data.has(key) && prior?.[key]) || ''
+  const own = new Map<string, Picture | undefined>()
   // Only what the reading copy names is opened.
   const named = (name: string) =>
     source.includes(posix.basename(name)) || source.includes(encodeURI(posix.basename(name)))
+  const drawn = (f: { name: string }) => imageType(f) && named(f.name)
   for (const f of attached)
-    if (imageType(f) && named(f.name)) {
-      const found = picture(Buffer.from(await f.arrayBuffer()))
-      if (found) pictures.set('files/' + f.name, found)
-    }
+    own.set('files/' + f.name, drawn(f) ? picture(Buffer.from(await f.arrayBuffer())) : undefined)
   for (const f of keep)
-    if (f.role === 'attachment' && imageType(f) && named(f.name)) {
-      const found = picture(await read(pool, f))
-      if (found) pictures.set(f.name, found)
-    }
+    if (f.role === 'attachment') own.set(f.name, drawn(f) ? picture(await read(pool, f)) : undefined)
   const home = (original?.name ?? keep.find((f) => f.role === 'original')?.name.slice(9) ?? '').replace(
     /[^/]*$/,
     '',
   )
-  const { entry, html } = render(source, pictures, home)
-  const title = clean(
-    data.get('title') ||
-      source
-        .split('\n')[0]
-        .replace(/^[# ]+/, '')
-        .slice(0, 180),
-    220,
-  )
-  const byline = clean(data.get('byline') || user.name || user.handle, 300),
-    summary = clean(data.get('summary') || '', 1200, true)
+  const { entry, html } = render(source, own, home)
+  // A title that came from the first line changes with it.
+  const called = field('title')
+  const title = clean((called !== headline(was) && called) || headline(source), 220)
+  const byline = clean(field('byline') || user.name || user.handle, 300),
+    summary = clean(field('summary'), 1200, true),
+    change = clean(field('change'), 1000, true),
+    chosen = data.getAll('boards')
+  check(!prior || prior.version === 1 || change, 'Say what changed in this edition.')
   return tx(pool, async (db) => {
+    if (prior && !row) await begun(db, user.id, prior)
     const m: Manifest = {
       schema: 3,
       paper: prior?.paper ?? nonce(8),
@@ -493,10 +541,13 @@ export async function draft(
       title,
       byline,
       summary,
-      boards: await opened(db, data.getAll('boards')),
-      license: clean(data.get('license') || 'CC BY 4.0', 140),
-      change: clean(data.get('change') || '', 1000, !prior || prior.version === 1),
-      references: references(clean(data.get('refs') || '', 12000, true)),
+      boards: await opened(db, chosen.length || !agent || !prior ? chosen : labels(prior)),
+      license: clean(field('license') || 'CC BY 4.0', 140),
+      change,
+      references:
+        agent && prior && !data.has('refs')
+          ? prior.references
+          : references(clean(data.get('refs') || '', 12000, true)),
       origin: keep.some((f) => f.role === 'original') ? prior?.origin : undefined,
       ...extra,
       files: [],

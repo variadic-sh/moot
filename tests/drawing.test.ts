@@ -57,13 +57,18 @@ $\\unknowncommand{x}$ stays as written, 😀 and $a<b$ too.
 
 ![A plot of $x$ & "y"](plots/heat%20map.png)
 
-Inline ![dot](dot.svg) and [![remote](https://example.com/a.png)](https://example.com).`
+Inline ![dot](dot.svg) and [![remote](https://example.com/a.png)](https://example.com).
+
+The [counts](data/counts.csv), [proof](proof.pdf), [others](https://example.com/counts.csv), and [lost](lost.csv).`
   const send = (text: string) => {
     const data = form({ source: text, title: 'Heat $\\kappa$', byline: 'A. Example', license: 'CC0' })
     data.append('folder', new File(['x'], 'readme.md'))
     data.append('folder', new File([png], 'heat map.png'))
     data.append('folder', new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'], 'dot.svg'))
-    for (const path of ['readme.md', 'plots/heat map.png', 'dot.svg']) data.append('folder-path', path)
+    data.append('folder', new File(['a,b\n1,2'], 'counts.csv'))
+    data.append('folder', new File(['%PDF-'], 'proof.pdf'))
+    for (const path of ['readme.md', 'plots/heat map.png', 'dot.svg', 'data/counts.csv', 'proof.pdf'])
+      data.append('folder-path', path)
     return author('/new', data)
   }
   const page = dir(await send(source))
@@ -95,6 +100,15 @@ Inline ![dot](dot.svg) and [![remote](https://example.com/a.png)](https://exampl
     prose,
     /<a href="https:\/\/example.com" rel="noopener noreferrer"><span[^>]*>remote<\/span><\/a>/,
   )
+  // A link to one of its files opens that file, and one to a file it doesn't have is only words.
+  const [counts, proof, others] = [
+    ...prose.matchAll(/<a href="([^"]*)"[^>]*><span[^>]*>(?:counts|proof|others)</g),
+  ]
+  assert.equal(await (await author(counts[1])).text(), 'a,b\n1,2')
+  assert.match(proof[1], /\/files\/\d+\/read$/)
+  assert.equal(others[1], 'https://example.com/counts.csv')
+  assert.doesNotMatch(prose, /<a [^>]*><span[^>]*>lost/)
+  assert.match(await content(pool, m, 'reader'), /<a href="files\/data\/counts\.csv"/)
   const shown = [...prose.matchAll(/<img src="([^"]*)"/g)].map(([, src]) => src)
   const [plot, dot] = await Promise.all(shown.map((src) => author(src)))
   assert.equal(plot.headers.get('Content-Type'), 'image/png')

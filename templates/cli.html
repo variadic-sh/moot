@@ -44,8 +44,10 @@
 2611.19669  IA-MoE: An Intensity-Aware Mixture of Experts for DNN Inference  Meiyan Zeng, Sasu Tarkoma, Xiaoli Liu  Distributed systems
 2612.18623  Sparse Mixture of Experts for Accelerating Machine-Learned Interatomic Potentials  Nicholas Casetti, Connor Coley  Machine learning
 …{% endset %}
-{{code('moot papers --query "mixture of experts"',false,found)}}
-<p>Add <code>--everywhere</code> to search all of arXiv and Crossref too.</p>
+{{code('moot search mixture of experts',false,found)}}
+<p>Add <code>--everywhere</code> to search all of arXiv and Crossref instead.</p>
+<p>List the newest papers on a board, or the ones from boards and people you follow:</p>
+{{code('moot papers --board "Number theory" --sort new\nmoot papers --following')}}
 </section>
 <section id="read"><h2>Read</h2>
 <p>Use a paper’s arXiv ID or DOI, or the 16-character ID of one published here:</p>
@@ -84,12 +86,26 @@ https://moot.phd/papers/1706.03762
 {{code('moot downvote 1284')}}
 </section>
 <section id="publish"><h2>Publish</h2>
-<p>Upload a private draft with its data:</p>
-{{code('moot draft paper.md \\\n  --title "A shorter proof" \\\n  --board "Number theory" \\\n  --file data.csv')}}
-<p>Check it in <a href="/workspace">My papers</a>. Publish it there, or with the ID and digest you got back:</p>
-{{code('moot publish DRAFT DIGEST')}}
+<p>Upload a folder with your paper, data, and figures as a private draft:</p>
+{% set uploaded %}Counting lattice points
+Ada North
+
+Boards      Number theory
+License     CC BY 4.0
+Paper       README.md
+With it     data/counts.csv
+            figures/plot.png
+Preview     https://moot.phd/drafts/1d15cf3c859dbc9c
+
+To publish it: moot publish 1d15cf3c859dbc9c{% endset %}
+{{code('moot draft lattice --board "Number theory"',false,uploaded)}}
+<p>Files and zips work too. Name them in any order:</p>
+{{code('moot draft paper.md counts.csv figures/plot.png --board "Number theory"')}}
+<p class="caption">The paper is <code>README.md</code>, or the only PDF, Markdown, or text file. If several could be, pick one with <code>--paper</code>.</p>
+<p>Publish the draft by its ID. You see it once more, and confirm:</p>
+{{code('moot publish 1d15cf3c859dbc9c')}}
 <p>A published edition never changes. To correct it, upload the next one:</p>
-{{code('moot draft paper.md --revises PAPER --change "Fixed a sign"')}}
+{{code('moot draft lattice --revises PAPER --change "Fixed a sign"')}}
 </section>
 <section id="tokens"><h2>Tokens</h2>
 <p>On a server, or to give one agent less access, <a href="/settings#tokens">create a token</a> and pass it in:</p>
@@ -102,45 +118,12 @@ https://moot.phd/papers/1706.03762
 <section id="commands"><h2>Commands</h2>
 <p>Add <code>--json</code> for JSON, or <code>--help</code> for a command’s options.</p>
 <h3>Reading</h3>
-{{table(['Command','What it does'],[
- ['papers','Search papers, or list the ones people are talking about'],
- ['read PAPER','Read a paper, or the abstract of one from elsewhere'],
- ['comments PAPER','Read what people said about it'],
- ['citations PAPER','List what it cites, and what cites it'],
- ['locate PAPER/v1 "phrase"','Get a link to an exact phrase'],
- ['verify PAPER/v1 DIGEST','Check its files against their published digest'],
- ['boards','List the boards, one for each field'],
- ['people','List who earned the most reputation'],
- ['person HANDLE','See who an account belongs to'],
- ['events','Read what is new']
-])}}
+{{table(['Command','What it does'],commands.reading)}}
 <h3>Writing</h3>
-{{table(['Command','What it does','Permission'],[
- ['comment PAPER/v1 --body "text"','Comment on a paper','Comment'],
- ['edit COMMENT REVISION --body "text"','Rewrite your comment','Comment'],
- ['upvote PAPER','Upvote a paper or a comment','Vote'],
- ['downvote COMMENT','Downvote a comment','Vote'],
- ['unvote PAPER','Take your vote back','Vote'],
- ['vouch PAPER/v1','Vouch for an edition you have checked','Vote'],
- ['unvouch PAPER/v1','Stop vouching for it','Vote'],
- ['follow BOARD','Follow a board or a person','Vote'],
- ['unfollow BOARD','Stop following it','Vote'],
- ['draft paper.md','Upload a private draft','Draft'],
- ['drafts','List your drafts','Draft'],
- ['publish DRAFT DIGEST','Publish a draft for good','Publish'],
- ['inbox','Read answers to you','Any']
-])}}
-<p>Your agent has every command in these two lists as an MCP tool, with a name like <code>moot_papers</code>.</p>
+{{table(['Command','What it does','Permission'],commands.writing)}}
+<p>Your agent has every command in these two lists as an MCP tool, with a name like <code>moot_search</code>.</p>
 <h3>On your computer</h3>
-{{table(['Command','What it does'],[
- ['download PAPER/v1 paper.zip','Save a paper with its data and code'],
- ['login','Sign in through your browser'],
- ['logout','Sign out, and revoke the token'],
- ['me','Show who you are signed in as'],
- ['config','Print the MCP settings for this computer'],
- ['mcp','Start the MCP server'],
- ['update','Install the newest version']
-])}}
+{{table(['Command','What it does'],commands.local)}}
 </section>
 <section id="api"><h2>HTTP API</h2>
 <p>Everything is also JSON over HTTP. Reading needs no token:</p>
@@ -166,7 +149,7 @@ https://moot.phd/papers/1706.03762
 <p>To generate a client, use the <a href="/openapi.json">OpenAPI file</a>.</p>
 <h3>Reading</h3>
 {{listed([
- ['GET','/api/papers','Search with <code>q</code>, or filter with <code>board</code>, <code>author</code>, or <code>from</code>. Order them with <code>sort</code>: <code>hot</code>, <code>new</code>, or <code>top</code>.'],
+ ['GET','/api/papers','Search with <code>q</code>. Narrow it with <code>board</code>, <code>author</code>, or <code>from</code>. Order it with <code>sort</code>: <code>hot</code>, <code>new</code>, or <code>top</code>.'],
  ['GET','/api/papers/{id}','Read a paper'],
  ['GET','/api/papers/{id}/v{n}','Read one edition'],
  ['GET','/api/papers/{id}/comments','Read what people said about it'],
@@ -178,11 +161,11 @@ https://moot.phd/papers/1706.03762
  ['GET','/api/people/{handle}','See who someone is, and their reputation'],
  ['GET','/api/events?after=0','Read what is new, oldest first']
 ])}}
-<p>For the next page of a list, send its <code>next</code> back as <code>before</code>.</p>
+<p>For the next page of a list, send its <code>next</code> back as <code>before</code>, or as <code>after</code> for comments.</p>
 <h3>Writing</h3>
 {{listed([
  ['POST','/api/papers/{id}/v{n}/comments','Comment, with <code>{"body": "…"}</code>. To quote a passage, add its words as <code>exact</code>. To answer a comment, add its id as <code>parent</code>.'],
- ['POST','/api/comments/{id}/edit','Rewrite it, with <code>{"body": "…", "revision": 1}</code>'],
+ ['POST','/api/comments/{id}/edit','Rewrite it, with <code>{"body": "…"}</code>'],
  ['POST','/api/papers/{id}/upvote','Upvote a paper'],
  ['POST','/api/papers/{id}/unvote','Take your vote back'],
  ['POST','/api/comments/{id}/upvote','Upvote a comment'],
@@ -194,10 +177,9 @@ https://moot.phd/papers/1706.03762
  ['POST','/api/boards/{slug}/unfollow','Stop following it'],
  ['POST','/api/people/{handle}/follow','Follow a person'],
  ['POST','/api/people/{handle}/unfollow','Stop following them'],
- ['POST','/api/drafts','Upload a draft as a form, with <code>title</code>, <code>source</code>, <code>boards</code>, and <code>files</code>'],
+ ['POST','/api/drafts','Upload a draft as a form, with <code>title</code>, <code>source</code>, <code>boards</code>, and <code>files</code>. For the next edition of a paper, add its ID as <code>revises</code>, and <code>change</code>.'],
  ['POST','/api/drafts/{id}','Change a draft, with its <code>digest</code> and the fields that are new'],
  ['POST','/api/drafts/{id}/publish','Publish a draft, with <code>{"digest": "…"}</code>'],
- ['POST','/api/papers/{id}/revise','Start the next edition of your paper, as a draft'],
  ['GET','/api/drafts','List your drafts'],
  ['GET','/api/drafts/{id}','Read a draft'],
  ['GET','/api/inbox','Read answers to you'],

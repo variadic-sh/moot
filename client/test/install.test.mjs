@@ -48,9 +48,12 @@ test('a list that goes on says how to continue it', async (t) => {
   const env = { ...process.env, MOOT_URL: 'http://127.0.0.1:' + http.address().port }
   const run = async (...args) =>
     (await promisify(execFile)(process.execPath, [bin, ...args], { env })).stdout
-  assert.match(await run('papers'), /Chords[^]*Geometry\n\nContinue with --before 7\n$/)
-  assert.doesNotMatch(await run('papers', '--before', '7'), /Continue/)
-  assert.match(await run('comments', 'a'.repeat(16)), /^3  @wren\n  Why\?\n\nContinue with --after 9\n$/)
+  assert.match(await run('papers'), /Chords[^]*Geometry\n\nNext: moot papers --before 7\n$/)
+  assert.doesNotMatch(await run('papers', '--before', '7'), /Next/)
+  assert.match(
+    await run('comments', 'a'.repeat(16)),
+    /^3  @wren\n  Why\?\n\nNext: moot comments a+ --after 9\n$/,
+  )
 })
 
 function tar(files) {

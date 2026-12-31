@@ -2,7 +2,7 @@ import { escape } from './tex.ts'
 
 const tag = (kind: string, text: string) => `<span class="${kind}">${escape(text)}</span>`
 // The words in an example that the reader replaces with their own.
-const hole = /^(PAPER(\/v1)?|DRAFT|DIGEST|COMMENT|REVISION|BOARD|HANDLE)$/
+const hole = /^\[?(PAPER(\/v1)?|FILES|WORDS|DRAFT|COMMENT|BOARD|HANDLE)\]?$/
 
 function command(text: string) {
   let program = true

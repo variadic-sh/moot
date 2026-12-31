@@ -177,12 +177,17 @@ const schemas: Record<string, Schema> = {
     id: count(),
     parent: maybe(count('The comment it answers, or null if it is about the paper itself')),
     version: maybe(count('The edition it was made on')),
-    revision: count('Send this when you edit it'),
+    revision: count('Send this when you edit it, so that you replace no newer words'),
     'removed?': text('Set once it is gone, and says who removed it and why'),
     kind: text(undefined, { enum: kinds }),
     body: text('Markdown'),
     passage: maybe({
-      ...object({ exact: passage.exact, 'start?': passage.start, 'end?': passage.end }),
+      ...object({
+        exact: passage.exact,
+        'start?': passage.start,
+        'end?': passage.end,
+        checked: flag('Whether those words are in the paper. Nobody checks a quote from one elsewhere.'),
+      }),
       description: 'What it quotes from the paper',
     }),
     evidence: maybe(text('The name of the file that came with it')),
@@ -258,6 +263,7 @@ const schemas: Record<string, Schema> = {
   }),
   Draft: object(draft),
   Written: object({ id: count(), url: text('Where it is on the site') }),
+  Rewritten: object({ id: count(), revision: count(), url: text('Where it is on the site') }),
   Error: object({ error: text('What went wrong') }),
 }
 
@@ -303,7 +309,6 @@ type Rest = {
   needs?: keyof typeof permissions | 'any'
   json?: Schema
   form?: Schema
-  optional?: boolean
 }
 function op(
   tag: string,
@@ -325,7 +330,7 @@ function op(
     ...(rest.at && { parameters: rest.at }),
     ...((json || form) && {
       requestBody: {
-        required: !rest.optional,
+        required: true,
         content: {
           ...(json && { 'application/json': { schema: json } }),
           ...(form && { 'multipart/form-data': { schema: form } }),
@@ -365,6 +370,9 @@ const upload = {
   'title?': text('Taken from the first line of the text if you leave it out', { maxLength: 220 }),
   'source?': text('The paper, as Markdown', { maxLength: 500000 }),
   'original?': file('A PDF, Markdown, or text file to read the paper from, or a zip with one in it'),
+  'folder?': list(file('Any file in a folder that has the paper in it')),
+  'folder-path?': list(text(), 'Where each file of `folder` is in it, in the same order'),
+  'paper?': text('Which file is the paper. By default, `README.md` or the only one that could be.'),
   'byline?': text('The authors’ full names', { maxLength: 300 }),
   'summary?': text('The abstract', { maxLength: 1200 }),
   'boards?': { ...list(text(), 'The names of one to five boards'), maxItems: 5 },
@@ -397,7 +405,7 @@ const paths: Record<string, { get?: Operation; post?: Operation }> = {
         at: [
           query('q', text('Words to search for, or an arXiv ID or a DOI', { maxLength: 200 })),
           query('board', text('Only papers on this board, by its slug')),
-          query('author', text('Only papers this account published. Not with `q`.')),
+          query('author', text('Only papers this account published, newest first')),
           query(
             'from',
             text('Only papers that came out there', {
@@ -407,7 +415,7 @@ const paths: Record<string, { get?: Operation; post?: Operation }> = {
           query('sort', text('The order', { enum: ['hot', 'new', 'top'] })),
           query(
             'everywhere',
-            text('Search all of arXiv and Crossref too. Not with `board`.', { enum: ['1'] }),
+            text('Search all of arXiv and Crossref instead. Only `q` goes with it.', { enum: ['1'] }),
           ),
           query('following', text('Only what you follow. This needs a token.', { enum: ['1'] })),
           query('before', text('The `next` of the page before')),
@@ -494,10 +502,13 @@ const paths: Record<string, { get?: Operation; post?: Operation }> = {
     }),
   },
   '/api/comments/{id}/edit': {
-    post: op('Comments', 'editComment', 'Rewrite your comment', ref('Written'), {
+    post: op('Comments', 'editComment', 'Rewrite your comment', ref('Rewritten'), {
       at: [comment],
       needs: 'comment',
-      json: object({ body: said.body, revision: count('The one you read') }),
+      json: object({
+        body: said.body,
+        'revision?': count('The one you read. If it has changed since, nothing happens.'),
+      }),
     }),
   },
   '/api/papers/{paper}/upvote': vote('upvotePaper', 'Upvote a paper', anyPaper),
@@ -643,7 +654,12 @@ const paths: Record<string, { get?: Operation; post?: Operation }> = {
       description: 'Only you can see it. Send the paper as `source` or `original`, up to 48 MB in all.',
       status: 201,
       needs: 'draft',
-      form: object(upload),
+      form: object({
+        ...upload,
+        'revises?': text(
+          'A paper of yours. The draft is then its next edition, and starts from the last.',
+        ),
+      }),
     }),
   },
   '/api/drafts/{id}': {
@@ -681,6 +697,7 @@ const paths: Record<string, { get?: Operation; post?: Operation }> = {
       form: object({
         digest: digest('The draft’s digest now'),
         ...upload,
+        'whole?': text('Take out every file the draft had that you do not send again', { enum: ['1'] }),
         'remove?': list(text(), 'The names of files to take out'),
       }),
     }),
@@ -690,28 +707,18 @@ const paths: Record<string, { get?: Operation; post?: Operation }> = {
       'Publishing',
       'publishDraft',
       'Publish a draft',
-      object({ url: text('Where the paper is now') }),
+      object({
+        paper: edition.paper,
+        version: edition.version,
+        digest: edition.digest,
+        url: text('Where the paper is now'),
+      }),
       {
         description: 'A published edition never changes.',
         at: [draftId],
         status: 201,
         needs: 'publish',
         json: object({ digest: digest('The draft’s digest now') }),
-      },
-    ),
-  },
-  '/api/papers/{paper}/revise': {
-    post: op(
-      'Publishing',
-      'startEdition',
-      'Start the next edition of your paper, as a draft',
-      ref('Draft'),
-      {
-        at: [ownPaper],
-        status: 201,
-        needs: 'draft',
-        json: { type: 'object', properties: {} },
-        optional: true,
       },
     ),
   },

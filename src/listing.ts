@@ -11,9 +11,9 @@ import type { Ctx } from './views.ts'
 // Papers published here and papers that came out elsewhere, in one list. Each sort has a column of the same name in both
 // tables, and an index on it.
 const sorts = {
-  hot: ['hot', 'float8'],
-  new: ['created', 'timestamptz'],
-  top: ['attention', 'int'],
+  hot: ['hot', 'float8', /^-?\d+(\.\d+)?(e[+-]\d+)?$/],
+  new: ['created', 'timestamptz', /^\d{4}-\d\d-\d\dT[\d:.+-]+$/],
+  top: ['attention', 'int', /^-?\d+$/],
 } as const
 export type Sort = keyof typeof sorts
 type Query = { q?: string; sort?: string; before?: string; from?: string }
@@ -38,19 +38,40 @@ function came(from = '') {
 const standing = (paper: string) =>
   `NOT EXISTS(SELECT FROM entries g JOIN removals x ON x.entry=g.id WHERE g.paper=${paper})`
 // One page of every paper, or of those on some boards.
-export async function listing(db: DB, query: Query, scope: Scope, uid = 0, size = 25) {
+export async function listing(
+  db: DB,
+  query: Query,
+  scope: Scope,
+  uid = 0,
+  size = 25,
+  // Only the papers of whoever has this account.
+  author?: number,
+) {
   // Copies of the command from before the site was renamed still say this.
   if (query.from === 'openken') query = { ...query, from: 'moot' }
   const q = clean(query.q || '', 200, true)
-  if (q) return search(db, q, query, scope, uid, size)
-  const [key, type] = sorts[sorted(query.sort)]
+  const by =
+    author === undefined
+      ? null
+      : (
+          await rows<{ paper: string }>(
+            db,
+            'SELECT e.paper FROM works($1) AS w(id) JOIN entries e USING(id) WHERE e.root IS NULL',
+            author,
+          )
+        ).map((r) => r.paper)
+  if (q) return search(db, q, query, scope, uid, size, by)
+  const [key, type, like] = sorts[sorted(query.sort)]
   // Where the last page ended: the last paper on it, and what put it there.
   const [, last = null, paper = null] = /^([\dT.:+-]{1,40})~(.{1,300})$/.exec(query.before ?? '') ?? []
-  check(last || !query.before, 'Unknown page.')
+  check(
+    last ? like.test(last) : !query.before,
+    'That is no page of this list. Send the options you sent before.',
+  )
   const place = came(query.from),
     pattern = query.from ? sources[query.from].pattern : null
   const from = (table: string, where: string) =>
-    `(SELECT paper,${key} FROM ${table} WHERE ${where} AND ($1::${type} IS NULL OR (${key},paper)<($1::${type},$2::text))
+    `(SELECT paper,${key} FROM ${table} WHERE ${where} AND ($7::text[] IS NULL OR paper=ANY($7)) AND ($1::${type} IS NULL OR (${key},paper)<($1::${type},$2::text))
  ORDER BY ${key} DESC,paper DESC LIMIT $3)`
   const found = await rows<{ paper: string; key: string }>(
     db,
@@ -60,7 +81,7 @@ export async function listing(db: DB, query: Query, scope: Scope, uid = 0, size 
  ($4::int[] IS NULL OR EXISTS(SELECT FROM listings WHERE entry=e.id AND board=ANY($4)) OR e.paper=ANY($5))${place(6, 'e')}`,
     )} UNION ALL ${from('records r', `${kept} AND ($4::int[] IS NULL OR r.boards&&$4 OR r.paper=ANY($5))${place(6, 'r')} AND ${standing('r.paper')}`)}) p
  ORDER BY ${key} DESC,paper DESC LIMIT $3`,
-    ...[last, paper, size + 1, scope && scope.boards, scope && scope.papers, pattern],
+    ...[last, paper, size + 1, scope && scope.boards, scope && scope.papers, pattern, by],
   )
   const page = found.slice(0, size),
     end = page.at(-1)
@@ -75,7 +96,15 @@ export async function listing(db: DB, query: Query, scope: Scope, uid = 0, size 
 }
 // The papers that have every word, those with them in the title first. A search has no last paper to go on from, because a
 // better match can turn up in between, so its next page starts after so many.
-async function search(db: DB, q: string, query: Query, scope: Scope, uid: number, size: number) {
+async function search(
+  db: DB,
+  q: string,
+  query: Query,
+  scope: Scope,
+  uid: number,
+  size: number,
+  by: string[] | null,
+) {
   const skip = integer(query.before || 0),
     most = 501
   check(skip + size < most, 'Narrow the search to see more.')
@@ -100,7 +129,8 @@ async function search(db: DB, q: string, query: Query, scope: Scope, uid: number
 ), best AS (SELECT paper,max(tier) AS tier FROM found GROUP BY paper)
 SELECT b.paper FROM best b LEFT JOIN records r USING(paper) LEFT JOIN entries e USING(paper)
  LEFT JOIN revisions t ON t.entry=e.id AND t.rev=e.rev
-WHERE NOT EXISTS(SELECT FROM removals WHERE entry=e.id) AND ($4::int[] IS NULL OR r.boards&&$4 OR b.paper=ANY($6)
+WHERE NOT EXISTS(SELECT FROM removals WHERE entry=e.id) AND ($8::text[] IS NULL OR b.paper=ANY($8))
+ AND ($4::int[] IS NULL OR r.boards&&$4 OR b.paper=ANY($6)
  OR EXISTS(SELECT FROM listings WHERE entry=e.id AND board=ANY($4)))${place(7, 'b')}
 ORDER BY ${
       query.sort
@@ -111,6 +141,7 @@ ORDER BY ${
     }coalesce(r.${key},e.${key}) DESC,b.paper DESC LIMIT $3 OFFSET $2`,
     ...[q, skip, size + 1, scope && scope.boards, most, scope && scope.papers],
     query.from ? sources[query.from].pattern : null,
+    by,
   )
   return {
     items: await papers(

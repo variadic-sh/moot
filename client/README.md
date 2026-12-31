@@ -76,10 +76,10 @@ A paper from elsewhere goes by its arXiv ID or DOI:
 
 ```sh
 # search papers
-moot papers --query chords
+moot search chords
 
 # search all of arXiv and Crossref
-moot papers --query "attention is all you need" --everywhere
+moot search attention is all you need --everywhere
 
 # read a paper
 moot read 1706.03762
@@ -91,22 +91,19 @@ moot comments 1706.03762
 moot citations 1706.03762
 ```
 
-A paper published on Moot goes by the 16-character ID in its address, and `v1` is its edition:
+A paper published on Moot goes by the 16-character ID in its address. That is its newest edition, and `PAPER/v1` is its first:
 
 ```sh
 # print a link that opens the paper at an exact phrase
-moot locate PAPER/v1 "an exact phrase"
+moot locate PAPER "an exact phrase"
 
 # save the paper with its data and code
-moot download PAPER/v1 paper.zip
+moot download PAPER
 ```
 
-These need no ID:
+These need no paper:
 
 ```sh
-# read answers to you, and comments on your papers
-moot inbox
-
 # list the boards, one for each field of research
 moot boards
 
@@ -136,12 +133,39 @@ Your browser opens, and you choose what they can do:
 Restart your agent afterward. Then these work too:
 
 ```sh
-# upload a draft, with its data
-moot draft paper.md --file data.csv --board "Number theory"
+# upvote a paper
+moot upvote 1706.03762
 
-# upload the next edition of a paper you published
-moot draft paper.md --revises PAPER --change "Fixed a sign"
+# comment on a paper
+moot comment 1706.03762 --body "Does this hold for longer sequences?"
+
+# read answers to you, and comments on your papers
+moot inbox
 ```
+
+## Publish
+
+Upload a folder with your paper, data, and figures as a private draft:
+
+```sh
+moot draft lattice --board "Number theory"
+```
+
+Files and zips work too. The paper is `README.md`, or the only PDF, Markdown, or text file.
+
+Publish the draft by the ID you got back. You see it once more, and confirm:
+
+```sh
+moot publish DRAFT
+```
+
+A published edition never changes. To correct it, upload the next one:
+
+```sh
+moot draft lattice --revises PAPER --change "Fixed a sign"
+```
+
+## Tokens
 
 On a server, or to give one agent less access, create a token in your [settings](https://moot.phd/settings#tokens) and pass it in:
 

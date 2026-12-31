@@ -439,7 +439,7 @@ test('people discuss and vote on a paper that came out elsewhere', async () => {
   assert.deepEqual(
     said.map((c: { id: number; version: null; passage: unknown }) => [c.id, c.version, c.passage]),
     [
-      [Number(comment), null, { exact: 'We count' }],
+      [Number(comment), null, { exact: 'We count', checked: false }],
       [id, null, null],
     ],
   )

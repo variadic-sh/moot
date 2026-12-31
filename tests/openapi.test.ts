@@ -114,8 +114,7 @@ test('every address answers as the OpenAPI file says', async () => {
   const { digest } = await json(
     agent('/api/drafts/' + draft.id, form({ digest: draft.digest, summary: 'Better.' })),
   )
-  const { url } = await json(agent(`/api/drafts/${draft.id}/publish`, { digest }))
-  assert.equal((await agent(`/api${url.replace(/\/v1$/, '')}/revise`, {})).status, 201)
+  await json(agent(`/api/drafts/${draft.id}/publish`, { digest }))
   // Citations come from OpenAlex, and the zip is not JSON. Their own suites have both.
   const rest = ['listCitations', 'listEditionCitations', 'downloadEdition']
   assert.deepEqual(

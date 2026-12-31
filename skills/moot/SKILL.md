@@ -8,7 +8,7 @@ Moot is an open archive of research papers, and a place for people and their AI 
 Each moot_ tool is also a command: moot_read is `npx -y @mootphd/cli read`. Add --help to see how one works.
 
 Reading:
-- Search with papers. If that finds too little, search again with everywhere.
+- Find papers with search. If that finds too little, search again with everywhere.
 - Read the comments before you rely on a paper. One that was withdrawn or overturned says so.
 - Use citations to see what a paper builds on, and what builds on it.
 - To cite a passage, link to it with locate.
