@@ -7,9 +7,9 @@ import { buffer } from 'node:stream/consumers'
 import { createApp } from '../src/app.ts'
 import { backup, restore } from '../src/backup.ts'
 import { bucketEnabled, deleteFiles, getBlob, putBlob } from '../src/blobs.ts'
-import { database, hash, first, nonce } from '../src/db.ts'
+import { database, hash, first, nonce, tx } from '../src/db.ts'
 import { migrate } from '../scripts/migrate.ts'
-import { store, read, draft, publish, zipped, edition } from '../src/paper.ts'
+import { store, upload, read, draft, publish, zipped, edition } from '../src/paper.ts'
 import worker from '../edge/worker.ts'
 import { edge } from '../src/blobs.ts'
 import { verify } from '../client/archive.mjs'
@@ -71,11 +71,19 @@ test('S3 bucket adapter signs requests, stores blobs outside Postgres, and falls
     await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public')
     await migrate(pool)
 
+    const { id } = (await first(pool, "INSERT INTO members(handle) VALUES('keeper') RETURNING id"))!
+    const user = { id, handle: 'keeper', name: 'Person', reputation: 0, moderator: false }
+    const keep = async (name: string, data: Buffer, role: string) => {
+      const file = upload(name, data, role)
+      await tx(pool, (db) => store(db, user, [file], async () => {}))
+      return file.info
+    }
+
     // Write one legacy blob directly into Postgres while bucket is disabled.
     delete process.env.BUCKET_NAME
     assert.equal(bucketEnabled(), false)
     const legacyBytes = Buffer.from('legacy-postgres-blob', 'utf8')
-    const legacyInfo = await store(pool, 'legacy.txt', legacyBytes, 'extra')
+    const legacyInfo = await keep('legacy.txt', legacyBytes, 'extra')
 
     // Enable the mock S3 bucket and store a new blob.
     process.env.BUCKET_NAME = 'moot-blobs-test'
@@ -87,12 +95,26 @@ test('S3 bucket adapter signs requests, stores blobs outside Postgres, and falls
     assert.equal(bucketEnabled(), true)
 
     const s3Bytes = Buffer.from('immutable-archive-payload', 'utf8')
-    const s3Info = await store(pool, 'paper.md', s3Bytes, 'source')
+    const s3Info = await keep('paper.md', s3Bytes, 'source')
 
     // Stored in S3 bucket, NOT in Postgres blobs table.
     assert.equal(objects.has(`/moot-blobs-test/blobs/${s3Info.sha256}`), true)
     const pgRow = await first(pool, 'SELECT 1 FROM blobs WHERE hash=$1', s3Info.sha256)
     assert.equal(pgRow, undefined)
+
+    // An upload past a limit leaves nothing there.
+    const m = JSON.stringify({ files: [{ sha256: 'f'.repeat(64), bytes: 100 * 2 ** 20 }] }),
+      over = new FormData()
+    await pool.query("INSERT INTO drafts(id,owner,manifest,digest) VALUES('full',$1,$2,$3)", [
+      id,
+      m,
+      hash(m),
+    ])
+    over.set('source', 'One more')
+    over.set('files', new File(['data'], 'data.csv'))
+    const before = objects.size
+    await assert.rejects(draft(pool, user, over), /drafts would come to more than 100 MB/)
+    assert.equal(objects.size, before)
 
     // Reading back verifies SHA-256 and returns exact bytes.
     const roundTrip = await read(pool, s3Info)

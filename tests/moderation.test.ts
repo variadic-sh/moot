@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { text } from 'node:stream/consumers'
-import { nonce, required } from '../src/db.ts'
+import { hash, nonce, required } from '../src/db.ts'
 import { comments, entry, vote, type Member } from '../src/entries.ts'
 import { allowance, limit } from '../src/limits.ts'
-import { draft, dropDraft } from '../src/paper.ts'
+import { undelivered } from '../src/mail.ts'
+import { draft, dropDraft, publish, type Manifest } from '../src/paper.ts'
 import { sweep } from '../src/sweep.ts'
 import {
   connect,
@@ -243,6 +244,80 @@ test('new accounts can publish and store a fixed amount, which reputation adds t
   await sweep(pool)
   assert.equal(await stored(sha), 0)
   assert.equal((await pool.query('SELECT FROM drafts WHERE owner=$1', [hoarder.id])).rowCount, 2)
+})
+test('a new account keeps less in drafts, and what a draft no longer has is erased', async () => {
+  const MB = 2 ** 20,
+    author = await person('drafts'),
+    write = (source: string, ...files: string[]) => {
+      const data = form({ source, boards: 'Law' })
+      for (const text of files) data.append('files', new File([text], text.slice(0, 4) + '.txt'))
+      return data
+    },
+    held = (id: string) => required(pool, 'SELECT digest,manifest FROM drafts WHERE id=$1', id),
+    hashes = async (id: string) =>
+      Object.fromEntries(
+        (JSON.parse((await held(id)).manifest) as Manifest).files.map((f) => [f.name, f.sha256]),
+      )
+  const id = await draft(pool, author, write('First ' + prefix, 'kept' + prefix, 'gone' + prefix)),
+    was = await hashes(id),
+    change = write('Second ' + prefix)
+  change.set('digest', (await held(id)).digest)
+  change.set('remove', 'files/gone.txt')
+  await draft(pool, author, change, id)
+  assert.equal((await hashes(id))['files/kept.txt'], was['files/kept.txt'])
+  assert.deepEqual(
+    await Promise.all(['source.md', 'files/gone.txt', 'files/kept.txt'].map((f) => stored(was[f]))),
+    [0, 0, 1],
+  )
+
+  // Two at once don't get past the limit together. What is published no longer counts toward it.
+  const { drafts } = await allowance(pool, author)
+  assert.equal(drafts.most, 100 * MB)
+  const m = JSON.stringify({
+    files: [{ sha256: hash(prefix), bytes: drafts.most - drafts.used - 150000 }],
+  })
+  await pool.query('INSERT INTO drafts(id,owner,manifest,digest) VALUES($1,$2,$3,$4)', [
+    prefix + 'full',
+    ...[author.id, m, hash(m)],
+  ])
+  const big = (n: number) => draft(pool, author, write(`Big ${n} ${prefix}`, String(n).repeat(100000)))
+  const [one, two] = await Promise.allSettled([big(1), big(2)])
+  assert.deepEqual([one.status, two.status].sort(), ['fulfilled', 'rejected'])
+  await assert.rejects(big(3), /drafts would come to more than 100 MB/)
+  const known = await draft(pool, { ...author, reputation: 10 }, write('Known', '4'.repeat(100000)))
+  const before = await allowance(pool, author)
+  await publish(pool, author, known, (await held(known)).digest)
+  const after = await allowance(pool, author)
+  assert.equal(after.bytes.used, before.bytes.used)
+  assert(before.drafts.used - after.drafts.used > 100000)
+})
+test('whoever runs the site hears once when storage grows fast, and who sent the most', async () => {
+  const to = 'keeper@example.com',
+    [much, more] = [await person('much'), await person('more')]
+  const send = (who: Member, gb: number) =>
+    pool.query('INSERT INTO uploads VALUES($1,$2)', [who.id, gb * 2 ** 30])
+  process.env.CONTACT = to
+  try {
+    await send(much, 1)
+    await send(more, 3)
+    await sweep(pool)
+    assert.equal(undelivered(to), undefined)
+    await send(more, 2)
+    await sweep(pool)
+    const told = undelivered(to)!
+    assert.match(told.subject, /grew by 6.0 GB in a day/)
+    assert.match(told.about, new RegExp(`${more.handle} \\(5.0 GB\\), ${much.handle} \\(1.0 GB\\)`))
+    assert.match(told.link!, new RegExp('/people/' + more.handle))
+    await sweep(pool)
+    assert.equal(undelivered(to), told)
+    // What was sent more than a day ago is not growth any more.
+    await pool.query("UPDATE uploads SET at=now()-interval '25 hours'")
+    await pool.query("DELETE FROM rates WHERE key='growth'")
+    await sweep(pool)
+    assert.equal(undelivered(to), told)
+  } finally {
+    delete process.env.CONTACT
+  }
 })
 test('doing something too often is refused, with how long to wait', async () => {
   const key = 'test ' + prefix

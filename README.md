@@ -231,7 +231,7 @@ A deploy needs these in the environment too, and refuses to start without them, 
 
 - `EDGE_URL` and `EDGE_KEY`: the address of the edge Worker that `infra/cloudflare.ts` sets up, and the key it shares with the server
 - `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`: Cloudflare's bot check on the sign-in pages
-- `OPERATOR` and `CONTACT`: who the terms and the privacy policy speak for
+- `OPERATOR` and `CONTACT`: who the terms and the privacy policy speak for. `CONTACT` also gets an email when people upload more than 5 GB in a day.
 
 `ORCID_CLIENT_ID` with `ORCID_CLIENT_SECRET`, `GITHUB_CLIENT_ID` with `GITHUB_CLIENT_SECRET`, and `HARVEST_DAYS` are optional.
 

@@ -10,6 +10,7 @@ import { bucketEnabled, deleteFiles, edge, getBlob, putBlob } from './blobs.ts'
 import { allowance, room } from './limits.ts'
 import { meant } from './names.ts'
 import { taken } from './records.ts'
+import type { Account } from './reputation.ts'
 import { picture, render, type Picture } from './reading.ts'
 import { escape } from './tex.ts'
 import { HTTPException } from 'hono/http-exception'
@@ -75,7 +76,8 @@ function stable(value: unknown): unknown {
     )
   return value
 }
-export async function store(db: DB, name: string, data: Buffer, role: string) {
+type Upload = { info: FileInfo; data: Buffer }
+export function upload(name: string, data: Buffer, role: string): Upload {
   check(
     data.length &&
       name.length <= 500 &&
@@ -88,42 +90,69 @@ export async function store(db: DB, name: string, data: Buffer, role: string) {
       !/[\x00-\x1f:\x7f\\]/.test(name),
     data.length ? `Rename the file ${name}. Moot cannot keep that name.` : `The file ${name} is empty.`,
   )
-  const sha256 = hash(data)
+  return { info: { name, bytes: data.length, sha256: hash(data), role }, data }
+}
+// Those of some files that no edition, draft, or comment uses.
+const unused = async (db: DB, files: string[]) =>
+  (
+    await rows<{ hash: string }>(
+      db,
+      `SELECT DISTINCT hash FROM unnest($1::text[]) hash CROSS JOIN LATERAL jsonb_build_array(jsonb_build_object('sha256',hash)) f
+ WHERE NOT EXISTS(SELECT FROM editions WHERE manifest::jsonb->'files' @> f)
+ AND NOT EXISTS(SELECT FROM drafts WHERE manifest::jsonb->'files' @> f)
+ AND NOT EXISTS(SELECT FROM entries WHERE evidence IS NOT NULL AND evidence->>'sha256'=hash)`,
+      files,
+    )
+  ).map((r) => r.hash)
+// Saves a draft or a comment with the files it names. They are kept last, so an upload that is refused leaves nothing behind.
+export async function store<T>(db: DB, user: Account, files: Upload[], record: () => Promise<T>) {
+  // One at a time for each account, so that several at once don't pass a limit together.
+  await db.query('SELECT pg_advisory_xact_lock(74125,$1)', [user.id])
   // So that a file being erased for one record is not one being saved for another.
   await db.query('SELECT pg_advisory_xact_lock_shared(74124)')
-  if (bucketEnabled()) await putBlob(sha256, data)
-  else await db.query('INSERT INTO blobs VALUES($1,$2) ON CONFLICT DO NOTHING', [sha256, data])
-  return { name, bytes: data.length, sha256, role }
+  const fresh = new Set(
+    await unused(
+      db,
+      files.map((f) => f.info.sha256),
+    ),
+  )
+  const saved = await record()
+  await room(db, user)
+  let bytes = 0
+  for (const { info, data } of files) {
+    if (bucketEnabled()) await putBlob(info.sha256, data)
+    else await db.query('INSERT INTO blobs VALUES($1,$2) ON CONFLICT DO NOTHING', [info.sha256, data])
+    if (fresh.delete(info.sha256)) bytes += data.length
+  }
+  if (bytes) await db.query('INSERT INTO uploads VALUES($1,$2)', [user.id, bytes])
+  return saved
 }
 // Erases files that no edition, draft, or comment uses any more, and the zips of editions that are gone.
 export async function forget(db: DB, files: string[], digests: string[] = []) {
   await db.query('SELECT pg_advisory_xact_lock(74124)')
-  const unused = await rows<{ hash: string }>(
-    db,
-    `SELECT DISTINCT hash FROM unnest($1::text[]) hash CROSS JOIN LATERAL jsonb_build_array(jsonb_build_object('sha256',hash)) f
- WHERE NOT EXISTS(SELECT FROM editions WHERE manifest::jsonb->'files' @> f)
- AND NOT EXISTS(SELECT FROM drafts WHERE manifest::jsonb->'files' @> f)
- AND NOT EXISTS(SELECT FROM entries WHERE evidence IS NOT NULL AND evidence->>'sha256'=hash)`,
-    files,
-  )
-  const hashes = unused.map((r) => r.hash)
+  const hashes = await unused(db, files)
   if (bucketEnabled())
     await deleteFiles([...hashes.map((h) => 'blobs/' + h), ...digests.map((d) => 'zips/' + d)])
   await db.query('DELETE FROM blobs WHERE hash=ANY($1)', [hashes])
 }
+// Erases what a draft had, once it is deleted or has other files.
+async function discard(db: DB, m: Manifest) {
+  await db.query("SELECT set_config('openken.erasing','on',true)")
+  await forget(
+    db,
+    m.files.map((f) => f.sha256),
+  )
+}
 export async function dropDraft(pool: Pool, owner: number, id: string) {
   await tx(pool, async (db) => {
+    await db.query('SELECT pg_advisory_xact_lock(74125,$1)', [owner])
     const row = await first(
       db,
       'DELETE FROM drafts WHERE id=$1 AND owner=$2 RETURNING manifest,digest',
       ...[id, owner],
     )
     check(row, 'Draft not found.', 404)
-    await db.query("SELECT set_config('openken.erasing','on',true)")
-    await forget(
-      db,
-      unpack(row).files.map((f) => f.sha256),
-    )
+    await discard(db, unpack(row))
   })
 }
 export async function read(db: DB, file: FileInfo) {
@@ -531,7 +560,7 @@ export async function draft(
     change = clean(field('change'), 1000, true),
     chosen = data.getAll('boards')
   check(!prior || prior.version === 1 || change, 'Say what changed in this edition.')
-  return tx(pool, async (db) => {
+  const saved = await tx(pool, async (db) => {
     if (prior && !row) await begun(db, user.id, prior)
     const m: Manifest = {
       schema: 3,
@@ -567,25 +596,25 @@ export async function draft(
       // A title that is also the text's first heading is not shown twice.
       (entry.trim().split('\n')[0] === title ? html.replace(/^\s*<h1/, '<h1 hidden') : html) +
       '</main></body></html>'
-    m.files = [
-      await store(db, 'source.md', Buffer.from(source), 'source'),
-      await store(db, 'entry.txt', Buffer.from(entry), 'entry'),
-      await store(db, 'reader.html', Buffer.from(reader), 'reader'),
-      ...keep,
-    ]
-    if (bytes) m.files.push(await store(db, 'original/' + original!.name, bytes, 'original'))
+    const written = [
+        upload('source.md', Buffer.from(source), 'source'),
+        upload('entry.txt', Buffer.from(entry), 'entry'),
+        upload('reader.html', Buffer.from(reader), 'reader'),
+      ],
+      sent = bytes ? [upload('original/' + original!.name, bytes, 'original')] : []
     for (const file of attached)
-      m.files.push(
-        await store(db, 'files/' + file.name, Buffer.from(await file.arrayBuffer()), 'attachment'),
-      )
+      sent.push(upload('files/' + file.name, Buffer.from(await file.arrayBuffer()), 'attachment'))
+    m.files = [...written.map((f) => f.info), ...keep, ...sent.map((f) => f.info)]
     check(
       new Set(m.files.map((f) => f.name.toLowerCase())).size === m.files.length,
       'Duplicate filename.',
     )
-    const saved = await save(db, user.id, m, id, row?.digest)
-    await room(db, user)
-    return saved
+    return store(db, user, [...written, ...sent], () => save(db, user.id, m, id, row?.digest))
   })
+  // Only once the change is safe, because a file that is erased does not come back.
+  if (row)
+    await tx(pool, (db) => discard(db, prior!)).catch((e) => console.error('Erase', id, e.message))
+  return saved
 }
 export function searchable(m: Manifest, text: string) {
   return [m.title, m.byline, ...labels(m), m.summary, ...m.files.map((f) => f.name), text].join('\n')
@@ -603,6 +632,7 @@ export function opening(source: string, title: string) {
 }
 export async function publish(pool: Pool, user: Member, id: string, digest: unknown) {
   return tx(pool, async (db) => {
+    await db.query('SELECT pg_advisory_xact_lock(74125,$1)', [user.id])
     const row = await required(
       db,
       'SELECT * FROM drafts WHERE owner=$1 AND id=$2 FOR UPDATE',
@@ -616,7 +646,6 @@ export async function publish(pool: Pool, user: Member, id: string, digest: unkn
     check(m.byline !== user.handle, 'Give the authors’ full names first.')
     const boards = await opened(db, labels(m))
     check(boards.length, 'Choose at least one board.')
-    await db.query('SELECT pg_advisory_xact_lock(74125,$1)', [user.id])
     const { papers } = await allowance(db, user)
     check(
       m.version > 1 || papers.used < papers.most,
@@ -761,12 +790,7 @@ export async function comment(
         ...[parent, root],
       )
     const file = evidence?.name
-      ? await store(
-          db,
-          'files/' + evidence.name,
-          Buffer.from(await evidence.arrayBuffer()),
-          'attachment',
-        )
+      ? upload('files/' + evidence.name, Buffer.from(await evidence.arrayBuffer()), 'attachment')
       : null
     const made = {
       edition: typeof row === 'string' ? null : row.id!,
@@ -777,10 +801,9 @@ export async function comment(
       start,
       stop,
       quote,
-      evidence: file,
+      evidence: file && file.info,
     }
-    const id = await once(db, user, key, made, () => insertEntry(db, user, { ...made, title: '' }))
-    if (file) await room(db, user)
-    return id
+    const write = () => insertEntry(db, user, { ...made, title: '' })
+    return once(db, user, key, made, () => (file ? store(db, user, [file], write) : write()))
   })
 }

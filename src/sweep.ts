@@ -2,7 +2,9 @@ import type { Pool } from 'pg'
 import { backup } from './backup.ts'
 import { deleteFiles } from './blobs.ts'
 import { rows, tx } from './db.ts'
+import { mail } from './mail.ts'
 import { erase } from './moderation.ts'
+import { site } from './oauth.ts'
 import { dropDraft, nameCitations } from './paper.ts'
 import { forget } from './records.ts'
 import { day, harvest, later } from './sources.ts'
@@ -42,6 +44,7 @@ export async function sweep(pool: Pool) {
   })
   await pool.query('DELETE FROM rates WHERE until<now()')
   await pool.query('DELETE FROM rested WHERE until<now()')
+  await growth(pool).catch((e) => console.error('Mail', e.message))
   // A paper's citations are asked for again after a month, when anyone opens it.
   await pool.query("DELETE FROM connections WHERE asked<now()-interval '60 days'")
   await nameCitations(pool)
@@ -54,4 +57,33 @@ export async function sweep(pool: Pool) {
   const days = Number(process.env.HARVEST_DAYS)
   if (days) await forget(pool, days)
   await harvest(pool, days ? later(day(new Date()), -days) : undefined)
+}
+const most = 5 * 2 ** 30
+// Tells whoever runs the site when storage grows a lot in a day, and who sent the most. It says so once a day.
+async function growth(pool: Pool) {
+  await pool.query("DELETE FROM uploads WHERE at<now()-interval '1 day'")
+  const to = process.env.CONTACT,
+    sent = await rows<{ handle: string; bytes: number }>(
+      pool,
+      'SELECT handle,sum(bytes)::float8 AS bytes FROM uploads JOIN members ON id=account GROUP BY id ORDER BY 2 DESC',
+    ),
+    all = sent.reduce((a, s) => a + s.bytes, 0),
+    size = (n: number) => (n / 2 ** 30).toFixed(1) + ' GB'
+  if (!to || all <= most) return
+  await tx(pool, async (db) => {
+    const { rowCount } = await db.query(
+      `INSERT INTO rates VALUES('growth',1,now()+interval '1 day') ON CONFLICT(key) DO UPDATE SET until=excluded.until
+ WHERE rates.until<now()`,
+    )
+    if (!rowCount) return
+    const top = sent.slice(0, 5).map((s) => `${s.handle} (${size(s.bytes)})`)
+    await mail({
+      to,
+      subject: `Moot’s storage grew by ${size(all)} in a day`,
+      about: `People uploaded ${size(all)} of files to Moot in the last day. The most came from ${top.join(', ')}.`,
+      label: 'See who sent the most',
+      link: site() + '/people/' + sent[0].handle,
+      ignore: '',
+    })
+  })
 }
