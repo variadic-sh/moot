@@ -8,6 +8,7 @@ import { site } from './oauth.ts'
 import { dropDraft, nameCitations } from './paper.ts'
 import { forget } from './records.ts'
 import { day, harvest, later } from './sources.ts'
+import { change, legal, today } from './views.ts'
 
 // Erases what has been removed long enough, and clears out what nobody came back for.
 export async function sweep(pool: Pool) {
@@ -45,6 +46,7 @@ export async function sweep(pool: Pool) {
   await pool.query('DELETE FROM rates WHERE until<now()')
   await pool.query('DELETE FROM rested WHERE until<now()')
   await growth(pool).catch((e) => console.error('Mail', e.message))
+  await announce(pool)
   // A paper's citations are asked for again after a month, when anyone opens it.
   await pool.query("DELETE FROM connections WHERE asked<now()-interval '60 days'")
   await nameCitations(pool)
@@ -86,4 +88,33 @@ async function growth(pool: Pool) {
       ignore: '',
     })
   })
+}
+// Emails everyone whose account is older than the last change to the terms, once each.
+async function announce(pool: Pool) {
+  if (!legal() || today() < change.told || today() >= change.from) return
+  const people = await rows<{ email: string; key: string }>(
+    pool,
+    `SELECT email,'terms '||id AS key FROM "user" WHERE "createdAt"<$1::date+1 AND NOT EXISTS(SELECT FROM rates WHERE key='terms '||id)
+ ORDER BY "createdAt" LIMIT 200`,
+    change.told,
+  )
+  let told = 0
+  for (const { email, key } of people)
+    await tx(pool, async (db) => {
+      const { rowCount } = await db.query('INSERT INTO rates VALUES($1,1,$2) ON CONFLICT DO NOTHING', [
+        key,
+        change.from,
+      ])
+      if (!rowCount) return
+      await mail({
+        to: email,
+        subject: 'A change to Moot’s terms',
+        about: change.about,
+        label: 'Read the new terms',
+        link: site() + '/terms',
+        ignore: '',
+      })
+      told++
+    }).catch((e) => console.error('Mail', e.message))
+  if (people.length) console.log(`Told ${told} of ${people.length} people about the new terms`)
 }

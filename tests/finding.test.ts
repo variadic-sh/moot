@@ -2,6 +2,7 @@ import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { nonce, required } from '../src/db.ts'
 import { inbox, review, vouch } from '../src/entries.ts'
+import { change, today } from '../src/views.ts'
 import {
   listed,
   connect,
@@ -31,6 +32,15 @@ test('a copy of the site has terms and a privacy policy once it says who runs it
   for (const path of ['/terms', '/privacy'])
     assert.match(await page(req(path)), /Example, Inc\. runs Moot[^]*mailto:hello@example\.com/)
   assert.match(await page(req('/signup')), /you agree to the <a href="\/terms">/)
+  // What is new in the terms is marked until it applies.
+  const { from } = change
+  t.after(() => (change.from = from))
+  change.from = '9999-01-01'
+  assert.equal((await page(req('/terms'))).split('This part applies from 9999-01-01.').length, 3)
+  change.from = today()
+  const now = await page(req('/terms'))
+  assert.match(now, /Make one account for yourself/)
+  assert.doesNotMatch(now, /part applies|are new/)
 })
 test('every link in the footer opens a page, at the part it names', async (t) => {
   Object.assign(process.env, { OPERATOR: 'Example, Inc.', CONTACT: 'hello@example.com' })

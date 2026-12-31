@@ -39,7 +39,7 @@ export const often = (db: DB, user: Account, what: keyof typeof hourly) =>
 const MB = 1024 * 1024
 // What an account may publish in 30 days and keep in files. Reputation adds to both. A paper that people voted up no longer
 // counts, and one that a review overturned counts twice. Less of a new account's files may be in drafts, which hardly anyone
-// else sees.
+// else sees. In a day it may send as much as it may keep, because a file someone deletes is still kept for a while.
 export async function allowance(db: DB, user: Account) {
   const [papers, bytes] = user.orcid || user.moderator ? [50, 5120 * MB] : [10, 500 * MB],
     earned = Math.max(0, user.reputation)
@@ -56,7 +56,8 @@ export async function allowance(db: DB, user: Account) {
  LEFT JOIN decisions d ON d.entry=e.id AND d.rev=e.rev
  WHERE v.owner=$1 AND v.number=1 AND v.created>now()-interval '30 days') AS papers,
  (SELECT coalesce(sum(size),0)::float8 FROM open) AS open,
- (SELECT coalesce(sum(size),0)::float8 FROM held) AS held`,
+ (SELECT coalesce(sum(size),0)::float8 FROM held) AS held,
+ (SELECT coalesce(sum(bytes),0)::float8 FROM uploads WHERE account=$1 AND at>now()-interval '1 day') AS sent`,
     user.id,
   )
   const all = bytes + earned * 50 * MB
@@ -64,11 +65,12 @@ export async function allowance(db: DB, user: Account) {
     papers: { used: used.papers as number, most: papers + earned },
     bytes: { used: (used.open + used.held) as number, most: all },
     drafts: { used: used.held as number, most: established(user) ? all : 100 * MB },
+    sent: { used: used.sent as number, most: all },
   }
 }
 // Whether an account has room for what it just saved. It is asked before the files themselves are kept.
 export async function room(db: DB, user: Account) {
-  const { bytes, drafts } = await allowance(db, user)
+  const { bytes, drafts, sent } = await allowance(db, user)
   check(
     bytes.used <= bytes.most,
     `Your files would come to more than ${Math.round(bytes.most / MB)} MB. Delete a draft you no longer need, or read about limits at /about#limits.`,
@@ -78,6 +80,11 @@ export async function room(db: DB, user: Account) {
     drafts.used <= drafts.most,
     `Your drafts would come to more than ${Math.round(drafts.most / MB)} MB. Publish or delete one first, or read about limits at /about#limits.`,
     413,
+  )
+  check(
+    sent.used <= sent.most,
+    `You would upload more than ${Math.round(sent.most / MB)} MB in a day, which is your limit for now. See /about#limits.`,
+    429,
   )
 }
 

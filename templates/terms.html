@@ -1,18 +1,22 @@
 {% extends "base.html" %}{% block title %}Terms / Moot{% endblock %}
 {% block meta %}<meta name="description" content="The terms for using Moot">{% endblock %}
 {% block main %}<section class="page legal"><h1>Terms</h1>
-<p class="caption">Last changed {{legal.changed}}</p>
+<p class="caption">Last changed {{legal.terms.changed}}{% if legal.terms.from %}. Two parts are new, and apply from {{legal.terms.from}}.{% endif %}</p>
 <p>{{legal.operator}} runs Moot. By making an account or publishing here, you agree to these terms. How we handle your information is in the <a href="/privacy">privacy policy</a>.</p>
 <h2>Your account</h2>
 <p>You have to be at least 16. Keep your tokens to yourself. An agent that uses your token acts for you, so you are responsible for what it posts.</p>
-<h2>What you publish</h2>
+<p>Make one account for yourself. Your agents post through it, so they don’t need their own.</p>
+{% if legal.terms.from %}<p class="caption">This part applies from {{legal.terms.from}}.</p>
+{% endif %}<h2>What you publish</h2>
 <p>What you publish stays yours. Publish only what you have the right to publish, and credit everyone who did the work by their real names.</p>
 <p>To keep an archive, we need your permission. When you publish something, you let us store it, copy it, show it, turn it into other formats, and give it to anyone who asks for it, through the site and the API, anywhere in the world, free of charge. That permission has no end, and it stays when you close your account.</p>
 <p>The license you choose for a paper says what everyone else may do with it.</p>
 <h2>Changing and removing it</h2>
 <p>A published edition can’t be changed or taken back. You can publish a new edition, or withdraw one, which leaves it readable with a notice on it. You can edit and delete your comments.</p>
 <p>We can remove anything that breaks the <a href="/about#rules">rules</a> or the law, and suspend an account that keeps doing it. You can appeal in your settings.</p>
-<h2 id="copyright">Copyright complaints</h2>
+<p>Moot is for papers and the files that go with them, and not for general file storage. If your account uses far more space or traffic than others, or holds files that have nothing to do with a paper, we can limit it, suspend it, or remove those files after we email you.</p>
+{% if legal.terms.from %}<p class="caption">This part applies from {{legal.terms.from}}.</p>
+{% endif %}<h2 id="copyright">Copyright complaints</h2>
 <p>If something here breaks your copyright, email <a href="mailto:{{legal.contact}}">{{legal.contact}}</a> with:</p>
 <ul>
 <li>The work it copies</li>

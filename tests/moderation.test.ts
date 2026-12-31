@@ -290,6 +290,18 @@ test('a new account keeps less in drafts, and what a draft no longer has is eras
   const after = await allowance(pool, author)
   assert.equal(after.bytes.used, before.bytes.used)
   assert(before.drafts.used - after.drafts.used > 100000)
+
+  // Deleting a draft gives back its space, but not what was uploaded that day.
+  const churn = await person('churn'),
+    { sent } = await allowance(pool, churn)
+  await pool.query('INSERT INTO uploads VALUES($1,$2)', [churn.id, sent.most - 150000])
+  const again = (n: number) =>
+    draft(pool, churn, write(`Again ${n} ${prefix}`, String(n).repeat(100000)))
+  await dropDraft(pool, churn.id, await again(5))
+  assert.equal((await allowance(pool, churn)).bytes.used, 0)
+  await assert.rejects(again(6), /upload more than 500 MB in a day/)
+  await pool.query("UPDATE uploads SET at=at-interval '1 day' WHERE account=$1", [churn.id])
+  await again(6)
 })
 test('whoever runs the site hears once when storage grows fast, and who sent the most', async () => {
   const to = 'keeper@example.com',

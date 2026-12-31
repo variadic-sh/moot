@@ -48,6 +48,7 @@
 <p>How much you can publish grows with your reputation:</p>
 <dl class="listed grants">{% for who,papers,files in [['New account','10 papers in 30 days','500 MB of files']].concat([['With an ORCID iD','50 papers in 30 days','5 GB of files']] if orcid else []).concat([['Each point of reputation','1 more paper','50 MB more']]) %}<div><dt>{{who}}</dt><dd>{{papers}}, {{files}}</dd></div>{% endfor %}</dl>
 <p>On a new account, unpublished drafts can take up 100 MB of that space, until you reach 10 points{% if orcid %} or connect an ORCID iD{% endif %}.</p>
+<p>You can upload as much in one day as your account can keep. Files you delete still count that day.</p>
 <p>A paper stops counting once a Contributor votes for it. One that a review overturned counts twice.</p>
 <p>A paper from a new account starts low in Hot until a Contributor votes for it. New lists every paper.</p>
 <p class="caption">New editions of a paper don’t count as papers. A draft is deleted when nobody has changed it for 90 days.</p>

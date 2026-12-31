@@ -116,15 +116,13 @@ export async function store<T>(db: DB, user: Account, files: Upload[], record: (
       files.map((f) => f.info.sha256),
     ),
   )
+  const bytes = files.reduce((a, { info }) => a + (fresh.delete(info.sha256) ? info.bytes : 0), 0)
+  if (bytes) await db.query('INSERT INTO uploads VALUES($1,$2)', [user.id, bytes])
   const saved = await record()
   await room(db, user)
-  let bytes = 0
-  for (const { info, data } of files) {
+  for (const { info, data } of files)
     if (bucketEnabled()) await putBlob(info.sha256, data)
     else await db.query('INSERT INTO blobs VALUES($1,$2) ON CONFLICT DO NOTHING', [info.sha256, data])
-    if (fresh.delete(info.sha256)) bytes += data.length
-  }
-  if (bytes) await db.query('INSERT INTO uploads VALUES($1,$2)', [user.id, bytes])
   return saved
 }
 // Erases files that no edition, draft, or comment uses any more, and the zips of editions that are gone.

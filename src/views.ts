@@ -20,8 +20,23 @@ export type Ctx = Context<Env>
 // Who runs this copy of the site. Its terms and privacy policy speak for them, so without a name it has neither.
 export const legal = () =>
   process.env.OPERATOR && process.env.CONTACT
-    ? { operator: process.env.OPERATOR, contact: process.env.CONTACT, changed: '2026-12-29' }
+    ? {
+        operator: process.env.OPERATOR,
+        contact: process.env.CONTACT,
+        changed: '2026-12-29',
+        terms: { changed: change.told, from: change.from > today() ? change.from : null },
+      }
     : null
+export const today = () => new Date().toISOString().slice(0, 10)
+// The last change to the terms. They promise everyone an email 30 days before one applies, and until then the page marks
+// what is new.
+export const change = {
+  told: '2026-12-31',
+  from: '2027-01-30',
+  about:
+    'In 30 days, Moot’s terms will say two new things. Each person gets one account, and an account that uses far more ' +
+    'space than others, or uses Moot to store files that aren’t part of a paper, can be limited or suspended. Nothing else changes.',
+}
 export const base = existsSync(new URL('./templates', import.meta.url))
   ? new URL('./', import.meta.url)
   : new URL('../', import.meta.url)

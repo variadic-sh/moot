@@ -7,7 +7,9 @@ import type { AddressInfo } from 'node:net'
 import { text } from 'node:stream/consumers'
 import { createApp } from '../src/app.ts'
 import { required } from '../src/db.ts'
+import { undelivered } from '../src/mail.ts'
 import { sweep } from '../src/sweep.ts'
+import { change, today } from '../src/views.ts'
 import { dir, enter, form, jar, origin, pool, prefix, req, signup } from './help.ts'
 
 after(() => pool.end())
@@ -254,6 +256,34 @@ test('a real name goes on papers, and everywhere else someone is their handle', 
     form({ digest: row.digest, approve: 'yes', name: 'B. Example' }),
   )
   assert.equal(refused.status, 400)
+})
+test('everyone who has an account hears of a change to the terms, once', async (t) => {
+  const was = { ...change }
+  t.after(() => {
+    Object.assign(change, was)
+    for (const name of ['OPERATOR', 'CONTACT']) delete process.env[name]
+  })
+  await signup(prefix + 'agreed')
+  await signup(prefix + 'joined')
+  const [agreed, joined] = ['agreed', 'joined'].map((name) => prefix + name + '@example.com'),
+    code = undelivered(agreed)
+  await pool.query(`UPDATE "user" SET "createdAt"=now()+interval '2 days' WHERE email=$1`, [joined])
+  Object.assign(change, { told: today(), from: '9999-01-01' })
+  await sweep(pool)
+  assert.equal(undelivered(agreed), code)
+  Object.assign(process.env, { OPERATOR: 'Example, Inc.', CONTACT: 'hello@example.com' })
+  await sweep(pool)
+  const told = undelivered(agreed)!
+  assert.equal(told.subject, 'A change to Moot’s terms')
+  assert.equal(told.link, origin + '/terms')
+  assert.notEqual(undelivered(joined)?.subject, told.subject)
+  await sweep(pool)
+  assert.equal(undelivered(agreed), told)
+  // Once it applies, there is nobody left to tell.
+  change.from = today()
+  await pool.query("DELETE FROM rates WHERE key LIKE 'terms %'")
+  await sweep(pool)
+  assert.equal(undelivered(agreed), told)
 })
 test('old sign-ins, and people who signed up and never came back, are not kept', async () => {
   const kept = await signup(prefix + 'stays')
