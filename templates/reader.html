@@ -33,7 +33,7 @@
 </div>
 {% if discussion.withdrawn %}<blockquote class="decision">Withdrawn by its author on {{discussion.withdrew|day}}: {{discussion.withdrawn|tex}}</blockquote>{% endif %}
 {% if versions[0].number!=m.version %}<p class="problem">This is edition {{m.version}}. <a href="/papers/{{m.paper}}/v{{versions[0].number}}">Read the latest, edition {{versions[0].number}}</a>.</p>{% endif %}
-{% if m.change %}<p class="change"><b>New in this edition:</b> {{m.change}} <a href="{{base}}/changes">See what changed</a></p>{% endif %}
+{% if m.change %}<p class="change"><b>New in this edition:</b> {{m.change|tex}} <a href="{{base}}/changes">See what changed</a></p>{% endif %}
 {% elif draft %}<div class="row"><a class="button" href="#release">Publish</a><a class="button quiet" href="{{base}}/edit">Edit</a>
 <form method="post" action="{{base}}/share"><input type="hidden" name="digest" value="{{row.digest}}"><button class="quiet">{{'Stop sharing' if row.share else 'Share a private link'}}</button></form>
 </div>{% if row.share %}<label>Anyone with this link can read the draft and its files<input readonly value="{{url_for('unlisted',key=row.share,_external=True)}}"></label>{% endif %}
@@ -56,7 +56,7 @@
 {% if original>=0 %}<div class="viewer" data-view="pdf">{{viewer(base~'/files/'~original,true)}}{% endif %}
 <div class="prose" id="paper-text">{{reader|safe}}</div>
 {% if original>=0 %}</div>{% endif %}
-{% if m.references|length %}<h2>References</h2><ol>{% for ref in m.references %}<li>{% if ref.target %}<a href="{{ref.target}}">{{ref.label}}</a>{% else %}{{ref.label}}{% endif %}</li>{% endfor %}</ol>{% endif %}
+{% if m.references|length %}<h2>References</h2><ol>{% for ref in m.references %}<li>{% if ref.target %}<a href="{{ref.target}}">{{ref.label|tex}}</a>{% else %}{{ref.label|tex}}{% endif %}</li>{% endfor %}</ol>{% endif %}
 </div>
 <aside>
 {% if public %}<div class="pick"><span id="location" role="status"></span>
@@ -66,7 +66,7 @@
 </section>
 <section><h3>License</h3><p>{{m.license}}</p>{% if m.origin %}<p><a href="{{m.origin}}">Where it came from</a></p>{% endif %}</section>
 {% if public %}{% if versions|length>1 %}<section><h3>Editions</h3>{% for v in versions %}<a class="file" href="/papers/{{m.paper}}/v{{v.number}}"{% if v.number==m.version %} aria-current="page"{% endif %}>Edition {{v.number}}<small>{{v.created|day}}</small></a>{% endfor %}</section>{% endif %}
-<section><h3>Cite</h3><p class="cite">{{cite.authors|join(', ')}} ({{cite.when.slice(0,4)}}). {{m.title}}{{'' if m.title|last in ['.','?','!'] else '.'}} Moot, edition {{m.version}}. {{cite.url}}</p><p><a href="{{base}}.bib">BibTeX</a></p></section>
+<section><h3>Cite</h3><p class="cite">{{cite.authors|join(', ')}} ({{cite.when.slice(0,4)}}). {{m.title|tex}}{{'' if m.title|last in ['.','?','!'] else '.'}} Moot, edition {{m.version}}. {{cite.url}}</p><p><a href="{{base}}.bib">BibTeX</a></p></section>
 <section><h3>Fingerprint</h3><code class="digest">{{row.digest}}</code><p><a href="/api{{base}}">This edition as JSON</a></p></section>
 {% if not discussion.mine %}<p class="report-link"><a href="/papers/{{m.paper}}/report">Report this paper</a></p>{% endif %}
 {% if discussion.mine %}<section id="authors"><h3>Co-authors</h3>

@@ -6,7 +6,7 @@
 {% for n in items %}{% set where='/settings#strikes' if n.kind=='removal' and n.data.reason else address({id:n.entry,root:n.root,paper:n.paper}) %}
 <article class="letter{{' unread' if n.unread}}"><div class="eyeline"><span>{% if n.kind=='removal' %}{{doer(n)}}{% else %}<a class="person" href="/people/{{n.handle}}">{{doer(n)}}</a>{% endif %} {{did(n)}}
 <a class="about" href="{{where}}">{{n.title|tex}}</a></span><time title="{{n.created|utc}}">{{n.created|age}}</time></div>
-{% if n.kind=='comment' %}<a class="snippet" href="{{where}}">{{n.body|truncate(240)|tex}}</a>{% elif n.kind=='review' %}<p class="snippet">{{n.data.reason|tex}}</p>{% elif n.open %}{{invitation(n.paper)}}{% endif %}</article>
+{% if n.kind=='comment' %}<a class="snippet" href="{{where}}">{{n.body|tex(240)}}</a>{% elif n.kind=='review' %}<p class="snippet">{{n.data.reason|tex}}</p>{% elif n.open %}{{invitation(n.paper)}}{% endif %}</article>
 {% else %}<p>Nothing yet. Answers to you, comments on your papers, vouches, and reviews show up here.</p>{% endfor %}
 </div>
 {% if next %}<a class="older" href="?before={{next}}">Older {{icon('down')}}</a>{% endif %}

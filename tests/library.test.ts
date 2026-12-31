@@ -137,6 +137,9 @@ test('what a source says about a paper is read into plain text', () => {
     'D. Abbott',
   ])
   assert.equal(untexed("Erd\\H{o}s--R\\'enyi {\\em graphs} of $K_{n}$"), 'Erdős–Rényi graphs of $K_{n}$')
+  const equation = '\\begin{align*}a &= \\frac{x}{y}\\end{align*}'
+  assert.equal(untexed('\\emph{Ratio}: ' + equation), 'Ratio: ' + equation)
+  assert.match(prose(untexed(equation)), /<math display="block"/)
   const [two] = readBiorxiv('biorxiv', [
     {
       doi: '10.64898/2026.01.02.123456',
@@ -163,7 +166,7 @@ test('what an AI lab keeps on GitHub is read into papers', () => {
         'Counting-chords-October-7-2026',
         'We count <i>n</i> chords in ℝ<sup>2</sup>, &amp; prove $`a<b`$.\n\nSecond.',
       ],
-      ['Counting chords, again', 'Counting-chords-2026-10-09', 'A longer count.'],
+      ['Counting chords, again', 'Counting-chords-2026-10-09', 'A *product*: $$a*b*c$$ or \\(a*b*c\\).'],
       ['Another', 'No-date-here', 'Left out.'],
     ),
     overview,
@@ -184,6 +187,7 @@ test('what an AI lab keeps on GitHub is read into papers', () => {
     proof: 'https://github.com/openai/math/tree/main/lean',
   })
   // The second of a name keeps its day, and one with no field is mathematics.
+  assert.equal(two.abstract, 'A product: $$a*b*c$$ or \\(a*b*c\\).')
   assert.deepEqual(
     [two.paper, two.boards, two.proof, three],
     ['openai/counting-chords-2026-10-09', ['Mathematics'], null, undefined],

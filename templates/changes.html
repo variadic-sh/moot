@@ -7,7 +7,7 @@
 <h1>What changed</h1>
 <p>{{m.title|tex}}</p>
 {% if m.version>2 %}<div class="sort">{% for n in range(1,m.version) %}<a href="{{link(m)}}/changes?since={{n}}"{% if n==since %} aria-current="page"{% endif %}>Since edition {{n}}</a>{% endfor %}</div>{% endif %}
-{% if m.change and since==m.version-1 %}<blockquote class="message">{{m.change}}</blockquote>{% endif %}
+{% if m.change and since==m.version-1 %}<blockquote class="message">{{m.change|tex}}</blockquote>{% endif %}
 {% for name,pieces in about %}<h3 class="subhead">{{name}}</h3><p class="diff">{{marked(pieces)}}</p>{% endfor %}
 {% if files|length %}<h3 class="subhead">Files</h3>{% for f in files %}<div class="line"><span>{{f.name}}</span><small>{{f.what}}</small></div>{% endfor %}{% endif %}
 <h3 class="subhead">Text</h3>

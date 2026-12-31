@@ -8,7 +8,7 @@ import { did, doer, reasons, type Member } from './entries.ts'
 import { orcid } from './orcid.ts'
 import { nonce } from './db.ts'
 import { at, lab, origin, page, sources } from './names.ts'
-import { prose } from './tex.ts'
+import { excerpt, prose } from './tex.ts'
 import { paint, printed } from './paint.ts'
 import { imageType, isPdf, kinds, labels, link, pdfjs } from './paper.ts'
 import { level } from './reputation.ts'
@@ -90,7 +90,10 @@ engine.addFilter('size', (n: number) => {
   const step = n < 1024 ? 0 : n < 1048576 ? 1 : n < 1073741824 ? 2 : 3
   return +(n / 1024 ** step).toFixed(1) + ' ' + ['bytes', 'KB', 'MB', 'GB'][step]
 })
-engine.addFilter('tex', (text: unknown) => new nunjucks.runtime.SafeString(prose(String(text ?? ''))))
+engine.addFilter('tex', (text: unknown, limit?: number) => {
+  const value = String(text ?? '')
+  return new nunjucks.runtime.SafeString(prose(limit ? excerpt(value, limit) : value))
+})
 engine.addFilter('names', names)
 engine.addFilter('paint', (text: unknown) => new nunjucks.runtime.SafeString(paint(String(text))))
 engine.addFilter('printed', (text: unknown) => new nunjucks.runtime.SafeString(printed(String(text))))

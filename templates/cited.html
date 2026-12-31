@@ -12,11 +12,11 @@
 <svg class="stars">
 {% for s in map.steps %}<line class="level" x1="0" x2="100%" y1="{{s.y}}%" y2="{{s.y}}%"/><text x="0" y="{{s.y}}%" dy="-5">{{s.name}}{{' citations' if loop.last}}</text>{% endfor %}
 {% for y in map.years %}<text class="year" x="{{y.x}}%" y="100%" dy="-3">{{y.name}}</text>{% endfor %}
-{% for d in map.dots %}<a{% if d.paper %} href="{{at(d.paper)}}" rel="nofollow" tabindex="-1"{% endif %} class="{{d.side}}" data-title="{{d.title}}" data-by="{{d.by}}{{', ' if d.by}}{{d.date.slice(0,4)}}" data-count="{{'Cited '~(d.count|digits)~(' time' if d.count==1 else ' times') if d.count!=null}}"><circle class="reach" cx="{{d.x}}%" cy="{{d.y}}%" r="10"/><circle cx="{{d.x}}%" cy="{{d.y}}%" r="4.5"/></a>
+{% for d in map.dots %}<a{% if d.paper %} href="{{at(d.paper)}}" rel="nofollow" tabindex="-1"{% endif %} class="{{d.side}}"><circle class="reach" cx="{{d.x}}%" cy="{{d.y}}%" r="10"/><circle cx="{{d.x}}%" cy="{{d.y}}%" r="4.5"/></a>
 {% endfor %}
 <circle class="self" cx="{{map.here.x}}%" cy="{{map.here.y}}%" r="8"/>
 </svg>
-<figcaption hidden><b></b><span></span><span></span></figcaption>
+<template>{% for d in map.dots %}<figcaption><b>{{d.title|tex}}</b><span>{{d.by}}{{', ' if d.by}}{{d.date.slice(0,4)}}</span><span>{{'Cited '~(d.count|digits)~(' time' if d.count==1 else ' times') if d.count!=null}}</span></figcaption>{% endfor %}</template>
 </figure>{% endif %}
 <div class="both">
 {% for side,name,list,count in [['cites','Cites',web.cites,web.total.cites],['cited','Cited by',web.cited,web.total.cited]] %}<section id="{{side}}">

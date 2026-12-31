@@ -4,6 +4,7 @@ import { labs } from './labs.ts'
 import { called, isArxiv, lab, meant } from './names.ts'
 import { count, heard, keep, type Found, type Thread } from './records.ts'
 import { fromArxiv, fromBiorxiv } from './subjects.ts'
+import { outside } from './tex.ts'
 import { answer, decoded, each, flowed, look, said } from './web.ts'
 
 const accents: Record<string, string> = {
@@ -37,44 +38,38 @@ const letters: Record<string, string> = {
 }
 // What LaTeX outside a formula stands for in plain text. Formulas are left as they are, for the page to draw.
 export function untexed(text: string) {
-  return text
-    .split(/(\$\$[^]*?\$\$|\$(?:\\.|[^$\\])*\$|\\\([^]*?\\\)|\\\[[^]*?\\\])/)
-    .map((part, i) => {
-      if (i % 2) return part
-      part = part
-        .replace(/\\(["'`^~=.])\s*(?:\{\\?([A-Za-z])\}|\\([ij])\s*|([A-Za-z]))/g, (_, mark, a, b, c) =>
-          ((a ?? b ?? c) + accents[mark]).normalize('NFC'),
-        )
-        .replace(
-          /\\([cvuHkr])(?:\{\\?([A-Za-z])\}|\s*\\([ij])(?![A-Za-z])\s*|\s+([A-Za-z]))/g,
-          (_, mark, a, b, c) => ((a ?? b ?? c) + accents[mark]).normalize('NFC'),
-        )
-        .replace(
-          /\\(ss|ae|AE|oe|OE|aa|AA|[oOlLi])(?:\{\}|\s+|(?![A-Za-z]))/g,
-          (_, name) => letters[name],
-        )
-        .replace(/\\href\{[^{}]*\}/g, '')
-        .replace(/~?\\cite\w*(?:\[[^\]]*\])?\{[^{}]*\}/g, '')
-        .replace(/\\(?:it|em|bf|sc|tt|rm|sl)\b\s*/g, '')
-      for (let n = 0; n < 3; n++)
-        part = part.replace(
-          /\\(?:emph|text\w*|url|mbox|underline|rev)\s*\{([^{}]*)\}|(?<!\\)\{([^{}\\]*)\}/g,
-          (_, a, b) => a ?? b,
-        )
-      return (
-        part
-          .replace(/\\([%&_#${}])/g, '$1')
-          .replace(/\{([^{}]*)\}/g, '$1')
-          // A command of the paper's own keeps its name.
-          .replace(/\\([A-Za-z]+)/g, '$1')
-          .replace(/\\[ ,;:]|(?<!\/)~/g, ' ')
-          .replace(/``/g, '“')
-          .replace(/''/g, '”')
-          .replace(/---/g, '—')
-          .replace(/--/g, '–')
-      )
-    })
-    .join('')
+  return outside(text, words)
+}
+function words(part: string) {
+  part = part
+    .replace(/\\(["'`^~=.])\s*(?:\{\\?([A-Za-z])\}|\\([ij])\s*|([A-Za-z]))/g, (_, mark, a, b, c) =>
+      ((a ?? b ?? c) + accents[mark]).normalize('NFC'),
+    )
+    .replace(
+      /\\([cvuHkr])(?:\{\\?([A-Za-z])\}|\s*\\([ij])(?![A-Za-z])\s*|\s+([A-Za-z]))/g,
+      (_, mark, a, b, c) => ((a ?? b ?? c) + accents[mark]).normalize('NFC'),
+    )
+    .replace(/\\(ss|ae|AE|oe|OE|aa|AA|[oOlLi])(?:\{\}|\s+|(?![A-Za-z]))/g, (_, name) => letters[name])
+    .replace(/\\href\{[^{}]*\}/g, '')
+    .replace(/~?\\cite\w*(?:\[[^\]]*\])?\{[^{}]*\}/g, '')
+    .replace(/\\(?:it|em|bf|sc|tt|rm|sl)\b\s*/g, '')
+  for (let n = 0; n < 3; n++)
+    part = part.replace(
+      /\\(?:emph|text\w*|url|mbox|underline|rev)\s*\{([^{}]*)\}|(?<!\\)\{([^{}\\]*)\}/g,
+      (_, a, b) => a ?? b,
+    )
+  return (
+    part
+      .replace(/\\([%&_#${}])/g, '$1')
+      .replace(/\{([^{}]*)\}/g, '$1')
+      // A command of the paper's own keeps its name.
+      .replace(/\\([A-Za-z]+)/g, '$1')
+      .replace(/\\[ ,;:]|(?<!\/)~/g, ' ')
+      .replace(/``/g, '“')
+      .replace(/''/g, '”')
+      .replace(/---/g, '—')
+      .replace(/--/g, '–')
+  )
 }
 // How a licence that lets people share a paper is written, or nothing when it does not say so.
 export function licence(text: string) {

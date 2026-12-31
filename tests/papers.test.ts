@@ -67,7 +67,7 @@ test('a draft is private, an edition never changes, and the discussion goes on u
   assert.equal(edit, again)
   const changed = {
     source: '# Correction',
-    change: 'More precise',
+    change: 'A bound on $x$',
     byline: 'Example Author',
     boards: 'Chemistry',
   }
@@ -80,6 +80,8 @@ test('a draft is private, an edition never changes, and the discussion goes on u
   assert.equal(latest, first.replace(/1$/, '2'))
   assert.match(await page(req(first)), /Read the latest, edition 2/)
   const shown = await page(req(latest))
+  for (const text of [shown, await page(req(latest + '/changes'))])
+    assert.match(text, /A bound on <span class="tex"[^>]*><math>/)
   assert.match(shown, /An observation[^]*on edition 1|on edition 1[^]*An observation/)
   assert.equal((await json(req('/api' + first))).text, read.text)
   const { papers } = await json(req('/api/papers?q=' + encodeURIComponent('Correction')))
@@ -124,8 +126,16 @@ test('a list shows how a text begins, without its headings, and never cuts a for
     opening('# Title\n\n## Part\n\n![Plot](a.png)\n\nFirst *words*.', 'Title'),
     'First words.',
   )
-  const cut = opening('Word '.repeat(54) + '$a + b + c + d$ and more words to end it.', '')
-  assert(cut.endsWith('Word…'), cut)
+  for (const formula of [
+    '$a + b + c + d$',
+    '$$a + b + c + d$$',
+    '\\(a + b + c + d\\)',
+    '\\[a + b + c + d\\]',
+    '\\begin{align}a &= b\\end{align}',
+  ]) {
+    const cut = opening('Word '.repeat(54) + formula + ' and more words to end it.', '')
+    assert(cut.endsWith('Word…'), cut)
+  }
 })
 test('folder uploads keep distinct relative paths and reject unsafe names', async () => {
   const http = await signup(prefix + 'folder')
@@ -165,7 +175,7 @@ test('PDF extraction yields a reviewable draft with the original bytes attached'
     'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' +
     start +
     '\n%%EOF\n'
-  const fields = form({ byline: 'Example' })
+  const fields = form({ byline: 'Example', title: 'A graph of $x$' })
   fields.append('original', new File([pdf], 'sample.pdf', { type: 'application/pdf' }))
   const draft = dir(await http('/new', fields))
   assert.match(await page(http(draft)), /Test figure/)
@@ -174,7 +184,9 @@ test('PDF extraction yields a reviewable draft with the original bytes attached'
   const reader = await page(http(draft))
   assert.match(reader, /data-view="pdf"/)
   assert(reader.includes('data-src="' + draft + '/files/3"'))
-  assert.equal((await http(draft + '/files/3/read')).status, 200)
+  const pdfPage = await http(draft + '/files/3/read')
+  assert.equal(pdfPage.status, 200)
+  assert.match(await page(pdfPage), /<\/svg><span>A graph of <span class="tex" data-text="\$x\$"><math>/)
   assert.equal((await http(draft + '/files/0/read')).status, 404)
   assert.equal((await req(draft + '/files/3/read')).status, 303)
   const lib = reader.match(/data-lib="([^"]+)"/)![1]

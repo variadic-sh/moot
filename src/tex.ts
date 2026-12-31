@@ -22,6 +22,44 @@ export function formula(text: string) {
 }
 export const displayed = (tex: string) => !/^(?:\$(?!\$)|\\\(|\\(?:eq)?ref)/.test(tex)
 
+// In text outside Markdown, the next formula may start at the very next dollar.
+function* formulas(text: string, until = text.length) {
+  const start = /\\.|\$/g
+  for (let match; (match = start.exec(text));) {
+    const index = match.index
+    if (index >= until) break
+    const tex = formula(text.slice(index, index + 8000))
+    if (!tex) continue
+    start.lastIndex = index + tex.length
+    yield { index, tex }
+  }
+}
+
+// Imported text has markup of its own. Strip it only between formulas.
+export function outside(text: string, words: (part: string) => string) {
+  let out = '',
+    rest = 0
+  for (const { index, tex } of formulas(text)) {
+    out += words(text.slice(rest, index)) + tex
+    rest = index + tex.length
+  }
+  return out + words(text.slice(rest))
+}
+
+// A space inside a formula is not a place to cut a preview.
+export function excerpt(text: string, limit: number) {
+  if (text.length <= limit) return text
+  let end = text.lastIndexOf(' ', limit)
+  if (end < 0) end = limit
+  for (const { index, tex } of formulas(text, end)) {
+    if (index + tex.length > end) {
+      end = index
+      break
+    }
+  }
+  return text.slice(0, end).trimEnd() + '…'
+}
+
 // LaTeX that papers use and Temml spells differently. A definition holds for the whole document.
 const source = (tex: string) =>
   tex
@@ -91,19 +129,16 @@ export const drawn = (tex: string, html: string) => atom(tex, html, displayed(te
 const cache = new Map<string, string>()
 // Ordinary text, escaped, with its formulas drawn. Used wherever people write outside a paper.
 export function prose(text: string) {
-  if (!/\$|\\[([ber]/.test(text)) return escape(text)
+  if (!/[\\$]/.test(text)) return escape(text)
   const known = cache.get(text)
   if (known !== undefined) return known
   const page = sheet(false)
   let html = '',
     rest = 0,
     left = 200
-  for (const { index } of text.matchAll(/\\?\$+|\\[([]|\\begin\{|\\(?:eq)?ref\{/g)) {
-    if (index < rest || text.startsWith('\\$', index) || left <= 0) continue
-    const tex = formula(text.slice(index, index + 8000))
-    if (!tex) continue
+  for (const { index, tex } of formulas(text)) {
+    if (left <= 0) break
     const math = page.draw(tex)
-    // One that cannot be drawn may be read again from every formula inside it.
     left -= math ? 1 : 10
     if (!math) continue
     html += escape(text.slice(rest, index)) + drawn(tex, math)

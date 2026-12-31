@@ -193,8 +193,7 @@ function point(dot) {
   pointed = dot
   if (!drawing) return
   drawing.classList.toggle('pointing', !!dot)
-  const said = drawing.querySelector('figcaption')
-  said.hidden = !dot
+  drawing.querySelector('figcaption')?.remove()
   if (!dot) return
   const at = [...drawing.querySelectorAll('.stars a')].indexOf(dot), line = drawing.querySelectorAll('.strands path')[at]
   dot.classList.add('lit')
@@ -203,10 +202,8 @@ function point(dot) {
   const raised = line.cloneNode()
   raised.setAttribute('class', 'raised')
   line.parentNode.append(raised)
-  const [title, by, count] = said.children
-  title.textContent = dot.dataset.title
-  by.textContent = dot.dataset.by
-  count.textContent = dot.dataset.count
+  const said = drawing.querySelector('template').content.children[at].cloneNode(true)
+  drawing.append(said)
   const frame = drawing.getBoundingClientRect(), mark = dot.lastElementChild.getBoundingClientRect()
   const x = mark.x + mark.width / 2 - frame.x, y = mark.y - frame.y, over = mark.y < drawing.querySelector('.self').getBoundingClientRect().y && y > said.offsetHeight + 14
   said.style.left = Math.max(0, Math.min(frame.width - said.offsetWidth, x - said.offsetWidth / 2)) + 'px'
