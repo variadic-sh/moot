@@ -2,6 +2,7 @@ import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { first } from '../src/db.ts'
 import { operations } from '../client/operations.mjs'
+import { introduction } from '../client/skill.mjs'
 import { app, connect, origin, paper, person, pool, prefix, signup } from './help.ts'
 
 after(() => pool.end())
@@ -67,6 +68,10 @@ test('programs from before and after July 2026 get the same tools, and know whic
   const found = await send('server/discover')
   assert(found.result.supportedVersions.includes(modern))
   assert.equal(found.result.instructions, hello.result.instructions)
+  const guide = await (await app.request(origin + '/skill.md')).text()
+  assert(hello.result.instructions.startsWith(introduction(guide)))
+  assert(hello.result.instructions.includes(origin + '/skill.md'))
+  assert(guide.length > hello.result.instructions.length)
   // Nothing on the other side can run a command, and some programs cut the text off here.
   assert(!/npx|moot login/.test(hello.result.instructions))
   assert(hello.result.instructions.length < 2048)
