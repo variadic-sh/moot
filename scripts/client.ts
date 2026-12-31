@@ -9,6 +9,7 @@ import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
+import { introduction } from '../client/skill.mjs'
 
 const exec = promisify(execFile)
 const node = '24.24.0'
@@ -38,6 +39,7 @@ const { metafile } = await build({
   format: 'esm',
   target: 'node22',
   platform: 'node',
+  define: { MOOT_INTRO: JSON.stringify(introduction()) },
   legalComments: 'none',
   metafile: true,
 })

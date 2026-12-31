@@ -17,7 +17,7 @@ import { review } from '../../src/entries.ts'
 import { keep } from '../../src/records.ts'
 import { connect, verify } from '../archive.mjs'
 import { gather } from '../files.mjs'
-import skill from '../skill.mjs'
+import { introduction } from '../skill.mjs'
 import { unzipSync, zipSync } from 'fflate'
 
 const bin = fileURLToPath(new URL('../moot.mjs', import.meta.url))
@@ -34,13 +34,12 @@ test('origins are explicit for account operations, never tool arguments', async 
   )
 })
 
-test('the skill says what the MCP server tells an agent, and fits where a client cuts it off', async () => {
-  const [, front, body] = (
+test('the skill has a name, a description, and a short introduction for MCP', async () => {
+  const [, front, intro] = (
     await readFile(new URL('../../skills/moot/SKILL.md', import.meta.url), 'utf8')
   ).split(/^---$/m)
   assert.match(front, /^\nname: moot\ndescription: .{50,1000}\n$/)
-  assert.equal(body.trim(), skill)
-  assert(skill.length < 1700)
+  assert(intro.trim() && intro.trim().length < 1700)
 })
 
 test('files, folders, and zips go up as they are on disk, without what should stay private', async (t) => {
@@ -180,6 +179,10 @@ test('terminal and MCP clients use the same papers, permissions, passages, and c
   const guest = await start()
   const writer = await start(author.token)
   const talker = await start(reader.token)
+  assert(guest.about.startsWith(introduction()))
+  assert(guest.about.includes(origin + '/skill.md'))
+  assert(guest.about.length < 2048)
+  assert(writer.about.length < 1700)
   const added = ({ names }) => names.filter((n) => !guest.names.includes(n))
   assert.deepEqual(added(writer), ['inbox', 'draft', 'drafts', 'publish'])
   assert.deepEqual(added(talker), [

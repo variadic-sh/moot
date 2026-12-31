@@ -37,18 +37,28 @@ test('the CLI page has every command, with the permission it needs', async () =>
   assert.deepEqual([...reading, ...writing, ...local].map(name).sort(), known.sort())
 })
 
-test('every option in an example, on the CLI page or in the help, is one its command takes', async () => {
-  const shared = Object.values(operations({ origin, request: async () => ({}) }))
+test('the skill covers every tool, and examples in the skill, CLI page, and help use real options', async () => {
+  const shared = operations({ origin, request: async () => ({}) })
+  const command = (text: string) => /^moot [a-z]/.test(text)
+  const nameOf = (text: string) => text.split(' ')[1]
+  const skill = (await page(req('/skill.md')))
+    .replace(/^npx -y @mootphd\/cli /gm, 'moot ')
+    .split('\n')
+    .filter(command)
+  const shown = new Set(skill.map(nameOf))
+  for (const name of Object.keys(shared)) assert(shown.has(name), 'No skill example for moot ' + name)
   const examples = all(await page(req('/cli')), /<code>((?:(?!<\/code>)[^])*)<\/code>/g)
     .flat()
     .flatMap((text) => text.replace(/\\\n/g, '').split('\n'))
-    .concat(shared.flatMap((op) => ('example' in op && (op.example as string[])) || []))
-    .filter((text) => /^moot [a-z]/.test(text))
+    .concat(Object.values(shared).flatMap((op) => ('example' in op && (op.example as string[])) || []))
+    .filter(command)
   assert(examples.length > 20)
+  const byCommand = Map.groupBy([...examples, ...skill], nameOf)
   await Promise.all(
-    examples.map(async (text) => {
-      const help = await moot(text.split(' ')[1], '--help')
-      for (const [option] of all(text, /\s(--[a-z]+)/g)) assert(help.includes(option), text)
+    Array.from(byCommand, async ([name, lines]) => {
+      const help = await moot(name, '--help')
+      for (const text of lines)
+        for (const [option] of all(text, /\s(--[a-z-]+)/g)) assert(help.includes(option), text)
     }),
   )
 })

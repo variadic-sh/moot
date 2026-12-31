@@ -5,10 +5,10 @@ import { HTTPException } from 'hono/http-exception'
 import type { Pool } from 'pg'
 import { asker } from '../client/archive.mjs'
 import { operations } from '../client/operations.mjs'
-import skill from '../client/skill.mjs'
+import { instructions } from '../client/skill.mjs'
 import { guide, lacking, site } from './oauth.ts'
 import { agent, permissions, usual, type Permission } from './tokens.ts'
-import { asset, type Ctx, type Env } from './views.ts'
+import { asset, skill, type Ctx, type Env } from './views.ts'
 
 // The tools of `moot mcp` at an address, for an agent with nowhere to run a command, such as one in a browser or on a
 // phone. Each tool asks this site what the command would ask it.
@@ -26,8 +26,7 @@ export function hosted(app: Hono<Env>, pool: Pool) {
             mine: 'mine' in op,
           },
     )
-  // Nothing here runs a command.
-  const about = skill.replace(/Each moot_ tool is also a command.*\n\n/, '')
+  const about = instructions(origin, skill)
   // Every app has to show a PNG, and only some show an SVG.
   const icons = [
     { src: origin + asset('icon.svg'), mimeType: 'image/svg+xml', sizes: ['any'] },
