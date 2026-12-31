@@ -41,6 +41,16 @@ test('a copy of the site has terms and a privacy policy once it says who runs it
   const now = await page(req('/terms'))
   assert.match(now, /Make one account for yourself/)
   assert.doesNotMatch(now, /part applies|are new/)
+  assert.match(await page(req('/terms')), /breaks your copyright, email/)
+  Object.assign(process.env, {
+    COPYRIGHT_ADDRESS: '1 Main Street, Springfield',
+    COPYRIGHT_PHONE: '(555) 555-0100',
+  })
+  t.after(() => ['COPYRIGHT_ADDRESS', 'COPYRIGHT_PHONE'].forEach((name) => delete process.env[name]))
+  assert.match(
+    await page(req('/terms')),
+    /Copyright Agent, Example, Inc\.<br>1 Main Street, Springfield<br>\(555\) 555-0100/,
+  )
 })
 test('every link in the footer opens a page, at the part it names', async (t) => {
   Object.assign(process.env, { OPERATOR: 'Example, Inc.', CONTACT: 'hello@example.com' })

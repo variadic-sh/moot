@@ -21,6 +21,7 @@ Set required environment variables from your shell before running migrations or 
 - Origin (`BETTER_AUTH_URL`): application origin for sign-in; use a loopback origin locally, where the page shows the link and the code that would be emailed.
 - Session secret (`BETTER_AUTH_SECRET`): secret provided from the process environment (at least 32 characters) for Better Auth sessions.
 - Operator (`OPERATOR` and `CONTACT`): who runs this copy, and their email address. With both set, the site has the terms and the privacy policy in `templates`, which speak for them. Read those first.
+- Copyright agent (`COPYRIGHT_ADDRESS` and `COPYRIGHT_PHONE`, optional): the street address and phone number the terms give for copyright complaints. Use the ones registered with the [US Copyright Office](https://www.copyright.gov/dmca-directory/).
 - Optional GitHub OAuth: set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in the process environment and configure `/api/auth/callback/github` as the callback path.
 
 ## CLI and MCP
@@ -233,5 +234,5 @@ A deploy needs these in the environment too, and refuses to start without them, 
 - `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`: Cloudflare's bot check on the sign-in pages
 - `OPERATOR` and `CONTACT`: who the terms and the privacy policy speak for. `CONTACT` also gets an email when people upload more than 5 GB in a day.
 
-`ORCID_CLIENT_ID` with `ORCID_CLIENT_SECRET`, `GITHUB_CLIENT_ID` with `GITHUB_CLIENT_SECRET`, and `HARVEST_DAYS` are optional.
+`ORCID_CLIENT_ID` with `ORCID_CLIENT_SECRET`, `GITHUB_CLIENT_ID` with `GITHUB_CLIENT_SECRET`, `COPYRIGHT_ADDRESS` with `COPYRIGHT_PHONE`, and `HARVEST_DAYS` are optional.
 

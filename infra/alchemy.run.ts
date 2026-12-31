@@ -71,6 +71,7 @@ export default Alchemy.Stack(
       ['EDGE_URL', 'EDGE_KEY', 'TURNSTILE_SITE_KEY', 'TURNSTILE_SECRET_KEY', 'OPERATOR', 'CONTACT'],
       ['ORCID_CLIENT_ID', 'ORCID_CLIENT_SECRET'],
       ['GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET'],
+      ['COPYRIGHT_ADDRESS', 'COPYRIGHT_PHONE'],
       ['HARVEST_DAYS'],
     ]
     for (const names of groups) {

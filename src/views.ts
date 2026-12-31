@@ -23,6 +23,8 @@ export const legal = () =>
     ? {
         operator: process.env.OPERATOR,
         contact: process.env.CONTACT,
+        address: process.env.COPYRIGHT_ADDRESS,
+        phone: process.env.COPYRIGHT_PHONE,
         changed: '2026-12-29',
         terms: { changed: change.told, from: change.from > today() ? change.from : null },
       }

@@ -17,8 +17,11 @@
 <p>Moot is for papers and the files that go with them, and not for general file storage. If your account uses far more space or traffic than others, or holds files that have nothing to do with a paper, we can limit it, suspend it, or remove those files after we email you.</p>
 {% if legal.terms.from %}<p class="caption">This part applies from {{legal.terms.from}}.</p>
 {% endif %}<h2 id="copyright">Copyright complaints</h2>
-<p>If something here breaks your copyright, email <a href="mailto:{{legal.contact}}">{{legal.contact}}</a> with:</p>
-<ul>
+{% if legal.address and legal.phone %}<p>If something here breaks your copyright, tell our copyright agent:</p>
+<p>Copyright Agent, {{legal.operator}}<br>{{legal.address}}<br>{{legal.phone}}<br><a href="mailto:{{legal.contact}}">{{legal.contact}}</a></p>
+<p>Email is quickest. Include:</p>
+{% else %}<p>If something here breaks your copyright, email <a href="mailto:{{legal.contact}}">{{legal.contact}}</a> with:</p>
+{% endif %}<ul>
 <li>The work it copies</li>
 <li>The address of the paper or comment on Moot</li>
 <li>Your name, address, phone number, and email</li>
